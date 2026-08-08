@@ -370,3 +370,17 @@ All notable changes to this project are documented here. The format follows
   read something is the failure the rest of this project is written against.
 - CI covers Python 3.14, which `requires-python = ">=3.10"` has always claimed. Run locally
   on 3.14 before the workflow named it, like the other four.
+
+- The operator prose says what the harness does. `--runs` landed six commits before the
+  files that describe the harness caught up, so `SKILL.md` still defined done as one run per
+  arm, told an operator the `stddev` was cross-case because each arm ran once, and said a
+  case in `judge_failures` has no `judge_grading.json`; `WORKFLOW.md` described two sandboxes
+  and one judging per case; `REFERENCE.md` said one judging call per case and reproduced a
+  judge prompt two sentences short of the one being sent. `SKILL.md` step 1 and
+  `REFERENCE.md` also now name `iterate --bare` as the way out of an ambient conflict, and
+  `WORKFLOW.md` says what actually re-runs a judge-failed case: a resume will not, because a
+  run with no assertions still counts as graded.
+- A test pins `REFERENCE.md`'s reproduction of the judging instructions against
+  `compose_prompt`. That reproduction calls itself verbatim and a model reads it instead of
+  the source, and it had been wrong since the retry was added -- the drift the rest of this
+  entry is fixing had no way of being noticed.

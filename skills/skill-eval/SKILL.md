@@ -57,6 +57,10 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
    installed for this user — at user level or inside a plugin, with `ambient_skill_installs`
    naming where — so it reaches the baseline arm too and the delta will read as no
    effect. Say so and stop for the user rather than spending tokens on a flat result.
+   `iterate --bare` is the way through it: both arms run with no user-level context
+   reaching them, at the cost of an API key, because bare mode never reads OAuth or the
+   keychain. Offer it rather than taking it — a bare iteration's numbers are not
+   comparable with an inherited one's, and its provenance block says so.
 
 2. **Eval pack — gate.** With no pack, read the target skill in full and draft two or three
    cases with `id`, `prompt` and `expected_output` only: happy path, edge case, workflow
@@ -97,8 +101,11 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
    - **Skill-only** passes → this is the skill's value. Name which instruction earned it.
    - The judge disagreeing with the mechanical grading → ambiguity. Propose tighter
      instructions, or a mechanical form of the assertion. There is no fourth pattern for
-     variance: each arm runs a case exactly once, so the `stddev` in the summary is the
-     spread between cases, which the case mix is designed to make large.
+     variance, but read the `stddev` for what it is: the spread between cases rather than
+     between runs, which the case mix is designed to make large. At `--runs 1` a case's
+     score is a single attempt and one flaky run moves the mean on its own; `--runs N`
+     pools each arm over N attempts, which is what separates an effect from a draw, at N
+     times the tokens.
 
    "No change needed; the failing assertion is broken" is a valid and expected outcome. Do
    not propose a diff because a diff is expected.
@@ -166,10 +173,12 @@ that wrote one of them was carrying the skill under evaluation.
 
 ## Definition of done
 
-- Every case ran once with the skill and once against the baseline, or is named in
-  `provenance.cases_degraded`, with the reason in that run's `timing.json`.
+- Every case ran the same number of times in each arm — `--runs` of them — or is named in
+  `provenance.cases_degraded`, with the reason in that run's `timing.json`. An arm scored
+  over fewer runs than the other is refused rather than reported.
 - `grading.json` and `timing.json` exist per run, and `benchmark.json` for the iteration.
-  `judge_grading.json` is absent for a case in `judge_failures` or `cases_degraded`, and
-  that is a finished iteration rather than an unfinished one — do not re-run it for that.
+  `judge_grading.json` is absent from the runs of any judging that failed, and above
+  `--runs 1` a case can sit in `judge_failures` with some of its pairs judged and some not.
+  That is a finished iteration rather than an unfinished one — do not re-run it for that.
 - `evals/results/iteration-N.md` is written in the target skill, provenance block included.
 - A proposed diff, or an explicit "no changes proposed", was presented — and the loop stopped.

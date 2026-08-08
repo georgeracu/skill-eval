@@ -15,8 +15,11 @@ is right and this file is a bug.
 | `skill-eval feedback --skill <path> --iteration N` | Records notes from stdin verbatim; refuses to overwrite |
 | `skill-eval doctor [--model <model>] [--bare]` | Checks the runtime: binary, version, authentication, response shape |
 
-`iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`,
-`--judge-model`, `--timeout <seconds>` and `--seed`. `--runs` is how many times each arm
+`iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--bare`,
+`--judge-model`, `--timeout <seconds>` and `--seed`. `--bare` runs both arms with no
+user-level context reaching them, which is the way out of an ambient skill conflict; it needs
+an API key, because bare mode never reads OAuth or the keychain, and the provenance block
+records `sandbox` as bare, because those numbers are not comparable with an inherited run's. `--runs` is how many times each arm
 runs each case, default 1; above one an arm's score for a case is pooled over its runs,
 each repetition is judged against its own counterpart, and the iteration costs that many
 times the tokens. `--model` is required: a run that inherits the ambient
@@ -139,8 +142,9 @@ on whether it guessed the directory layout, and one baseline run wrote its file 
 
 ### Judge
 
-One run per case, in a sandbox with no skill staged, over both attempts labelled A and B in
-an order drawn independently of the arm assignment. Reproduced verbatim apart from the marker,
+One call per pair of attempts — one pair per case at `--runs 1`, and N pairs above it — in a
+sandbox with no skill staged, over both attempts labelled A and B in an order drawn
+independently of the arm assignment. Reproduced verbatim apart from the marker,
 which is minted per call and appears here as `attempt-<random>`, and the wrapping, which the
 harness does not add:
 
@@ -188,9 +192,12 @@ Reply with one JSON object and nothing else, in this shape, with the reasoning f
 attempt written before its verdict:
 
 {"A": {"reasoning": "one sentence", "passed": true}, "B": {"reasoning": "one sentence", "passed": false}}
+
+Both fields are required for both attempts. A reasoning with no `passed` beside it is not a
+verdict and the whole reply is discarded.
 ```
 
-Four properties of that prompt are load-bearing:
+Five properties of that prompt are load-bearing:
 
 - **The files are shown, not only the transcript.** A headless run that writes a file reports
   that it wrote a file and stops; both arms of one case returned the identical sentence while
@@ -204,10 +211,18 @@ Four properties of that prompt are load-bearing:
 - **The reasoning comes before the verdict.** Asked the other way round, a judge returned
   `"passed": true` beside reasoning concluding the attempt "fails the expected outcome". A
   model commits to whichever field it emits first.
+- **Both fields are required, and a partial reply is discarded whole.** Three of nine calls
+  in one iteration returned a reasoning for the second attempt with no `passed` beside it.
+  Reading the half that arrived would score one attempt out of a reply the judge did not
+  finish, and the arm carrying a skill is the one that produces the longer answer, so that
+  loss would not fall evenly.
 
-A reply carrying more than one distinct verdict is refused rather than resolved, and a reply
-the harness cannot read is a **failed judgement**, not a fail: the case keeps its mechanical
-grading, the iteration completes, and the results file says so.
+A reply with no verdict in it is asked again, once, and only for that reason — never because
+of what a verdict said. A reply carrying more than one distinct verdict is refused rather than
+resolved and is **not** asked again: that reply is the fencing working, and a second call
+would hand the attempt that supplied one of those verdicts another go at being the only one
+that comes back. Either way an unreadable reply is a **failed judgement**, not a fail: the
+case keeps its mechanical grading, the iteration completes, and the results file says so.
 
 A case with no mechanical grading to keep has nothing left to score, so a judge failure on a
 first-pass pack — prompt and expected outcome only — drops the case out of the benchmark

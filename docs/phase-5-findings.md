@@ -867,3 +867,39 @@ about a missing preflight without bounding how much of the answer that may occup
 the instruction and add the bound: report it in one line, do not diagnose it, and never
 present a tooling problem as the reason for stopping when the case gives another. That is a
 new diff, which needs a fresh snapshot and iteration 5, and it is the user's call.
+
+## 23. The prose catches up, and one check for why it fell behind
+
+Seven corrections, all of them the skill describing a harness it no longer had. Six were
+`--runs` drift: the definition of done, the `stddev` explanation, the `judge_failures`
+advice, `WORKFLOW.md`'s two-sandboxes-per-case description, `REFERENCE.md`'s one-judging-call
+line, and the judge prompt it prints as verbatim, which had been two sentences short since
+the retry landed. The seventh was `--bare`, added to `iterate` in section 20 and named in
+neither the skill's step 1 nor the reference's flag list.
+
+`WORKFLOW.md` also told an operator to re-run a judge-failed case, which is right, without
+saying that a resume will not do it: `is_graded` reads `grading.json`, a first-pass pack
+writes that file with an empty `assertion_results`, so the run counts as graded and
+`complete()` skips the case. The remedy is deleting the case directory, and now the file
+says so, along with the reason it is safe -- the draws are made before the resume check, so
+the case comes back with the arm assignment it already had.
+
+The correction worth more than the seven is a test. `REFERENCE.md` prints the judging prompt
+and states that it is reproduced verbatim, and a model reads that file rather than
+`judge.py`. Nothing compared the two. So when the retry added two sentences to
+`compose_prompt`, the reproduction kept the old shape and there was no mechanism by which
+anyone would find out. It is pinned now: the instruction block from `## How to answer` down,
+whitespace collapsed because the file wraps and the prompt does not, marker normalised.
+Checked by shortening the sentence in the file and watching it fail.
+
+This is the same lesson as sections 19 and 21 arriving from the other direction. Those were
+tests that exercised a mechanism firing and not the conditions under which it would not.
+This was documentation asserting a property with nothing to hold it -- and the fix in both
+cases is the same: if a file claims something, something has to fail when it stops being
+true.
+
+A process note, recorded because it cost real work. Midway through this batch I reverted
+`REFERENCE.md` with `git checkout` to undo a deliberate one-line break, and took every
+correction in the file with it. The break was in the working tree and so were the fixes.
+Copy the file aside and restore from the copy; `git checkout` on a dirty file is a
+destructive operation wearing the clothes of an undo.

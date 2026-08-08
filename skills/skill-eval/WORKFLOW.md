@@ -86,14 +86,17 @@ In `cases only` mode, stop here.
 
 ```bash
 skill-eval iterate --skill <skill-path> --model <model> \
-  [--iteration N] [--baseline snapshot] [--judge-model <model>] [--timeout <seconds>] [--seed <seed>]
+  [--iteration N] [--baseline snapshot] [--runs N] [--bare] [--judge-model <model>] \
+  [--timeout <seconds>] [--seed <seed>]
 ```
 
 One call, because intermediate state is the only thing you could observe, and there is
-nothing to observe if it never exists. Per case the harness builds two sandboxes, randomises
-which one receives the skill, spawns both runs, grades `must_include` / `must_not_include` /
-`expected_files` mechanically with `file:line` evidence, hands both attempts to a blind judge
-for the expected outcome, and only then writes the manifest that records which run was which.
+nothing to observe if it never exists. Per case the harness builds a sandbox for every run —
+two at `--runs 1`, and two more for each repetition above it — randomises which of them
+receive the skill, spawns them all, grades `must_include` / `must_not_include` /
+`expected_files` mechanically with `file:line` evidence, pairs each run with one from the
+other arm and hands each pair to a blind judge for the expected outcome, and only then writes
+the manifest that records which run was which.
 Across cases it aggregates and renders `evals/results/iteration-N.md`.
 
 Read the JSON it prints:
@@ -129,7 +132,11 @@ A case in `judge_failures` keeps its mechanical grading — unless it has none. 
 pack carries no assertions, so a judge failure leaves the case with nothing scored at all
 and it drops out of the benchmark into `cases_incomplete` under its opaque directory name.
 While the pack is assertion-free, re-run a judge-failed case rather than reporting a delta
-computed over fewer cases than you ran.
+computed over fewer cases than you ran. A resume will not do it on its own: a run whose
+`grading.json` holds no assertions still counts as graded, so the case reads as complete and
+is skipped. Delete its `eval-<id>/` directory and call `iterate --iteration N` again — the
+draws are made before the resume check, so the case comes back with the arm assignment it
+already had.
 
 The seed is minted once per iteration and recorded in `iteration.json` and in the provenance
 block, so the arm and label draws can be reproduced. Pass `--seed` only to reproduce a

@@ -187,3 +187,35 @@ def test_published_files_carry_no_local_environment(path):
     raw = path.read_text(encoding="utf-8")
     for marker in ("/Users/", "/home/", "/private/", "CloudStorage", "OneDrive"):
         assert marker not in raw, f"{path.name} leaks {marker}"
+
+
+def test_the_reference_reproduces_the_judge_instructions_the_harness_actually_sends(tmp_path):
+    """REFERENCE.md prints the judging prompt and says it is reproduced verbatim, and a
+    model reads that rather than the source. It drifted the first time the prompt changed:
+    two sentences were added to `compose_prompt` and the reproduction kept the old shape,
+    so the file documented a prompt that had not been sent for several commits.
+
+    Compared from `## How to answer` down, which is the instruction block. Above it the
+    reproduction carries placeholders where a real prompt carries the case, and below it
+    nothing else is added. Whitespace is collapsed because the file hard-wraps and the
+    prompt does not.
+    """
+    from skill_eval import judge
+
+    composed = judge.compose_prompt(
+        {"prompt": "Format the release note.", "expected_output": "It is tidy."},
+        {"A": "answer a", "B": "answer b"},
+        "attempt-XYZ",
+    )
+    block = re.search(
+        r"### Judge.*?```text\n(.*?)\n```", (SKILL_DIR / "REFERENCE.md").read_text(), re.S
+    )
+    assert block, "REFERENCE.md no longer prints the judging prompt at all"
+
+    def instructions(text):
+        marked = re.sub(r"attempt-(?:<random>|[A-Za-z0-9]+)", "attempt-M", text)
+        return " ".join(marked.split("## How to answer", 1)[1].split())
+
+    assert instructions(composed) == instructions(block.group(1)), (
+        "REFERENCE.md's judging instructions are not the ones compose_prompt sends"
+    )
