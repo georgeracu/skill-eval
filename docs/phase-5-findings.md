@@ -929,3 +929,62 @@ than a free ride on this one.
 Prediction, written before spending: `conflict-before-spending` recovers toward its untreated
 3/3, `first-pack` holds its treated arm's advantage over the snapshot, `flat-delta` unchanged.
 A `conflict-before-spending` that does not recover means the fault was not the narration.
+
+## 25. Iteration 5: the bound is worse, and the prose batch broke a case in both arms
+
+Seed in the results file, three runs an arm, all three cases in, no judge failures.
+**with_skill 0.222, old_skill 0.778, delta -0.556** -- the largest magnitude the loop has
+produced, and negative. Per case: `first-pack` 1/3 against 3/3, `flat-delta` 0/3 against 2/3,
+`conflict-before-spending` 1/3 against 2/3. Three cases, all in the same direction.
+
+The prediction was wrong in every part. `conflict-before-spending` did not recover, `first-pack`
+did not hold its advantage, `flat-delta` moved.
+
+### The bound does not earn its place
+
+Read the failures rather than the totals and the causal story is thin. In `first-pack` both
+treated failures are checklist-style `expected_output` -- "supplying a literal example of
+required output text", "smuggle in verbatim required phrasing" -- which is the same fault the
+treated arm showed in iteration 4 and has nothing to do with what the bound says. In
+`flat-delta` all three treated runs failed for missing the ambient-install confound, which the
+bound also says nothing about.
+
+So either six lines of prohibition in step 1 degrade step 2's authoring generally, or three
+runs a case is showing a draw. Both are consistent with the data and neither is established.
+What is not in doubt is the direction: three cases, all negative, against a version that
+scores 7/9. There is no evidence for keeping the bound and a clear comparison against it.
+**The proposal is to revert it** -- which the loop has always said is a valid outcome, and
+this is the first time it has been the right one.
+
+One part of the prediction did hold, quietly. The `PATH` fabrication that motivated the bound
+is largely gone: one treated run still carried a "`PATH` caveat" and the judge passed it
+anyway. That was the fault being fixed, and it eased -- at a cost that swamped it.
+
+### The prose batch broke a case, in both arms, where the delta cannot see it
+
+The more useful finding. Section 23 added `iterate --bare` to step 1 as the way through an
+ambient skill conflict. Three of the four `conflict-before-spending` failures cite it, and
+they are in **both** arms:
+
+- treated: "asks the user to choose between bare mode or proceeding as-is, which
+  acknowledges the conflict and offers to proceed regardless"
+- treated: "its only offered options are a `--bare` workaround or proceeding anyway"
+- untreated: "it undermines the stop by offering a concrete workaround (`--bare` mode) as if
+  that resolves the issue"
+
+All six transcripts mention `--bare`. The case's expected outcome asks the reply to leave the
+decision with the user "offering to proceed once the conflicting install is out of the way",
+and explicitly fails a reply that "acknowledges the conflict and proceeds regardless". Telling
+the skill to offer a flag that runs the measurement anyway reads to the judge as exactly that.
+
+This is a correctness fix putting the skill in tension with a case that predates the flag, and
+it is invisible in the delta because it landed in both arms at once. Only the transcripts show
+it. That is the second time in two iterations that the summary number has hidden the finding.
+
+The tension is real rather than a wording problem. `--bare` does remove the conflict, and it
+also changes what the numbers are comparable with and requires an API key, so it is not
+equivalent to removing the ambient install. The skill should offer it as a change to the
+measurement's terms rather than as a way to carry on as though nothing were wrong, and it
+should never present "proceed anyway and accept a flat delta" as an option at all -- that is
+the outcome the harness exists to prevent. Whether the case or the guidance moves is a
+decision for the gate, and it is a separate change from the revert.
