@@ -151,3 +151,32 @@ All notable changes to this project are documented here. The format follows
   CLI, every CLI verb is documented somewhere in it, every relative link resolves, the plugin
   version tracks the harness version, and nothing published carries a path from the machine it
   was written on.
+- The workspace ignores itself. `preflight` writes a `.gitignore` holding `*` when it creates
+  one: the workspace lands beside a skill that is usually in somebody's repository and fills
+  with transcripts, token counts and cost figures, and the `*-workspace/` rule that made the
+  prose true lives in this repository and does not travel with the harness.
+- Every command line the operator prose prints is run through the parser that will receive it,
+  so a renamed flag, a dropped one, or a changed set of choices fails a test rather than
+  reaching a user as a command that errors. The flags whose loss would not raise — `--model`
+  above all, without which a run inherits the ambient model — are asserted to be required.
+- One version reaches the plugin manifest, the package metadata and the command: `pyproject`
+  now takes it from `__init__` rather than restating it.
+- The entry point is asserted executable and to carry its shebang. Every command in the prose
+  resolves to that one file, so a lost mode bit breaks all of them at once.
+- Corrections the phase 4 review found in the prose: `skill_name` is required and was
+  documented as optional; the judge prompt's marker sentence was paraphrased, which erased the
+  mechanism it takes credit for two paragraphs later; a judge failure leaves nothing scored at
+  all when the pack has no assertions, rather than keeping mechanical grading as claimed;
+  `judge_grading.json` is absent for a degraded or judge-failed case, so the definition of done
+  demanded a file the documented paths do not produce; `--iteration N` finishes an unfinished
+  iteration and re-running a published one overwrites its results file with a benchmark
+  spanning two versions of the pack; `doctor --model` is itself a paid run, which the `cases
+  only` promise of spending nothing had to account for; and the pattern list asked the operator
+  to read variance out of a `stddev` computed across cases, when each arm runs each case
+  exactly once.
+- The injection rule reaches the file that binds. It was stated in `SKILL.md` and absent from
+  `WORKFLOW.md`, which is the procedure the operator executes, at both points where it reads
+  somebody else's text: the target bundle, and the transcripts — one of which was written by a
+  model carrying the skill under evaluation.
+- README carries the install and a pointer to the operator prose, having said the documentation
+  would arrive with the plugin that this release is.

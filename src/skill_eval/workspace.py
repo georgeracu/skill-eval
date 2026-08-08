@@ -49,6 +49,19 @@ def workspace_for(skill_path: Path) -> Path:
     return skill_path.parent / f"{skill_path.name}{WORKSPACE_SUFFIX}"
 
 
+def ignore_self(workspace: Path) -> None:
+    """Keep the workspace out of the target's version control.
+
+    The workspace sits beside a skill that is usually in somebody's repository, and
+    it fills with transcripts, token counts and cost figures. Relying on the user
+    having a ``*-workspace/`` rule is relying on a rule that lives in this
+    repository and does not travel with the harness.
+    """
+    marker = workspace / ".gitignore"
+    if not marker.exists():
+        marker.write_text("*\n", encoding="utf-8")
+
+
 def iteration_dir(workspace: Path, number: int) -> Path:
     return workspace / f"{ITERATION_PREFIX}{number}"
 

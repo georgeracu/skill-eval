@@ -62,6 +62,10 @@ Apply these when proposing a skill diff.
   0.33 on a larger one. Check `provenance.runner_model` before concluding anything from a
   flat result, and check `preflight`'s `ambient_skill_conflict` — a skill installed for the
   user reaches the baseline arm too, and the harness is then comparing the skill with itself.
+- **Reading the `stddev` as run-to-run variance.** There is none to read: each arm runs each
+  case exactly once, so `n` counts cases and the spread is between cases — which the case
+  mix is deliberately built to make large. One flaky run moves a whole case's contribution,
+  and nothing in the numbers distinguishes that from a real effect. Re-run the case.
 - **Trusting the judge with mechanical checks.** `must_include` is grep's job.
 - **Believing a passing case you have not read.** A pass rate says a case passed; the
   transcript says whether it passed for the reason you think.

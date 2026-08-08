@@ -5,10 +5,26 @@ pack it spawns the same task twice in isolated sandboxes — once with the skill
 staged in, once without — grades both mechanically, has a blind judge grade what a
 script cannot, and reports the difference.
 
-Full documentation arrives with the plugin. Until then the limits below are the part
-worth reading, because they decide what the numbers mean.
+## Install
+
+It ships as a Claude Code plugin, and the repository is its own marketplace:
+
+```
+/plugin marketplace add ./skill-eval-agent
+/plugin install skill-eval@bareword
+```
+
+Then ask for a skill to be evaluated. Python 3.10+ and the `claude` CLI are the only
+requirements; the harness is stdlib-only and `bin/skill-eval` reaches a session through the
+plugin's `bin/` with no install step of its own.
+
+The operator prose lives in [`skills/skill-eval/`](skills/skill-eval/): `SKILL.md` for the
+loop and the gates, `WORKFLOW.md` for the procedure, `REFERENCE.md` for the artefact schemas
+and the prompts as the harness sends them, `BEST_PRACTICES.md` for assertion hygiene.
 
 ## What the numbers are and are not
+
+The limits below are the part worth reading, because they decide what the numbers mean.
 
 **The tokens column measures turns, not the skill.** Every turn re-reads the cached
 prefix, so input tokens come out at roughly turns times context size. A 417-byte

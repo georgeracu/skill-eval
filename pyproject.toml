@@ -1,6 +1,6 @@
 [project]
 name = "skill-eval"
-version = "0.1.0.dev0"
+dynamic = ["version"]
 description = "Eval-driven improvement loop for agent skills, with a with-skill/without-skill baseline."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,6 +28,9 @@ dev = ["pytest>=8", "ruff>=0.6"]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/skill_eval/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/skill_eval"]

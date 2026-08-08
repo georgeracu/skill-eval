@@ -67,6 +67,7 @@ def run(target: Path) -> Preflight:
         raise PreflightError(f"workspace is not a directory: {space}")
     if not os.access(space, os.W_OK):
         raise PreflightError(f"workspace is not writable: {space}")
+    workspace.ignore_self(space)
 
     path = evalpack.pack_path(skill)
     cases = None

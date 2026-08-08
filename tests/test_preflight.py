@@ -45,6 +45,21 @@ def test_an_existing_workspace_is_reused(skill):
     assert not preflight.run(skill).workspace_created
 
 
+def test_the_workspace_keeps_itself_out_of_the_target_repository(skill):
+    """It lands beside a skill that is usually in somebody's repository and fills with
+    transcripts and cost figures. A rule in this repository's .gitignore does not
+    travel with the harness."""
+    space = Path(preflight.run(skill).workspace)
+    assert (space / ".gitignore").read_text() == "*\n"
+
+
+def test_an_existing_workspace_gains_the_ignore_rule(skill):
+    space = workspace.workspace_for(skill)
+    space.mkdir()
+    preflight.run(skill)
+    assert (space / ".gitignore").is_file()
+
+
 def test_next_iteration_follows_the_workspace(skill):
     result = preflight.run(skill)
     workspace.iteration_dir(Path(result.workspace), 1).mkdir()

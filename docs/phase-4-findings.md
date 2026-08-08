@@ -26,13 +26,22 @@ a plugin and was asked to run the bare command:
 
 ```
 claude --plugin-dir <repo> -p "Run the command 'skill-eval --version' using Bash..."
-→ 0.1.0.dev0    permission_denials: []
+→ 0.1.0.dev0      permission_denials: []
+
+claude --plugin-dir <repo> -p "Run 'skill-eval doctor' using Bash and reply with the
+                               adapter field of its JSON output."
+→ claude_code     permission_denials: []
 ```
+
+The second run is the whole path rather than a version string: the entry point resolved, the
+package imported from `src/`, the adapter registry answered, and the JSON came back.
 
 So `bin/skill-eval` with a `#!/usr/bin/env python3` shebang is reachable as `skill-eval` from
 inside a run, with no install step and no path for the operator prose to interpolate. The
 executable bit has to be committed — the mode is in the index, and a checkout that lost it
-would fail here rather than at review.
+would fail here rather than at review, so a test asserts the mode and the shebang. What no
+test can assert is the PATH behaviour itself: it needs a live model call, so the two runs above
+are the whole of the evidence and nothing pins it.
 
 ## 3. The skill is discoverable through the same flag
 
@@ -70,5 +79,15 @@ The phase 0 open question recorded it returning `plugin eval is currently in ear
 It now appears in `claude plugin --help` with its own description, and it resolves a target
 by path, plugin name or `plugin@marketplace` id, adding a no-plugin baseline arm.
 
-Still open, and still the same question: the overlap is the grading and benchmarking engine,
-and the durable half here is the adapter layer, the enforced blindness and the human gates.
+`--help` on the same version shows more overlap than the phase 0 note recorded:
+`--ablation with-without` for the baseline arm, `--judge-model` defaulting to haiku,
+`--runs <n>` defaulting to three — repeated runs per case, which this harness does not do at
+all — a `--max-cost-usd` ceiling, an HTML report, and `--output-dir` defaulting to
+`./evals/results/<timestamp>/`, which is the same directory inside the target skill that this
+harness writes `iteration-N.md` into. The two now share an on-disk namespace as well as a
+purpose.
+
+What is left as this project's own is narrower than phase 0 implied: the adapter layer, the
+blindness enforced by a process boundary rather than by prompt, and the two mandatory human
+gates. Whether that is worth a second grading engine is the phase 5 decision, and it is still
+open.

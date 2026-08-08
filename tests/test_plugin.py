@@ -1,13 +1,16 @@
 """The plugin manifests and the operator prose.
 
-The prose is the half of this tool a model reads at runtime, so the checks here are
-the ones a reader cannot make: that the commands it names exist, that the files it
-links to exist, and that nothing in what gets published names the machine it was
-written on.
+The prose is the half of this tool a model reads at runtime, so a command or a flag
+it names wrongly is a defect rather than a typo. The checks here are the ones a
+reader cannot make: that every invocation the prose prints would parse, that the
+flags a wrong answer depends on are still required, that the files it links to
+exist, and that nothing published names the machine it was written on.
 """
 
 import argparse
+import importlib.metadata
 import json
+import os
 import re
 from pathlib import Path
 
@@ -20,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / ".claude-plugin" / "plugin.json"
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 SKILL_DIR = ROOT / "skills" / "skill-eval"
+ENTRY_POINT = ROOT / "bin" / "skill-eval"
 COMPANIONS = ("SKILL.md", "WORKFLOW.md", "REFERENCE.md", "BEST_PRACTICES.md")
 
 PUBLISHED = [
@@ -28,48 +32,83 @@ PUBLISHED = [
     MARKETPLACE,
     ROOT / "README.md",
     ROOT / "CHANGELOG.md",
+    ROOT / "pyproject.toml",
+    ENTRY_POINT,
     *(ROOT / "docs").glob("*.md"),
+    *(ROOT / "src").rglob("*.py"),
 ]
+
+REQUIRED_FLAGS = {
+    ("iterate", "--model"),
+    ("iterate", "--skill"),
+    ("snapshot", "--skill"),
+    ("feedback", "--skill"),
+    ("feedback", "--iteration"),
+}
+"""Flags whose loss would not raise. Without ``--model`` a run inherits the ambient
+one and the benchmark is a measurement of the environment."""
 
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 BASH_FENCE = re.compile(r"```bash\n(.*?)```", re.DOTALL)
 INLINE_CODE = re.compile(r"`([^`\n]+)`")
-COMMAND = re.compile(r"\Askill-eval ([a-z]+)")
-LINK = re.compile(r"\]\((?!https?:)([^)#]+)")
+INVOCATION = re.compile(r"\Askill-eval ([a-z]+)(.*)", re.DOTALL)
+PLACEHOLDER = re.compile(r"\A(<.*>|N)\Z")
+LINK = re.compile(r"\]\((?!https?:)([^)]+)\)")
+HEADING = re.compile(r"^#+ (.+)$", re.MULTILINE)
 
 
 def manifest(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def commands_named(name):
-    """The verbs the prose tells a reader to run.
+def invocations(name):
+    """Every command the prose tells a reader to run, as (verb, flags).
 
     Read from code spans and bash blocks only, because the heading of every one of
-    these files starts with the harness's own name."""
+    these files starts with the harness's own name.
+    """
     text = (SKILL_DIR / name).read_text(encoding="utf-8")
     spans = INLINE_CODE.findall(text)
     for block in BASH_FENCE.findall(text):
-        spans += block.splitlines()
-    return {match.group(1) for span in spans if (match := COMMAND.match(span.strip()))}
+        spans += block.replace("\\\n", " ").splitlines()
+    found = []
+    for span in spans:
+        match = INVOCATION.match(span.split("#")[0].strip())
+        if match:
+            found.append((match.group(1), [_literal(word) for word in match.group(2).split()]))
+    return found
 
 
-def cli_verbs():
+def _literal(word):
+    """One documented word as the shell would receive it: optional brackets dropped,
+    an alternation reduced to its first branch, a placeholder given a value."""
+    word = word.strip("[]").split("|")[0]
+    return "1" if PLACEHOLDER.match(word) else word
+
+
+def subparsers():
     action = next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction))
-    return set(action.choices)
+    return action.choices
 
 
-def test_the_plugin_manifest_carries_what_the_marketplace_shows():
+def anchor(text):
+    """A heading's fragment, the way the renderers make it: punctuation dropped,
+    then whitespace hyphenated -- so an em dash leaves the double hyphen behind."""
+    return re.sub(r"\s", "-", re.sub(r"[^\w\s-]", "", text.lower()).strip())
+
+
+def test_the_plugin_manifest_is_complete():
     plugin = manifest(PLUGIN)
     assert plugin["name"] == "skill-eval"
     for field in ("description", "version", "author", "homepage", "repository", "license"):
         assert plugin.get(field), f"plugin.json has no {field}"
 
 
-def test_the_plugin_version_tracks_the_harness_version():
-    """A release that bumps one and not the other publishes a plugin claiming to be a
-    version of the harness it does not ship."""
+def test_one_version_reaches_the_manifest_the_package_and_the_command():
+    """Three places state it; a release that bumps one publishes a plugin claiming to
+    be a version of a harness it does not ship."""
     assert manifest(PLUGIN)["version"].replace("-dev.", ".dev") == __version__
+    assert importlib.metadata.version("skill-eval") == __version__
 
 
 def test_the_marketplace_offers_this_repository_as_its_one_plugin():
@@ -79,6 +118,13 @@ def test_the_marketplace_offers_this_repository_as_its_one_plugin():
     assert len(entries) == 1
     assert entries[0]["name"] == manifest(PLUGIN)["name"]
     assert entries[0]["source"] == "."
+
+
+def test_the_entry_point_is_runnable_as_a_bare_command():
+    """The plugin's bin/ reaches the Bash tool's PATH, so this file is what every
+    command in the prose resolves to. A lost mode bit breaks all of them at once."""
+    assert os.access(ENTRY_POINT, os.X_OK), "bin/skill-eval is not executable"
+    assert ENTRY_POINT.read_text(encoding="utf-8").startswith("#!/usr/bin/env python3")
 
 
 def test_the_skill_declares_no_allowed_tools():
@@ -95,25 +141,47 @@ def test_the_skill_is_named_for_the_directory_it_ships_in():
 
 
 @pytest.mark.parametrize("name", COMPANIONS)
-def test_every_command_the_prose_names_exists(name):
-    assert commands_named(name) <= cli_verbs(), f"{name} names a command the CLI does not have"
+def test_every_invocation_the_prose_prints_would_parse(name):
+    """Every command line in the prose, run through the parser that will receive it.
+
+    A flag renamed, dropped, or given different choices leaves the prose printing a
+    command that errors -- or, for --model, one that quietly measures the ambient
+    model instead of the named one."""
+    for verb, words in invocations(name):
+        assert verb in set(subparsers()), f"{name} names a command the CLI does not have: {verb}"
+        try:
+            build_parser().parse_args([verb, *words])
+        except SystemExit:
+            printed = " ".join(["skill-eval", verb, *words])
+            pytest.fail(f"{name} prints a command the CLI refuses: {printed}")
 
 
 def test_every_command_the_cli_has_is_documented():
-    documented = set().union(*(commands_named(name) for name in COMPANIONS))
-    assert cli_verbs() <= documented, "the CLI has a verb the operator prose never mentions"
+    documented = {verb for name in COMPANIONS for verb, _ in invocations(name)}
+    assert set(subparsers()) <= documented, "the CLI has a verb the operator prose never mentions"
+
+
+@pytest.mark.parametrize(("verb", "flag"), sorted(REQUIRED_FLAGS))
+def test_the_flags_a_wrong_answer_depends_on_stay_required(verb, flag):
+    action = next(a for a in subparsers()[verb]._actions if flag in a.option_strings)
+    assert action.required, f"skill-eval {verb} {flag} is no longer required"
 
 
 @pytest.mark.parametrize("name", COMPANIONS)
 def test_every_link_the_prose_makes_resolves(name):
-    for target in LINK.findall((SKILL_DIR / name).read_text(encoding="utf-8")):
-        assert (SKILL_DIR / target.strip()).exists(), f"{name} links to a missing {target}"
+    for link in LINK.findall((SKILL_DIR / name).read_text(encoding="utf-8")):
+        target, _, fragment = link.strip().partition("#")
+        path = SKILL_DIR / target if target else SKILL_DIR / name
+        assert path.exists(), f"{name} links to a missing {target}"
+        if fragment and path.suffix == ".md":
+            headings = {anchor(h) for h in HEADING.findall(path.read_text(encoding="utf-8"))}
+            assert fragment in headings, f"{name} links to a missing anchor #{fragment}"
 
 
-@pytest.mark.parametrize("path", PUBLISHED, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", PUBLISHED, ids=lambda p: str(p.relative_to(ROOT)))
 def test_published_files_carry_no_local_environment(path):
     """This repository is public under a personal identity. A path from the machine it
     was written on would disclose the machine and the employer permanently."""
     raw = path.read_text(encoding="utf-8")
-    for marker in ("/Users/", "/home/", "CloudStorage", "OneDrive"):
+    for marker in ("/Users/", "/home/", "/private/", "CloudStorage", "OneDrive"):
         assert marker not in raw, f"{path.name} leaks {marker}"
