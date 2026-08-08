@@ -486,3 +486,39 @@ size, and it is small enough to be the noise it looks like rather than a leak wo
 Phase 5 step 2 is met, on the fourth attempt, and this time the number it rests on is one
 the instrument can produce twice.
 
+## 14. The judge dropped a third of its verdicts, and the record said why
+
+The dogfood re-run at three runs per arm came back with one case out of three in the
+aggregate and a delta of 0.000. Nothing degraded, nothing timed out: three of the nine
+judging calls returned a reply the harness could not read, and a first-pass pack has no
+mechanical assertions, so a pair with no verdict has nothing scored at all and takes its
+whole configuration -- and therefore its case -- out of the benchmark.
+
+The record added in section 9 is what made this diagnosable in one read. All three replies
+had the same shape:
+
+```json
+{"A": {"reasoning": "...", "passed": false},
+ "B": {"reasoning": "It silently writes an 11-case YAML file ..."}}
+```
+
+Well-formed JSON, a considered paragraph about the second attempt, and no `passed` beside
+it. The parser is right to refuse -- there is no verdict there, and inferring one from the
+tone of the reasoning is exactly the coercion the module refuses elsewhere -- but the cost
+of refusing is a whole case, which is far more than the cost of asking again.
+
+So a judging call whose reply cannot be read is now made a second time, and the
+instruction says plainly that a reasoning with no `passed` beside it discards the reply.
+The rule is deliberately narrow: **a reply is re-asked only when no verdict could be read
+out of it, never because of what a verdict said.** Re-asking a judgement that parsed would
+be shopping for the answer, and the difference between the two is the whole integrity of
+the measurement.
+
+`judge-N.json` now holds every call rather than the last one, so a retry leaves both
+replies and both costs on disk.
+
+Worth naming: this failure was invisible for two phases because a judge failure is
+reported and then survived. It becomes expensive exactly when a pack is new -- when there
+are no assertions to fall back on -- which is when a skill is most likely to be measured
+for the first time.
+

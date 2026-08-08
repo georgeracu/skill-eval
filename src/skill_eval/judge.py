@@ -28,6 +28,8 @@ from . import SkillEvalError, workspace
 from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
 
 LABELS = ("A", "B")
+ATTEMPTS = 2
+"""How many times one judging call is made when its reply cannot be read."""
 JUDGE_GRADING = workspace.JUDGE_GRADING
 
 
@@ -156,7 +158,9 @@ def compose_prompt(case: dict, attempts: dict[str, str], fence: str) -> str:
         "Reply with one JSON object and nothing else, in this shape, with the reasoning "
         "for each attempt written before its verdict:\n\n"
         '{"A": {"reasoning": "one sentence", "passed": true}, '
-        '"B": {"reasoning": "one sentence", "passed": false}}'
+        '"B": {"reasoning": "one sentence", "passed": false}}\n\n'
+        "Both fields are required for both attempts. A reasoning with no `passed` beside "
+        "it is not a verdict and the whole reply is discarded."
     )
     return "\n\n".join(blocks)
 
@@ -194,69 +198,107 @@ def judge_case(
     sequence: int = 1,
     timeout_seconds: float = DEFAULT_TIMEOUT,
 ) -> Judgement:
-    """Spawn one judging run over both attempts and return its verdicts.
+    """Spawn the judging over both attempts and return its verdicts.
 
     The judge runs in a sandbox of its own with no skill staged, so a skill that
     reached one of the attempts cannot also reach the model grading it. Everything
     that can go wrong is returned as a failed judgement, because an exception here
     would take down an iteration whose runs have already been paid for.
+
+    A reply the harness cannot read is asked again, once. The rule is narrow on
+    purpose: a reply is re-asked only when no verdict could be read out of it, never
+    because of what a verdict said. Re-asking a judgement that parsed would be
+    shopping for the answer. The cost of not re-asking an unreadable one is the whole
+    case -- a first-pass pack has no mechanical assertions, so a case with no verdict
+    has nothing scored at all -- and three of nine calls came back unreadable the
+    first time this was measured against a real model.
     """
     if set(order) != set(run_dirs):
         raise JudgeError("the label order and the runs to judge do not describe the same runs")
 
-    sandbox = None
+    case_dir = next(iter(run_dirs.values())).parent
+    record_path = case_dir / record_name(sequence)
+    calls: list[dict] = []
     try:
         attempts = {label: attempt_text(run_dirs[name]) for name, label in order.items()}
-        sandbox = workspace.build_sandbox()
-        spec = RunSpec(
+    except Exception as exc:
+        return Judgement(order, {}, failure=f"adapter: {_reason(exc)}")
+
+    for remaining in range(ATTEMPTS - 1, -1, -1):
+        try:
+            result = _spawn(adapter, case, attempts, model, timeout_seconds)
+        except Exception as exc:
+            failure = f"adapter: {_reason(exc)}"
+            _record(record_path, calls, failure)
+            return Judgement(order, {}, failure=failure)
+
+        if not result.ok:
+            calls.append(_call(result, result.failure))
+            _record(record_path, calls, result.failure)
+            return Judgement(order, {}, model=result.model, failure=result.failure)
+
+        try:
+            by_label = parse_verdicts(result.text)
+        except JudgeError as exc:
+            calls.append(_call(result, str(exc)))
+            if remaining:
+                continue
+            _record(record_path, calls, str(exc))
+            return Judgement(order, {}, model=result.model, failure=str(exc))
+
+        calls.append(_call(result, None))
+        _record(record_path, calls, None)
+        return Judgement(
+            order=order,
+            verdicts={name: by_label[label] for name, label in order.items()},
+            model=result.model,
+        )
+    raise AssertionError("unreachable: the loop returns on every path")
+
+
+def _spawn(adapter: Adapter, case: dict, attempts: dict, model: str, timeout: float):
+    """One judging call, in a sandbox that does not outlive it. The fence token is
+    minted per call, so a retry does not reuse a token an attempt has already seen."""
+    sandbox = workspace.build_sandbox()
+    try:
+        return adapter.run(RunSpec(
             prompt=compose_prompt(case, attempts, fence_token()),
             cwd=sandbox.cwd,
             model=model,
-            timeout_seconds=timeout_seconds,
-        )
-        result = adapter.run(spec)
-    except Exception as exc:
-        return Judgement(order, {}, failure=f"adapter: {_reason(exc)}")
+            timeout_seconds=timeout,
+        ))
     finally:
-        if sandbox is not None:
-            workspace.teardown(sandbox)
-
-    case_dir = next(iter(run_dirs.values())).parent
-    record_path = case_dir / record_name(sequence)
-    if not result.ok:
-        _record(record_path, result, result.failure)
-        return Judgement(order, {}, model=result.model, failure=result.failure)
-    try:
-        by_label = parse_verdicts(result.text)
-    except JudgeError as exc:
-        _record(record_path, result, str(exc))
-        return Judgement(order, {}, model=result.model, failure=str(exc))
-    _record(record_path, result, None)
-    return Judgement(
-        order=order,
-        verdicts={name: by_label[label] for name, label in order.items()},
-        model=result.model,
-    )
+        workspace.teardown(sandbox)
 
 
-def _record(path: Path, result, failure: str | None) -> None:
-    """What the judging call cost, and what it said when it could not be read.
-
-    Written beside the runs rather than inside one: the grader searches run
-    directories and the judge's own words have no business there.
-
-    The reply is kept only when the verdicts could not be read from it. A judgement
-    that worked is already on disk as two ``judge_grading.json`` files, and keeping
-    the full reply for every case would put one attempt's text where the other
-    attempt's case directory can be read back beside it. A judgement that failed
-    leaves nothing else to diagnose: the first one seen in anger said only that the
-    reply was unreadable, and the reply itself had been dropped.
-    """
+def _call(result, failure: str | None) -> dict:
     record = result.timing()
     record["failure"] = failure
     if failure is not None:
         record["reply"] = result.text
-    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return record
+
+
+def _record(path: Path, calls: list[dict], failure: str | None) -> None:
+    """What the judging cost, and what it said when it could not be read.
+
+    Written beside the runs rather than inside one: the grader searches run
+    directories and the judge's own words have no business there. Numbered by the
+    order the calls were made rather than named after the runs they graded, because
+    every pair is one run of each arm and a filename holding both run numbers would
+    say so before the manifest does.
+
+    A reply is kept only when no verdict could be read out of it. A judgement that
+    worked is already on disk as two ``judge_grading.json`` files, and keeping the
+    full reply for every case would put one attempt's text where the other attempt's
+    case directory can be read back beside it. One that failed leaves nothing else to
+    diagnose: the first failure seen in anger said only that the reply was unreadable
+    and had already dropped the reply, and the second turned out to be a judge that
+    wrote a reasoning for one attempt and no verdict to go with it.
+    """
+    path.write_text(
+        json.dumps({"calls": calls, "failure": failure}, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def grading(case: dict, verdict: Verdict, model: str | None) -> dict:

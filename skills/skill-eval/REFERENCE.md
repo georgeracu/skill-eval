@@ -49,7 +49,8 @@ else's repository and fills with transcripts, token counts and cost figures:
     │                           #   on different terms is refused rather than half-applied
     ├── eval-<case-id>/         # the case's numeric id, never its slug
     │   ├── manifest.json       # written only after every run in the case is graded
-    │   ├── judge-1.json        # one per judging call: what it cost, and its reply if unreadable
+    │   ├── judge-1.json        # one per judging call: {"calls": [...], "failure": ...},
+    │                           #   each call's cost, and its reply when unreadable
     │   ├── run-1/
     │   │   ├── outputs/            # files the run produced, copied from the sandbox
     │   │   ├── transcript.md       # the model's final text and nothing else

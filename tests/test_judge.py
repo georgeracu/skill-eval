@@ -184,16 +184,60 @@ def test_the_grading_it_writes_has_the_shape_the_aggregate_reads(tmp_path):
     assert written["judged_by"] == {"model": "judge-model", "label": "A"}
 
 
+class Sequence(Replying):
+    """An adapter with a reply per call, so a retry can be told from the first ask."""
+
+    def __init__(self, texts):
+        super().__init__(text="")
+        self.texts = list(texts)
+
+    def run(self, spec):
+        self.calls.append(spec)
+        return RunResult(text=self.texts[len(self.calls) - 1], model="judge-model")
+
+
+UNREADABLE = '{"A": {"reasoning": "it did", "passed": true}, "B": {"reasoning": "it did not"}}'
+"""What a real judge sent three times out of nine: a reasoning for the second attempt
+and no verdict beside it."""
+
+READABLE = (
+    '{"A": {"reasoning": "indented", "passed": true}, '
+    '"B": {"reasoning": "not", "passed": false}}'
+)
+
+
 def test_an_unreadable_reply_is_kept_where_it_can_be_read_back(tmp_path):
     """The first judge failure seen in anger said only that the reply was unreadable,
     and the reply itself had been dropped, so there was nothing to diagnose it with."""
-    adapter = Replying(text="I would rather explain my reasoning in prose.")
+    adapter = Sequence([UNREADABLE, UNREADABLE])
     runs, judgement = judged(tmp_path, adapter)
 
     assert judgement.failure
     record = json.loads((runs["run-1"].parent / "judge-1.json").read_text())
     assert record["failure"] == judgement.failure
-    assert record["reply"] == "I would rather explain my reasoning in prose."
+    assert [call["reply"] for call in record["calls"]] == [UNREADABLE, UNREADABLE]
+
+
+def test_a_reply_with_no_verdict_in_it_is_asked_again_once(tmp_path):
+    """A judge that reasons about an attempt and then omits its verdict costs the whole
+    case, because a first-pass pack has no mechanical assertions to fall back on."""
+    adapter = Sequence([UNREADABLE, READABLE])
+    runs, judgement = judged(tmp_path, adapter)
+
+    assert not judgement.failure
+    assert len(adapter.calls) == 2
+    record = json.loads((runs["run-1"].parent / "judge-1.json").read_text())
+    assert [call["failure"] is None for call in record["calls"]] == [False, True]
+
+
+def test_a_verdict_that_parsed_is_never_asked_again(tmp_path):
+    """The rule has to be narrow. Re-asking a judgement because of what it said would
+    be shopping for the answer, so only an unreadable reply is re-asked."""
+    adapter = Sequence([READABLE, READABLE])
+    runs, judgement = judged(tmp_path, adapter)
+
+    assert len(adapter.calls) == 1
+    assert judgement.verdicts["run-1"].passed is True
 
 
 def test_a_judgement_that_worked_records_what_it_cost_and_not_what_it_said(tmp_path):
@@ -207,8 +251,9 @@ def test_a_judgement_that_worked_records_what_it_cost_and_not_what_it_said(tmp_p
     assert not judgement.failure
     record = json.loads((runs["run-1"].parent / "judge-1.json").read_text())
     assert record["failure"] is None
-    assert "reply" not in record
-    assert record["model"] == "judge-model"
+    assert len(record["calls"]) == 1
+    assert "reply" not in record["calls"][0]
+    assert record["calls"][0]["model"] == "judge-model"
 
 
 def test_the_judge_compares_two_attempts_and_refuses_any_other_number():

@@ -227,6 +227,16 @@ All notable changes to this project are documented here. The format follows
   cases at one run per arm move the mean by about a ninth when a single case goes two
   assertions differently, and the skill's own delta varied by a tenth across three runs of
   an unchanged fixture.
+- A judging call whose reply carries no readable verdict is made a second time, and the
+  instruction now says that a reasoning with no `passed` beside it discards the reply.
+  Three of nine calls came back that way when the harness was run against itself — well
+  formed JSON, a paragraph of reasoning for the second attempt, no verdict — and a
+  first-pass pack has no mechanical assertions, so each one cost a whole case. The rule is
+  narrow on purpose: a reply is re-asked only when no verdict could be read out of it,
+  never because of what a verdict said.
+- `judge-N.json` holds every call of that judging rather than the last one, so a retry
+  leaves both replies and both costs on disk.
+
 - A judging call's record is numbered by the order the calls were made, `judge-1.json`,
   not named after the runs it graded. Every pair is one run of each arm, so a filename
   holding both run numbers said "these two are opposite arms", and the records appear one

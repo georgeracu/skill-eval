@@ -113,6 +113,12 @@ back from a tool denial with nothing to grade. `permission_denials` is worth rea
 case that scored badly without degrading — runs are refused the shell by design, and a run
 whose whole answer is a request for permission is graded like any other.
 
+An unreadable reply is asked again once, and only when no verdict could be read out of it —
+never because of what a verdict said. Three of nine calls came back unreadable the first time
+this ran against a real model, all of them a reasoning written for one attempt with no verdict
+beside it. `judge-N.json` in the case directory holds every call, its cost, and the replies
+that could not be read.
+
 A case in `judge_failures` keeps its mechanical grading — unless it has none. A first-pass
 pack carries no assertions, so a judge failure leaves the case with nothing scored at all
 and it drops out of the benchmark into `cases_incomplete` under its opaque directory name.
