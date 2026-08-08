@@ -257,6 +257,12 @@ All notable changes to this project are documented here. The format follows
 - A judging call's record is named after the runs it graded — `judge-1-2.json` — since a
   case holds more than one judging call when it runs each arm more than once.
 
+- The calibration gate is met at three runs per arm. Measured against `claude-sonnet-5` on
+  Claude Code 2.1.223: the skill carrying the conventions scores 1.0 against its baseline's
+  0.664 for a +0.336 delta, and the same skill with its conventions removed scores 0.754
+  against its own 0.712 for +0.042 — under the 0.10 a bundle on its own is allowed, and
+  0.294 clear of the skill. Three cases in on both halves, none degraded, no judge failures.
+  See `docs/phase-5-findings.md`.
 - The calibration gate holds the stripped twin to a ceiling of 0.10 again as well as to
   a separation of 0.20 from the skill. A separation on its own would have passed the
   measurement it was written to catch: at full +0.373 and twin +0.111 the halves are 0.262

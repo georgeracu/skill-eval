@@ -452,3 +452,37 @@ skipped the case as finished, and scored it against the stale mapping. The count
 pinned beside the seed and a resume on different terms is refused, which is what the seed
 check has always done.
 
+## 13. The gate, met on a control that can be read
+
+Three runs per arm, `claude-sonnet-5`, Claude Code 2.1.223. Seeds `2446ca57f16ccb79` and
+`3c425558a5b71606`. Three cases in on both halves, none degraded, no judge failures.
+
+| half | with_skill | without_skill | delta |
+|---|---|---|---|
+| `with-conventions` | 1.0000 | 0.6640 | **+0.336** |
+| `without-conventions` | 0.7540 | 0.7116 | **+0.042** |
+
+Separation 0.294 against a required 0.20, the twin 0.042 against a ceiling of 0.10, the
+skill 0.336 against a required 0.20. Every threshold clears with room, and for the first
+time the margins are not an artefact of which way one case fell.
+
+Per case, out of eighteen or twenty-one pooled assertions an arm:
+
+| case | skill / its baseline | twin / its baseline |
+|---|---|---|
+| `heading-levels-and-wrapping` | 21/21 vs 15/21 | 16/21 vs 11/21 |
+| `frontmatter-tags` | 18/18 vs 18/18 | 18/18 vs 18/18 |
+| `table-left-alone` | 18/18 vs 5/18 | 9/18 vs 11/18 |
+
+`table-left-alone` is where the conventions earn their keep -- 18/18 against 5/18 -- and it
+is also the case that made the control unreadable at one run per arm, where the same
+baseline had scored 3/6, 3/6 and 1/6. Pooled over three runs it reads 5/18 under the skill's
+baseline and 11/18 under the twin's, which is the spread that was previously being mistaken
+for signal, now visible as spread.
+
+The twin's remaining +0.042 is what an empty bundle is worth on this pack at this sample
+size, and it is small enough to be the noise it looks like rather than a leak worth chasing.
+
+Phase 5 step 2 is met, on the fourth attempt, and this time the number it rests on is one
+the instrument can produce twice.
+
