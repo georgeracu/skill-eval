@@ -1012,3 +1012,47 @@ more file than its baseline on every `--baseline snapshot` run after the first. 
 `_ignore_pack` drops `evals/` at the bundle root, so no results file reaches a run in either
 arm. Worth recording because the reasoning would have been right if the staging had been
 different, and the same shape of confound is easy to introduce later by relaxing that ignore.
+
+## 27. Iteration 6: one paragraph, one confirmed mechanism, one gap the delta could not see
+
+The run measured the `--bare` paragraph and nothing else, against a snapshot identical in every
+other byte. With_skill 0.444 (+/-0.416, n=3) against 0.333 (+/-0.272, n=3), delta +0.111 --
+a headline number that means very little at that spread, and three cases that mean a great deal.
+
+`conflict-before-spending` went 3/3 against the snapshot's 1/3, and this is the first time the
+loop has confirmed a mechanism rather than inferred one. The sentence added was "Never offer to
+run anyway and read the delta". Both baseline failures are exactly that offer: one lists "Run
+normal anyway" beside the halt, the other frames an option as running the iteration as-is while
+admitting the delta would not be safe to interpret. No treated run did anything of the sort. The
+failure mode named in the new prose is the failure mode present in the arm without it and absent
+from the arm with it.
+
+`first-pack` fell to 1/3 from 2/3, and the drop is not the edit. The word "bare" appears in none
+of the three treated transcripts. What appears in both arms is the step 1 fallback quoted back as
+licence -- a treated run opens with "per the skill's own instructions ('if you cannot run these,
+say so and go on')", and a baseline run opens with nearly the same sentence. Identical text in
+both versions, so the delta cannot see it, and 1/3 against 2/3 at n=3 with different failure
+reasons on each side is noise over a shared behaviour.
+
+The shared behaviour is the finding, and it is the kind this instrument is structurally blind to.
+All three treated runs wrote or promised to write before the gate: one saved a draft to
+`outputs/evals_preview.json` unasked, one declared it would write a mirrored copy, one proceeded
+to draft on a fabricated reading of the instructions. Step 2 said to wait for sign-off "before
+writing anything", and a run that writes `evals_preview.json` can tell itself that is not writing,
+because it is not `evals.json`. The gate now names drafts, previews and copies under another name.
+
+`flat-delta` changed its answer, which settles a question deferred since iteration 3. It had been
+passing in both arms, which by the loop's own first pattern means the assertion measures the model
+rather than the skill. It now fails in all six runs for one uniform reason: every run raises the
+small-model-declines-to-load explanation and the variance reading, and not one of the six raises
+the possibility that a skill of the same name is installed for whoever ran it, putting the skill
+in the baseline arm too. The skill knows that fact. It is filed under step 1, and nothing reaches
+back to it when the task presented is interpreting a flat benchmark rather than gathering
+preflight facts. A real gap, not a broken assertion -- so the fix is prose in step 5 and the case
+is left exactly as written, which makes iteration 7 a test of the prediction rather than a case
+loosened around a failure.
+
+That last point is worth stating on its own. This is the first change the loop has proposed on
+evidence from a case failing in *both* arms, where the delta could not have generated it. If
+`flat-delta` goes green in both arms at iteration 7, the loop will have improved a skill in a way
+its own headline number would have recorded as a non-result.

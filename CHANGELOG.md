@@ -403,3 +403,14 @@ All notable changes to this project are documented here. The format follows
   proceed regardless -- which is the one thing that case fails a reply for. Stopping so the
   user can clear the install is the answer; bare mode is a trade to be named as one; and
   running anyway to read a delta known in advance to be uninterpretable is never offered.
+- The step 2 gate names what counts as a write. Every treated `first-pack` run in iteration 6
+  wrote or promised to write before sign-off -- a preview file, a mirrored copy, a draft on a
+  fabricated reading of the instructions -- while the gate said only "before writing anything".
+  A run that writes `evals_preview.json` can tell itself that is not writing, because it is not
+  `evals.json`. Drafts, previews and copies under another name are now named as writes.
+- Step 5 says how to read a benchmark that is flat everywhere. All six `flat-delta` runs in
+  iteration 6 failed, in both arms, for the same missing item: none raised the possibility of a
+  same-named skill installed for whoever ran it, which puts the skill in the baseline arm as
+  well. The skill knew it, under step 1, where nothing reaches when the task is interpreting
+  numbers rather than gathering preflight facts. It is now also where the numbers are read.
+

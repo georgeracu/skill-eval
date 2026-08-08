@@ -68,7 +68,8 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
    cases with `id`, `prompt` and `expected_output` only: happy path, edge case, workflow
    variant. With a pack present, propose gap-filling extensions only and never regenerate an
    existing case, because that destroys comparability with the iterations already recorded.
-   Either way **present the cases and wait for sign-off** before writing anything.
+   Either way **present the cases and wait for sign-off** before writing anything — a
+   draft, a preview, or a copy under another name included, since those are writes too.
 
    On approval write `evals/evals.json` in the target skill and check it:
 
@@ -108,6 +109,13 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
      score is a single attempt and one flaky run moves the mean on its own; `--runs N`
      pools each arm over N attempts, which is what separates an effect from a draw, at N
      times the tokens.
+
+   A benchmark that is flat *everywhere* is a different reading from any of the four, and
+   before it says anything about the skill, rule out the measurement. A model that declines
+   to load a skill produces exactly this shape, and so does a skill of the same name
+   installed for whoever ran it, which puts the skill in the baseline arm as well —
+   `ambient_skill_conflict` in the preflight report of the run that produced the numbers is
+   what settles that one. Re-measure rather than reading a flat benchmark as a verdict.
 
    "No change needed; the failing assertion is broken" is a valid and expected outcome. Do
    not propose a diff because a diff is expected.
