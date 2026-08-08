@@ -1,11 +1,11 @@
 """The instrument-reads-true check, and the guards that keep the pair a pair.
 
-``fixtures/example-formatter`` and ``fixtures/example-formatter-bare`` are one skill
-and its stripped twin: the same eval pack, the same input files, the same frontmatter
-description, and four formatting conventions present in one body and absent from the
-other. Pointed at the first, a harness that works reports a clearly positive delta;
-pointed at the second, close to nothing. A flat delta on the first means the harness
-is wrong rather than the skill, and every number it has produced so far is
+``fixtures/calibration/with-conventions`` and ``fixtures/calibration/without-conventions``
+hold one skill and its stripped twin: the same name, the same eval pack, the same input
+files, the same frontmatter description, and four formatting conventions present in one
+body and absent from the other. Pointed at the first, a harness that works reports a
+clearly positive delta; pointed at the second, nothing. A flat delta on the first means
+the harness is wrong rather than the skill, and every number it has produced so far is
 unreadable -- which is why this runs against the real runtime and why it is a command
 someone runs deliberately:
 
@@ -14,6 +14,11 @@ someone runs deliberately:
 The model is named rather than inherited for the reason ``iterate --model`` is
 required, and it is a choice rather than a formality: a model that declines to load a
 skill produces a flat benchmark indistinguishable from a worthless skill.
+
+Both halves carry the same skill name, in directories that differ only above the skill.
+The staged directory name reaches the generated plugin manifest and a run can read it,
+and a bundle called ``-bare`` tells the one arm that matters most here that it has been
+handed a deliberately emptied skill.
 """
 
 import json
@@ -25,52 +30,89 @@ import pytest
 
 from skill_eval import adapters, evalpack, iterate, preflight
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
-FULL = "example-formatter"
-BARE = "example-formatter-bare"
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "calibration"
+SKILL_NAME = "example-formatter"
+FULL = "with-conventions"
+BARE = "without-conventions"
+HALVES = (FULL, BARE)
 MODEL_ENV = "SKILL_EVAL_CALIBRATION_MODEL"
 OUT_ENV = "SKILL_EVAL_CALIBRATION_OUT"
 
+DESCRIPTION = "description: Formats and tidies a Markdown document."
+"""Pinned rather than pattern-checked, in both halves.
+
+The description reaches the with-skill arm of both halves, so anything in it that
+summarises what the judge grades against lifts the twin as well and the control stops
+being a control. An earlier one named heading levels, frontmatter, wrapping and
+reporting each change, and was worth 0.111 and then 0.103 to the twin. The guard that
+was supposed to catch that looked for the conventions\' wording and passed their
+subject; a guard that looks for their subject passes a paraphrase of it. A pinned
+literal has no such gap, and a fixture description has no reason to drift.
+"""
+
+STRIPPED_BODY = """# example-formatter
+
+## Workflow
+
+1. Read the file the request names.
+2. Tidy it up.
+3. Report what you changed.
+"""
+"""Pinned for the same reason, from the other side: conventions can arrive in the twin
+paraphrased, and then the control quietly stops being one while the symptom -- a
+smaller separation -- reads as the skill being weak."""
+
 CONVENTIONS = ("80 characters", "block list", "one level", "copied through untouched")
 
-SUBJECTS = ("heading", "frontmatter", "tag", "wrap", "80", "table", "code", "report", "change")
-"""What the conventions are about, as opposed to how they are worded. The description
-is a trigger and must carry none of it: an earlier one named heading levels,
-frontmatter, wrapping and reporting each change, which is the expected outcome the
-judge grades against, handed to one arm of both halves of the pair."""
-
 MINIMUM_DELTA = 0.20
+MAXIMUM_STRIPPED_DELTA = 0.10
 SEPARATION = 0.20
-"""What counts as an effect, and how far the skill must be clear of its stripped twin.
+"""What counts as an effect, how much the empty bundle is allowed to be worth, and how
+far the skill must be clear of it.
 
-Both are set by the resolution of the design rather than by the observed numbers.
-There are three cases and one run per arm per case, so a single case going a couple of
-assertions differently moves the mean pass rate by about a ninth, and the first
-measurement showed exactly that: the twin gained 0.111, all of it from one case where
-the baseline mangled a table and the twin's arm did not, with the other two dead level.
-A threshold under a ninth is asking a three-case sample for a guarantee it cannot give.
-Above two of them, a result cannot be one case changing its mind.
+The first two measurements put the twin at 0.111 and 0.103 against a ceiling of 0.10,
+and I read that as a three-case sample being noisy and raised the threshold. It was not
+noise: the description was carrying the conventions\' subject matter into the with-skill
+arm of both halves, and with that removed the twin scored identically to its own
+baseline on every case, arm for arm, for a delta of exactly 0.000. So the ceiling is
+back at 0.10, which those two leaking measurements fail and the clean one passes with
+the whole margin to spare.
 
-The consequence is that the twin is held to a separation rather than to an absolute
-ceiling: what the pair can establish at this sample size is that the conventions are
-worth more than the bundle, not that the bundle is worth nothing. Repeated runs per
-case would narrow it, and this harness does not have them.
+The separation stays as well, because the two failures are different: a ceiling catches
+a bundle that earns something on its own, and a separation catches a harness that
+rewards any bundle at all. A leak that lifts both halves equally is invisible to the
+separation by construction, which is exactly the leak that was found here.
+
+If this gate fails on the twin, the first move is to look for what reaches the
+with-skill arm of both halves. Raising the threshold is the move that hid it last time.
 """
 
 
+def half(name):
+    return FIXTURES / name / SKILL_NAME
+
+
+def tree(name):
+    root = half(name)
+    return {path.relative_to(root): path for path in sorted(root.rglob("*")) if path.is_file()}
+
+
 def pack(name):
-    return evalpack.load(evalpack.pack_path(FIXTURES / name))
+    return evalpack.load(evalpack.pack_path(half(name)))
 
 
-def frontmatter(name):
-    body = (FIXTURES / name / "SKILL.md").read_text(encoding="utf-8")
-    _, _, rest = body.partition("---\n")
-    block, _, _ = rest.partition("\n---\n")
-    return block
+def skill_text(name):
+    return (half(name) / "SKILL.md").read_text(encoding="utf-8")
+
+
+def body(name):
+    _, _, rest = skill_text(name).partition("---\n")
+    _, _, after = rest.partition("\n---\n")
+    return after.lstrip("\n")
 
 
 def both_halves_hold_a_pack_the_harness_accepts():
-    for name in (FULL, BARE):
+    for name in HALVES:
         assert pack(name)["evals"]
 
 
@@ -80,59 +122,70 @@ def the_pair_sits_the_same_cases():
     assert pack(FULL)["evals"] == pack(BARE)["evals"]
 
 
-def the_pair_stages_the_same_input_files():
-    for case in pack(FULL)["evals"]:
-        for relative in case["files"]:
-            full = (FIXTURES / FULL / relative).read_bytes()
-            bare = (FIXTURES / BARE / relative).read_bytes()
-            assert full == bare, f"{relative} differs between the halves of the pair"
+def the_halves_differ_in_the_body_and_nowhere_else():
+    """Every file, not only the two the guards below read.
+
+    The whole bundle is staged into the run, so a companion file, a script or a
+    resource added to one half reaches that arm and is compared by nothing. The pair
+    is a pair when its only difference is the one under measurement.
+    """
+    full, bare = tree(FULL), tree(BARE)
+    assert sorted(full) == sorted(bare), "the halves no longer hold the same files"
+    for relative, path in full.items():
+        if relative == Path("SKILL.md"):
+            continue
+        assert path.read_bytes() == bare[relative].read_bytes(), (
+            f"{relative} differs between the halves of the pair"
+        )
 
 
-def the_description_is_a_trigger_and_not_the_conventions():
-    """Twice measured: with the topics in it, the stripped twin gained 0.111 and then
-    0.103 over its own baseline, the second time entirely on judge verdicts."""
-    for name in (FULL, BARE):
-        described = frontmatter(name).lower()
-        for subject in SUBJECTS:
-            assert subject not in described, f"{name} describes {subject!r} to both halves"
-
-
-def the_pair_triggers_on_the_same_description():
+def the_pair_triggers_on_the_same_pinned_description():
     """The description is what a model reads before deciding to open the body, so a
     weaker one on the twin would make a flat result mean 'never invoked' as easily as
     'an empty bundle earns nothing' -- the two readings the pair exists to separate."""
-    full = frontmatter(FULL).replace(f"name: {FULL}", "")
-    bare = frontmatter(BARE).replace(f"name: {BARE}", "")
-    assert full == bare
+    for name in HALVES:
+        lines = [line.strip() for line in skill_text(name).splitlines()]
+        assert DESCRIPTION in lines, f"{name} does not carry the pinned description"
 
 
 def the_conventions_are_in_one_half_only():
     """Both directions. Stripping the full half would turn the calibration into a null
     experiment that still passes every guard."""
-    full = (FIXTURES / FULL / "SKILL.md").read_text(encoding="utf-8")
-    bare = (FIXTURES / BARE / "SKILL.md").read_text(encoding="utf-8")
+    full, bare = skill_text(FULL), skill_text(BARE)
     for convention in CONVENTIONS:
         assert convention in full, f"the skill no longer states {convention!r}"
         assert convention not in bare, f"the stripped twin states {convention!r}"
 
 
+def the_stripped_half_is_the_pinned_body():
+    assert body(BARE) == STRIPPED_BODY
+
+
 def neither_half_mentions_the_evaluation():
     """Text about being measured reaches exactly one arm of the comparison, then the
     transcript, then the blind judge. The adapter strips it from the generated plugin
-    manifest for the same reason; a fixture must not put it back."""
-    for name in (FULL, BARE):
-        body = (FIXTURES / name / "SKILL.md").read_text(encoding="utf-8").lower()
-        for word in ("eval", "calibrat", "baseline", "harness", "fixture", "skill-eval"):
-            assert word not in body, f"{name} tells one arm it is being measured: {word!r}"
+    manifest for the same reason; a fixture must not put it back. Read over every file
+    in the bundle, since all of it is staged."""
+    for name in HALVES:
+        for relative, path in tree(name).items():
+            if relative.parts[:1] == (evalpack.PACK_DIR,):
+                continue
+            text = path.read_text(encoding="utf-8").lower()
+            for word in ("eval", "calibrat", "baseline", "harness", "fixture", "skill-eval"):
+                assert word not in text, f"{name}/{relative} says {word!r} to one arm"
+        for case in pack(name)["evals"]:
+            prompt = case["prompt"].lower()
+            for word in ("calibrat", "baseline", "harness", "fixture", "skill-eval"):
+                assert word not in prompt, f"{name} case {case['id']} says {word!r} to both arms"
 
 
 GUARDS = (
     both_halves_hold_a_pack_the_harness_accepts,
     the_pair_sits_the_same_cases,
-    the_pair_stages_the_same_input_files,
-    the_pair_triggers_on_the_same_description,
-    the_description_is_a_trigger_and_not_the_conventions,
+    the_halves_differ_in_the_body_and_nowhere_else,
+    the_pair_triggers_on_the_same_pinned_description,
     the_conventions_are_in_one_half_only,
+    the_stripped_half_is_the_pinned_body,
     neither_half_mentions_the_evaluation,
 )
 
@@ -153,15 +206,25 @@ def test_the_harness_reads_true_on_a_skill_whose_effect_is_known(tmp_path):
     for guard in GUARDS:
         guard()
 
-    measured = {name: measure(name, tmp_path, model) for name in (FULL, BARE)}
+    measured = {name: measure(name, tmp_path, model) for name in HALVES}
     record(measured, tmp_path)
     full, bare = measured[FULL], measured[BARE]
+
     for name, result in measured.items():
+        assert not result["degraded"], f"{name} degraded {result['degraded']}"
+        assert not result["judge_failures"], f"{name} could not read {result['judge_failures']}"
+        assert not result["cases_incomplete"], (
+            f"{name} left {result['cases_incomplete']} out of the aggregate"
+        )
         assert "pass_rate" in result["delta"], f"{name} produced no pass-rate delta to read"
 
     assert full["delta"]["pass_rate"] >= MINIMUM_DELTA, (
         "the skill carrying the conventions did not beat its own baseline by enough to "
         "call an effect: the harness cannot see the thing it was built to measure"
+    )
+    assert bare["delta"]["pass_rate"] <= MAXIMUM_STRIPPED_DELTA, (
+        "the stripped twin earned something over its own baseline, so either an empty "
+        "bundle is worth points or something outside the body reaches both halves"
     )
     assert full["delta"]["pass_rate"] - bare["delta"]["pass_rate"] >= SEPARATION, (
         "the stripped twin gained nearly as much as the skill did, so what is being "
@@ -170,12 +233,18 @@ def test_the_harness_reads_true_on_a_skill_whose_effect_is_known(tmp_path):
 
 
 def measure(name, tmp_path, model):
-    """One iteration against the real runtime, on a copy, with nothing partial in it."""
-    skill = tmp_path / name
-    shutil.copytree(FIXTURES / name, skill)
+    """One iteration against the real runtime, on a copy.
+
+    Nothing here asserts: the runs cost real money and the caller records what came
+    back before reading it, so a half that comes back unusable still leaves the other
+    half\'s numbers on disk.
+    """
+    skill = tmp_path / name / SKILL_NAME
+    shutil.copytree(half(name), skill)
     flight = preflight.run(skill)
     assert not flight.ambient_skill_conflict, (
-        f"a skill named {name} is installed for this user, so both arms have it"
+        f"a skill named {SKILL_NAME} is installed for this user, so both arms have it: "
+        f"{flight.ambient_skill_installs}"
     )
 
     outcome = iterate.run_iteration(
@@ -186,15 +255,13 @@ def measure(name, tmp_path, model):
         model=model,
     )
     summary = outcome.benchmark["run_summary"]
-    assert not outcome.degraded, f"{name} degraded {outcome.degraded}"
-    assert not outcome.judge_failures, f"{name} could not read {outcome.judge_failures}"
-    assert not outcome.benchmark["cases_incomplete"], (
-        f"{name} left {outcome.benchmark['cases_incomplete']} out of the aggregate"
-    )
     return {
         "with_skill": summary.get("with_skill"),
         "without_skill": summary.get("without_skill"),
         "delta": summary.get("delta", {}),
+        "degraded": outcome.degraded,
+        "judge_failures": outcome.judge_failures,
+        "cases_incomplete": outcome.benchmark["cases_incomplete"],
         "provenance": outcome.benchmark["provenance"],
     }
 

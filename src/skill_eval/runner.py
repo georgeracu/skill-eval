@@ -84,7 +84,7 @@ def execute(
         except Exception as exc:
             result = RunResult(failure=f"adapter: {_reason(exc)}")
         try:
-            return _record(run_dir, sandbox, result, case)
+            return _record(run_dir, sandbox, result)
         except Exception as exc:
             return _record(run_dir, None, RunResult(failure=f"recording: {_reason(exc)}"))
     finally:
@@ -125,7 +125,6 @@ def _record(
     run_dir: Path,
     sandbox: workspace.Sandbox | None,
     result: RunResult,
-    case: dict | None = None,
 ) -> RunRecord:
     """Write the run down. The transcript is the model's text and nothing else:
     a header naming the model or the staging would put a configuration label in a
@@ -157,7 +156,7 @@ def _record(
         record["uncollected"] = collected.uncollected
         record["stray_files"] = workspace.stray_files(sandbox)
 
-    failure = result.failure or _denied_and_empty_handed(result, run_dir, case or {})
+    failure = result.failure or _denied_and_empty_handed(result, run_dir)
     record["failure"] = failure
 
     timing = run_dir / workspace.TIMING
@@ -165,7 +164,7 @@ def _record(
     return RunRecord(run_dir=run_dir, result=result, failure=failure)
 
 
-def _denied_and_empty_handed(result: RunResult, run_dir: Path, case: dict) -> str | None:
+def _denied_and_empty_handed(result: RunResult, run_dir: Path) -> str | None:
     """Whether a tool denial is what stopped this run.
 
     A denial on its own is not: runs are spawned under a permission mode that refuses
@@ -175,16 +174,20 @@ def _denied_and_empty_handed(result: RunResult, run_dir: Path, case: dict) -> st
     either arm fails, so the cost falls on the measurement rather than on the arm that
     reached for the shell.
 
-    What does establish it is having nothing to show: no answer, or a case that asked
-    for files and a run that produced none of them. That is the shape the phase 0
-    capture has -- a denied Write, a cheerful envelope, and prose asking for permission
-    where the file should be.
+    What does establish it is coming back empty-handed: no answer and nothing written.
+    Anything less than that is gradeable and is graded, including a run that produced
+    some of the files a case named and not the others -- a partial delivery is a result,
+    and degrading it would delete the case from both arms rather than score the miss.
+
+    The limit is a case that names no files and whose run was denied a tool: prose
+    asking for permission is text, so the run is graded and will fail on its merits.
+    The denial is on the record in ``timing.json`` for whoever reads the case back.
     """
     tools = result.denied_tools
     if not tools:
         return None
-    expected = case.get("expected_files") or []
-    delivered = all((run_dir / "outputs" / name).is_file() for name in expected)
-    if result.text.strip() and delivered:
+    outputs = run_dir / "outputs"
+    produced = outputs.is_dir() and any(path.is_file() for path in outputs.rglob("*"))
+    if result.text.strip() or produced:
         return None
     return f"permission denied, with nothing to grade: {', '.join(tools)}"

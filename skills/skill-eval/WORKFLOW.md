@@ -105,7 +105,10 @@ the new cases, and overwrites `iteration-N.md` in the user's repository with a b
 spanning two versions of the pack. Extending the pack means a new iteration number.
 
 A degraded case is retried on the next call. If a case degrades repeatedly, read its
-`timing.json`: `failure` says whether it timed out, exited non-zero, or was denied a tool.
+`timing.json`: `failure` says whether it timed out, exited non-zero, stopped early, or came
+back from a tool denial with nothing to grade. `permission_denials` is worth reading on a
+case that scored badly without degrading — runs are refused the shell by design, and a run
+whose whole answer is a request for permission is graded like any other.
 
 A case in `judge_failures` keeps its mechanical grading — unless it has none. A first-pass
 pack carries no assertions, so a judge failure leaves the case with nothing scored at all

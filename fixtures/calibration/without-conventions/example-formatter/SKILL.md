@@ -1,9 +1,9 @@
 ---
-name: example-formatter-bare
+name: example-formatter
 description: Formats and tidies a Markdown document.
 ---
 
-# example-formatter-bare
+# example-formatter
 
 ## Workflow
 

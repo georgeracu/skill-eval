@@ -227,6 +227,27 @@ All notable changes to this project are documented here. The format follows
   cases at one run per arm move the mean by about a ninth when a single case goes two
   assertions differently, and the skill's own delta varied by a tenth across three runs of
   an unchanged fixture.
+- The calibration gate holds the stripped twin to a ceiling of 0.10 again as well as to
+  a separation of 0.20 from the skill. A separation on its own would have passed the
+  measurement it was written to catch: at full +0.373 and twin +0.111 the halves are 0.262
+  apart and the gate goes green, because a leak that lifts both halves equally is
+  invisible to a separation by construction.
+- The pair's description and the stripped body are pinned to literals rather than checked
+  against a list of forbidden words. Two guards were beaten by paraphrase -- one looked
+  for the conventions' wording and passed their subject, its replacement looked for their
+  subject and passes a paraphrase of that -- and a fixture has no reason to drift.
+- Both halves of the pair carry the same skill name, in directories that differ only above
+  the skill, because the staged directory name reaches the generated plugin manifest and a
+  run can read it. Parity between the halves is asserted over every file in both trees
+  rather than over `SKILL.md` and the pack alone, since the whole bundle is staged.
+- A denial degrades a case only when the run came back with no answer and nothing written.
+  The previous rule -- every file the case named -- passed a case that named no files
+  straight through, and degraded a run that delivered one file of two, which drops the case
+  from both arms instead of scoring the miss. A run whose whole answer is a request for
+  permission is still graded, and a test pins that so it stays a decision.
+- The calibration measurement records what came back before reading it, so a half that
+  fails does not discard the numbers the other half was paid for.
+
 - `preflight` sees a skill installed as part of a plugin. The ambient-conflict check
   looked only in `~/.claude/skills/<name>`, so the guard against "the skill under
   evaluation is in front of the baseline arm too" was blind to the way skills are

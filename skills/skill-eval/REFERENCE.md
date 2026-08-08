@@ -248,8 +248,11 @@ happened; anything else — `timed out after 900s`, `exit 1`, `stopped early: ma
 degrades the case. `permission_denials` is not one of them on its own: runs are spawned
 under a permission mode that refuses the shell, and a model that reaches for it once and
 then does the work another way was denied a tool and still delivered. A denial degrades
-the case only when the run has nothing to show for itself — no answer, or none of the
-files the case named. `total_tokens` sums the cached and
+the case only when the run came back empty-handed: no answer and nothing written. A run
+that delivered some of the files a case named and not the others is graded, and scores
+the miss, because degrading it would delete the case from both arms instead. The one
+gap is a run whose only answer is a request for permission: that is text, so the case is
+graded and fails on its merits, with the denial on the record in `timing.json`. `total_tokens` sums the cached and
 uncached input with the output; reading `input_tokens` alone would report no difference
 between the arms at all.
 

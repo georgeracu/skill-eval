@@ -115,16 +115,58 @@ def test_a_timeout_still_leaves_a_timing_file(tmp_path):
     assert (record.run_dir / "timing.json").is_file()
 
 
-def test_a_denied_run_that_produced_none_of_its_files_is_degraded(tmp_path):
-    """The shape the phase 0 capture has: a denied Write, a cheerful envelope, and
-    prose asking for permission where the file should be."""
-    adapter = FakeAdapter({SENT: Canned(text="I need permission", mode="denied")})
+def test_a_denied_run_with_nothing_to_show_is_degraded(tmp_path):
+    """No answer and nothing written is the one shape a denial settles."""
+    adapter = FakeAdapter({SENT: Canned(text="   \n", mode="denied")})
 
     record = runner.execute(adapter, CASE, tmp_path / "run-1", model="test-model")
 
     assert not record.ok
     assert "permission denied" in record.failure
+
+
+def test_a_denied_run_that_only_asked_for_permission_is_still_graded(tmp_path):
+    """The limit of the rule, pinned so it stays a decision rather than an accident.
+
+    Prose asking for permission is an answer as far as the harness can tell, so the
+    case is graded and fails on its merits. Degrading it instead would delete the case
+    from both arms on the strength of a guess about what the model meant.
+    """
+    adapter = FakeAdapter({SENT: Canned(text="I need permission", mode="denied")})
+
+    record = runner.execute(adapter, CASE, tmp_path / "run-1", model="test-model")
+
+    assert record.ok
+    assert record.failure is None
+    assert json.loads((record.run_dir / "timing.json").read_text())["permission_denials"]
     assert (record.run_dir / "transcript.md").read_text() == "I need permission"
+
+
+def test_a_denied_run_that_delivered_some_of_its_files_is_kept(tmp_path):
+    """A partial delivery is a result. Degrading it would drop the case from both arms
+    rather than score the miss, and the arm likelier to miss a file is the weaker one,
+    so the cases where a skill shows its advantage are the first to go."""
+    case = dict(CASE, expected_files=["note.md", "summary.md"])
+    sent = runner.compose_prompt(case)
+    adapter = FakeAdapter({
+        sent: Canned(text="Wrote one of them.", mode="denied", files={"note.md": "  done\n"})
+    })
+
+    record = runner.execute(adapter, case, tmp_path / "run-1", model="test-model")
+
+    assert record.ok
+    assert record.failure is None
+
+
+def test_a_denied_run_that_wrote_its_file_without_speaking_is_kept(tmp_path):
+    """The shape a run has when its last turn is a tool call rather than a summary.
+    Everything scoped to the outputs is answerable, so there is plenty to grade."""
+    adapter = FakeAdapter({SENT: Canned(text="", mode="denied", files={"note.md": "  done\n"})})
+
+    record = runner.execute(adapter, CASE, tmp_path / "run-1", model="test-model")
+
+    assert record.ok
+    assert record.failure is None
 
 
 def test_a_denied_run_that_delivered_anyway_is_kept(tmp_path):

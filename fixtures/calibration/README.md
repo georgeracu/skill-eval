@@ -1,13 +1,26 @@
 # Calibration fixtures
 
-`example-formatter` and `example-formatter-bare` are a skill and its stripped twin.
-They carry the same eval pack, the same input files and the same frontmatter
-description; one carries four formatting conventions in its body and the other
-carries none, so the only thing that differs between the two measurements is whether
-the conventions reached the model. The description is identical rather than merely
-similar because it is the trigger: a weaker one on the twin would make a flat result
-mean "never invoked" as easily as "an empty bundle earns nothing", and those are the
-two readings the pair exists to separate.
+`with-conventions/example-formatter` and `without-conventions/example-formatter` are a
+skill and its stripped twin. They carry the same name, the same eval pack, the same
+input files and the same frontmatter description; one carries four formatting
+conventions in its body and the other carries none, so the only thing that differs
+between the two measurements is whether the conventions reached the model. The
+description is identical rather than merely similar because it is the trigger: a
+weaker one on the twin would make a flat result mean "never invoked" as easily as "an
+empty bundle earns nothing", and those are the two readings the pair exists to
+separate.
+
+The name is identical, and the halves are told apart by the directory above the skill,
+because the staged directory name reaches the generated plugin manifest and a run can
+read it. A bundle called `-bare` holding three lines is a cue to the one arm that
+matters most here -- the twin with its skill in front of it -- that it has been handed
+a deliberately emptied skill.
+
+The description and the twin's body are both pinned to literals by the guards rather
+than pattern-checked. Two guards have already been defeated by paraphrase: one looked
+for the conventions' wording and passed their subject, and its replacement looked for
+their subject and would pass a paraphrase of that. A fixture has no reason to drift,
+so there is nothing to lose by pinning it.
 
 Neither is an example of a skill worth writing, and neither says anything about the
 harness in its own body. Text stating that a bundle is under evaluation reaches

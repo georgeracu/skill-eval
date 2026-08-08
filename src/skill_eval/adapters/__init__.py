@@ -71,9 +71,12 @@ class RunSpec:
 
 @dataclass(frozen=True)
 class RunResult:
-    """What came back. ``failure`` set means the run is not scoreable, whether it
-    timed out, exited non-zero, stopped short of its own answer, or completed while
-    being denied a tool it needed.
+    """What came back. ``failure`` set means the envelope says the run is not
+    scoreable: it timed out, exited non-zero, or stopped short of its own answer.
+
+    A tool denial is not one of those and is not judged here. It is recorded in
+    ``denied_tools`` and read by the runner, which is the only place that knows
+    whether the run came back with anything to grade.
 
     ``text`` is the model's answer and only ever that. Anything the runtime itself
     printed goes in ``diagnostics``, which is written where the grader does not look:

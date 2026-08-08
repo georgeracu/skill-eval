@@ -11,4 +11,4 @@ build/
 .DS_Store
 
 # A calibration run against the fixtures themselves, rather than against a copy
-fixtures/*/evals/results/
+fixtures/**/evals/results/

@@ -204,3 +204,77 @@ them with the warning.
 The tests that matter here are the negative ones: a plugin that carries other skills is
 not a conflict, and a manifest whose shape the harness does not expect reports nothing
 rather than failing the run that was asked for.
+
+## 8. What the review of steps 1 and 2 found
+
+Two of these change the shape of the instrument rather than tidying it, so both are worth
+carrying.
+
+**The gate would have passed the leak it was written for.** Replacing the ceiling on the
+twin's own delta with a separation between the halves left the twin unbounded. Against the
+first leaking measurement -- full +0.373, twin +0.111 -- the separation is 0.262 and the
+gate goes green, and the leak is caught only by the second measurement and only because
+the skill arm happened to score lower that day. A leak that lifts both halves equally is
+invisible to a separation test by construction, and that is the leak that was found here.
+The ceiling is back at 0.10, which both leaking measurements fail and the clean 0.000
+passes with the whole margin to spare. The separation stays as well, since the two catch
+different failures: a ceiling catches a bundle that earns something on its own, and a
+separation catches a harness that rewards any bundle at all.
+
+Worth recording plainly: the reason 0.10 was abandoned in the first place was a diagnosis
+of noise that turned out to be a leak, and raising the threshold is what hid it.
+
+**Both guards were beaten by paraphrase, twice.** The first checked the conventions'
+wording and passed their subject. Its replacement checked their subject -- nine words --
+and passes this, which is a complete summary of all four conventions and contains none of
+them: *"normalises section levels, front-matter list syntax and line length, listing every
+edit"*. Enumerating what is forbidden loses to a thesaurus every time. The description and
+the stripped body are now pinned to literals, which has no gap and costs nothing, because
+a fixture has no reason to drift.
+
+Three smaller things followed from the same review.
+
+The parity guards read `SKILL.md` and the pack and nothing else, while the whole bundle is
+staged into the run, so a companion file added to one half would reach that arm and be
+compared by nothing. Parity is now asserted over every file in both trees: same paths,
+byte-identical except the one file under measurement.
+
+The halves' directory names differed, and the staged directory name reaches the generated
+plugin manifest, which the adapter's own docstring records a run reading unprompted. A
+bundle called `example-formatter-bare` holding three lines is a cue to the twin's
+with-skill arm -- the arm whose spurious gain cost three measurements to explain -- that it
+has been handed a deliberately emptied skill. Both halves now carry the same name and are
+told apart by the directory above them. This was never measured; it is a channel closed
+because it was cheap to close, not because it was shown to be doing anything.
+
+And a half-spent run left no artefact: the assertions on degraded runs and judge failures
+sat inside the measuring function, so a second half that came back unusable discarded the
+first half's numbers after they had been paid for. The measurement records first and reads
+afterwards.
+
+### The denial rule was still wrong in three places
+
+The rule as shipped in step 2 was "denied and did not deliver every file the case named".
+
+- A case naming no files at all fell through it entirely: `all()` over an empty list is
+  true, so the rule collapsed to "did the run emit any characters", and a run that was
+  refused a tool always emits characters explaining that it was refused.
+- A run that delivered one of two named files was degraded, which drops the case from
+  **both** arms rather than scoring the miss. The arm likelier to miss a file is the weaker
+  one, so this preferentially deletes the cases where a skill shows its advantage -- the
+  same harm the change was written to stop, arriving through the other branch.
+- A run holding every file it was asked for but no closing summary was degraded on the
+  text, though every assertion scoped to the outputs was answerable.
+
+The rule is now: a denial degrades a case only when the run came back with no answer and
+nothing written. It reads the outputs directory rather than the case, which is simpler,
+matches what the prose has said all along, and leaves one honest gap -- a run whose whole
+answer is a request for permission is text, so it is graded and fails on its merits. That
+gap is pinned by a test so it stays a decision.
+
+Two consumers changed meaning quietly when the denial verdict moved out of the adapter:
+the judge's own call and `doctor`'s probe both read `RunResult.ok`, and both now accept a
+run that was denied a tool. Neither needs a tool to do its job, so nothing is known to be
+broken, but the field means "not scoreable" in the runner and "the envelope was fine"
+everywhere else, and that is worth remembering before anything else starts reading it.
+
