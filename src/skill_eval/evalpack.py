@@ -74,7 +74,7 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
         if not isinstance(slug, str) or not slug.strip():
             raise EvalPackError(f"{where}: slug must be a non-empty string when present")
         if "\n" in slug or "|" in slug:
-            raise EvalPackError(f"{where}: slug is a table cell and a manifest key, so it "
+            raise EvalPackError(f"{where}: slug names a row in the results table, so it "
                                 "cannot contain a newline or a pipe")
 
     for field in ("prompt", "expected_output"):

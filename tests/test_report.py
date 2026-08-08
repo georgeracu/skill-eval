@@ -127,3 +127,23 @@ def test_the_writer_refuses_an_iteration_name_that_climbs_out(tmp_path):
 
     with pytest.raises(SkillEvalError, match="not an iteration name"):
         report.write_results(skill, "../../escaped", BENCHMARK)
+
+
+def test_the_writer_refuses_a_results_path_occupied_by_a_file(tmp_path):
+    """It used to reach mkdir and raise FileExistsError past the CLI's handler, so
+    the operator got a traceback after the whole iteration had been paid for."""
+    skill = tmp_path / "example-formatter"
+    (skill / "evals").mkdir(parents=True)
+    (skill / "evals" / "results").write_text("not a directory\n", encoding="utf-8")
+
+    with pytest.raises(SkillEvalError, match="not a directory"):
+        report.write_results(skill, "iteration-1", BENCHMARK)
+
+
+def test_a_pipe_in_a_provenance_value_does_not_split_the_row(tmp_path):
+    benchmark = dict(BENCHMARK, provenance={"judge_failures": ["one-change: exit 1 | broken"]})
+    rendered = report.render(benchmark, "iteration-1")
+    row = next(line for line in rendered.splitlines() if "judge_failures" in line)
+
+    assert row.replace("\\|", "").count("|") == 3
+    assert "exit 1" in row and "broken" in row

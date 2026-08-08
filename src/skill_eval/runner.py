@@ -127,13 +127,18 @@ def _record(run_dir: Path, sandbox: workspace.Sandbox | None, result: RunResult)
     file the grader searches and the judge reads, and so would the runtime's own
     output, which only the skill arms can provoke because only they pass
     ``--plugin-dir``. Runtime output goes to ``runtime.log``, which nothing grades.
+
+    ``runtime.log`` is written whether or not there is anything in it. Writing it
+    only when the runtime said something made the file's presence the signal: the
+    arm carrying a skill is the one that can provoke a complaint about
+    ``--plugin-dir``, so the operator could read the arm off a directory listing
+    before any manifest existed.
     """
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / TRANSCRIPT).write_text(result.text, encoding="utf-8")
-    if result.diagnostics or result.stderr:
-        (run_dir / RUNTIME_LOG).write_text(
-            f"{result.diagnostics}\n{result.stderr}".strip() + "\n", encoding="utf-8"
-        )
+    (run_dir / RUNTIME_LOG).write_text(
+        f"{result.diagnostics}\n{result.stderr}".strip() + "\n", encoding="utf-8"
+    )
 
     record = result.timing()
     if sandbox is None:

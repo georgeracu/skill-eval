@@ -5,6 +5,7 @@ suite stays green: a label reaching a prompt, the manifest being written a step 
 early, the judge's ordering quietly becoming a function of the arm assignment.
 """
 
+import json
 from collections import Counter
 
 import harness
@@ -156,3 +157,45 @@ def test_the_staged_bundle_has_the_same_name_in_every_arm_that_carries_one(tmp_p
     staged = {call["skill_dir"].rsplit("/", 1)[-1] for call in adapter.seen if call["skill_dir"]}
     assert staged == {"example-formatter"}
     assert len([call for call in adapter.seen if call["skill_dir"]]) == 6
+
+
+ONE_CASE = {"skill_name": "example-formatter", "evals": harness.CASES[:1]}
+
+
+def draw(tmp_path, index, seed):
+    """One whole iteration, returning the arm and the label that run-1 ended up with."""
+    root = tmp_path / f"seed-{index}"
+    root.mkdir()
+    skill = harness.make_skill(root, pack=ONE_CASE)
+    space = workspace.workspace_for(skill)
+    space.mkdir()
+    outcome = iterate.run_iteration(
+        skill=skill,
+        workspace_dir=space,
+        pack=ONE_CASE,
+        adapter=harness.Loop(responses=harness.canned(ONE_CASE["evals"])),
+        model=MODEL,
+        seed=seed,
+    )
+    case_dir = workspace.case_dir(outcome.iteration_dir, 1)
+    recorded = json.loads(workspace.manifest_path(case_dir).read_text())
+    judged = json.loads((case_dir / "run-1" / "judge_grading.json").read_text())
+    return recorded["run-1"], judged["judged_by"]["label"]
+
+
+def test_the_orchestrator_randomises_the_arm_and_the_label_independently(tmp_path):
+    """Over whole iterations rather than over the three functions composed by hand.
+
+    Composing them in the test leaves the wiring untested, and the wiring is where
+    this can go wrong: a treatment always read first, or always staged in run-1,
+    passes every other test in the suite.
+    """
+    joint = Counter(draw(tmp_path, index, str(index)) for index in range(40))
+
+    assert set(joint) == {
+        ("with_skill", "A"), ("with_skill", "B"),
+        ("without_skill", "A"), ("without_skill", "B"),
+    }, joint
+    assert all(count >= 5 for count in joint.values()), joint
+    treated_first = joint[("with_skill", "A")] + joint[("without_skill", "B")]
+    assert 12 <= treated_first <= 28, joint

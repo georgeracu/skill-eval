@@ -146,6 +146,8 @@ def _feedback(args: argparse.Namespace) -> int:
     if not notes.strip():
         raise SkillEvalError("no notes on stdin; refusing to write an empty feedback file")
     path = iteration_dir / FEEDBACK
+    if path.exists():
+        raise SkillEvalError(f"{path} already holds notes on this iteration; move it aside first")
     payload = {"iteration": iteration_dir.name, "notes": notes}
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"feedback written to {path}")

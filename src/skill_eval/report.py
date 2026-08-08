@@ -65,6 +65,9 @@ def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
     allowed = (skill / RESULTS_DIR).resolve()
     if not allowed.is_relative_to(skill.resolve()):
         raise SkillEvalError(f"{RESULTS_DIR} does not stay inside {skill}; refusing to write")
+    for part in (skill / RESULTS_DIR, skill / RESULTS_DIR.parent):
+        if part.exists() and not part.is_dir():
+            raise SkillEvalError(f"{part} is not a directory; refusing to write")
     path = results_path(skill, iteration_name)
     if path.parent.exists() and path.resolve().parent != allowed:
         raise SkillEvalError(f"refusing to write outside {allowed}")
@@ -128,8 +131,12 @@ def _incomplete(benchmark: dict) -> list[str]:
 
 
 def _cell(value) -> str:
-    if isinstance(value, list):
-        return ", ".join(str(v) for v in value) if value else "none"
+    """One table cell. Provenance values include adapter and judge text, which
+    arrives with whatever punctuation the runtime used, and an unescaped pipe in a
+    markdown table silently splits the row."""
     if isinstance(value, bool):
         return "true" if value else "false"
-    return str(value)
+    if isinstance(value, list):
+        rendered = ", ".join(_cell(v) for v in value)
+        return rendered if value else "none"
+    return str(value).replace("|", "\\|").replace("\n", " ")

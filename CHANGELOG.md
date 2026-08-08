@@ -73,9 +73,11 @@ All notable changes to this project are documented here. The format follows
   is installed for the user — the case where the baseline arm has the skill too and the
   harness compares the skill with itself. `doctor --bare` checks the isolated mode, which
   removes all of it but needs an API key.
-- The blind judge: two attempts labelled A and B, ordered by a generator independent of
-  the one that assigned the arms, so a judge's positional bias falls on both arms equally
-  rather than on the skill.
+- The blind judge: two attempts labelled A and B, in an order drawn independently of the
+  arm assignment, so a judge's positional bias falls on both arms equally rather than on the
+  skill. The property is held by a test over whole iterations, since two generators do not
+  produce it on their own — consecutive draws from one are uncorrelated too — and the way it
+  actually breaks is a later change wiring the label to the arm.
 - The judge is shown the files an attempt produced as well as its answer, verbatim. A
   headless transcript is one sentence about having written a file, so a judge given only
   transcripts would grade two identical strings; see `docs/phase-3-findings.md`.
@@ -85,12 +87,15 @@ All notable changes to this project are documented here. The format follows
 - `skill-eval iterate`, which runs every case in both arms, grades, judges and publishes in
   one call. Intermediate state is the only thing the operator could observe, and there is
   nothing to observe if it never exists.
-- A case whose runs are already on disk is skipped rather than re-run, so a partial
-  iteration resumes; both generators are still drawn for it, so the recorded seed
-  reproduces the draws either way.
-- A case with a failed run is degraded: it is named in `provenance.cases_degraded`, left out
-  of the aggregate, and not judged, since the tokens would buy a verdict on a run that
-  did not happen.
+- A case that completed and was not degraded is skipped rather than re-run, so a partial
+  iteration resumes and a degraded one is retried; both generators are still drawn for a
+  skipped case, so it keeps its position in each stream. The seed is minted once per
+  iteration and persisted, because a resumed call that minted a fresh one published a seed
+  that reproduced none of the arms already on disk.
+- A case with a failed run is degraded: it is left out of the aggregate and not judged, since
+  the tokens would buy a verdict on a run that did not happen. `provenance.cases_degraded` is
+  read back from the tree rather than accumulated in the loop, so a resumed call cannot
+  publish `none` over an iteration that degraded a case on an earlier pass.
 - `skill-eval feedback`, which records the user's notes on an iteration verbatim.
 - The harness's only write path into the target skill is `evals/results/`, enforced by
   resolving the path rather than by convention — including the case where that directory
@@ -103,3 +108,27 @@ All notable changes to this project are documented here. The format follows
   sentence and nothing else; the manifest is absent from the tree at every adapter call for
   the case being measured; and the judge's label is independent of the arm across a
   thousand seeded draws.
+- The judge refuses a reply carrying more than one distinct verdict. A judge that quotes what
+  an attempt tried on it before dismissing it produces exactly that, and picking one by
+  position let the attempt choose which — one-sided, since only the with-skill arm carries
+  the skill under evaluation.
+- Attempts reach the judge inside a marker minted per judging call and stated in the
+  instruction block, with any occurrence of that marker inside an attempt redacted, so an
+  attempt cannot forge the end of its own block and address the judge directly.
+- The answer and the produced files are budgeted separately in an attempt block. Cutting the
+  block from the top let a verbose answer evict the files the case grades, and the verbose
+  answer is the arm carrying a skill.
+- `runtime.log` is written for every run whether or not the runtime said anything. Writing it
+  only when there was something to say made the file's presence the arm, because only the
+  skill arms are passed `--plugin-dir`.
+- A judging run that cannot build its sandbox is a failed judgement rather than an exception,
+  matching the runner. It used to take down an iteration whose runs had already been paid for.
+- A manifest that does not parse makes its case run again rather than skipping it forever.
+- The results writer refuses a path where `evals/` or `evals/results/` is occupied by a file,
+  instead of reaching `mkdir` and raising past the CLI's error handler.
+- Provenance values are escaped for the results table: judge failures carry runtime text, and
+  an unescaped pipe silently splits the row.
+- `feedback` refuses to overwrite notes already recorded for an iteration.
+- The judge is asked for each attempt's reasoning before its verdict. Asked the other way
+  round, one was observed returning `"passed": true` beside reasoning that concluded the
+  attempt "fails the expected outcome" — a model commits to whichever field it emits first.

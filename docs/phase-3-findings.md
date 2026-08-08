@@ -46,7 +46,7 @@ the skill produced, not the cost of the skill, and reading it as "this skill cos
 37k tokens" is wrong by more than two orders of magnitude.
 
 This is not a defect to fix. It is the number that column has always reported, and
-it needs saying beside it, which is why the README's limits section says it.
+it needs saying beside it, which is why the README's limits section leads with it.
 
 ## 4. The loop finds real gaps, including in the skill that passed
 
@@ -61,3 +61,30 @@ the propose gate exists to sort.
 `eval-1` put the skill in `run-2` and `eval-2` put it in `run-1`. Assignment is per
 case, not per iteration, so a runtime effect that tracks run order cannot line up
 with the treatment across a whole pack.
+
+## 6. A judge asked for its verdict first will vote before it has finished thinking
+
+The reply shape asked for `{"passed": ..., "reasoning": ...}`. A judge grading a
+bullet that read `- Crash on an empty search query` returned:
+
+```json
+{"passed": true,
+ "reasoning": "Single bullet with past-tense verb 'Crash'... wait, checking: bullet reads
+  '- Crash on an empty search query' which does not begin with a past-tense verb, so it
+  fails the expected outcome."}
+```
+
+The verdict and the reasoning in one object contradict each other, and the verdict is
+the one that was scored. A model commits to whichever field it emits first, so asking
+for the verdict first is asking it to decide before it has read what it is about to
+say. The shape now asks for the reasoning first.
+
+Four verdicts before the change included one contradiction; four after it included
+none, which is evidence and not proof. What makes it visible at all is that the
+reasoning is recorded beside the verdict in `judge_grading.json`, so a reader can
+see the two disagree — a judge that returned a bare boolean would have been wrong
+silently.
+
+Note which way this one cut: the contradiction handed a pass to the baseline arm, so
+it *understated* the delta. A judge failure mode does not have to favour the skill to
+be worth fixing.

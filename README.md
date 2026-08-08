@@ -1,2 +1,44 @@
 # skill-eval-agent
-Definitions for AI agents that perform agent skill evaluations according to https://agentskills.io/skill-creation/evaluating-skills
+
+An eval-driven improvement loop for agent skills. For each case in a skill's eval
+pack it spawns the same task twice in isolated sandboxes — once with the skill
+staged in, once without — grades both mechanically, has a blind judge grade what a
+script cannot, and reports the difference.
+
+Full documentation arrives with the plugin. Until then the limits below are the part
+worth reading, because they decide what the numbers mean.
+
+## What the numbers are and are not
+
+**The tokens column measures turns, not the skill.** Every turn re-reads the cached
+prefix, so input tokens come out at roughly turns times context size. A 417-byte
+skill has been measured showing a 37,000-token difference, because its arm took two
+more turns. That is a real cost — a skill that doubles the turn count is expensive —
+but it is the cost of the behaviour the skill produced, not the cost of the skill.
+
+**The sandbox bounds writes, not reads and not the network.** Each run gets a fresh
+working directory it cannot write above. It can read the wider filesystem if granted
+a shell, and it can always reach the internet. Cases must not touch live external
+state; that remains a rule about how cases are written.
+
+**The runtime's own configuration is not isolated.** Runs inherit the operator's
+home directory, so user-level skills, settings, hooks and instruction files reach
+both arms. Both arms equally, so the delta survives — unless the skill under
+evaluation is also installed for the user, in which case the baseline has it too and
+the harness reports no effect for a skill that works. `skill-eval preflight` reports
+that condition; `--bare` removes the ambient context but needs an API key.
+
+**Blindness against the operator is procedural.** The harness does not record which
+run held which arm until every verdict is written, and no path, prompt or artefact
+names it. It is not a guarantee that the mapping cannot be inferred: token counts
+are arm-correlated by construction, and the recorded seed determines the assignment.
+
+**Numbers are not comparable across adapters, models or runtime versions**, which is
+why every results file carries a provenance block naming all three.
+
+**Claude Code only at v1.** A second runtime is an adapter, not a rewrite, but no
+second adapter exists yet.
+
+## Licence
+
+MIT. See `LICENSE`.

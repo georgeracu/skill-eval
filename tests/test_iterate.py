@@ -1,6 +1,7 @@
 """A whole iteration, end to end, with no model in the loop."""
 
 import json
+import shutil
 
 import pytest
 
@@ -139,7 +140,7 @@ def test_a_judge_that_cannot_be_read_leaves_the_mechanical_grading_standing(tmp_
     _, _, outcome = run(tmp_path, adapter=Mumbling())
 
     assert len(outcome.judge_failures) == 3
-    assert "did not return a JSON object" in outcome.judge_failures[0]
+    assert "did not return a verdict" in outcome.judge_failures[0]
     assert outcome.benchmark["cases"]["release-note"]["with_skill"]["total"] == 3
     assert outcome.benchmark["run_summary"]["delta"]["pass_rate"] > 0
     assert outcome.benchmark["provenance"]["judge_failures"]
@@ -181,3 +182,100 @@ def test_the_seed_reproduces_the_draws(tmp_path):
 def test_an_unknown_baseline_is_refused_by_name(tmp_path):
     with pytest.raises(iterate.IterateError, match="unknown baseline"):
         run(tmp_path, baseline="the-old-one")
+
+
+def test_a_degraded_case_is_retried_rather_than_stamped_permanent(tmp_path):
+    """The manifest is written for a degraded case too, so keying the resume on it
+    made one timed-out run a permanently smaller sample."""
+    target = make_workspace(tmp_path)
+    replies = harness.canned()
+    replies[list(replies)[0]] = Canned(mode="timeout")
+    _, _, first = run(tmp_path, adapter=harness.Loop(responses=replies), target=target)
+    assert first.degraded == ["release-note"]
+
+    _, _, second = run(tmp_path, adapter=harness.Loop(), target=target, iteration=1)
+
+    assert second.skipped == ["changelog", "readme"]
+    assert second.degraded == []
+    assert "release-note" in second.benchmark["cases"]
+    assert second.benchmark["provenance"]["cases_included"] == 3
+
+
+def test_a_resumed_iteration_reports_the_cases_the_first_pass_degraded(tmp_path):
+    """Read from the tree, not from this call's loop: a resume that only knows its
+    own cases publishes cases_degraded none over an iteration that has one."""
+    target = make_workspace(tmp_path)
+    replies = harness.canned()
+    replies[list(replies)[0]] = Canned(mode="timeout")
+    run(tmp_path, adapter=harness.Loop(responses=replies), target=target)
+
+    _, _, second = run(
+        tmp_path, adapter=harness.Loop(responses=replies), target=target, iteration=1
+    )
+
+    assert second.benchmark["provenance"]["cases_degraded"] == ["release-note"]
+    assert second.benchmark["provenance"]["cases_included"] == 2
+
+
+def test_the_published_seed_reproduces_the_arms_across_a_resume(tmp_path):
+    target = make_workspace(tmp_path)
+    pack = {"skill_name": "example-formatter", "evals": harness.CASES[:2]}
+    _, space, first = run(tmp_path, target=target, pack=pack, seed=None)
+    published = first.benchmark["provenance"]["seed"]
+    recorded = json.loads(
+        workspace.manifest_path(workspace.case_dir(first.iteration_dir, 1)).read_text()
+    )
+
+    shutil.rmtree(workspace.case_dir(first.iteration_dir, 2))
+    _, _, second = run(tmp_path, target=target, pack=pack, iteration=1, seed=None)
+
+    assert second.benchmark["provenance"]["seed"] == published
+    arms_rng, _ = iterate.streams(published)
+    assert workspace.assign_arms(["with_skill", "without_skill"], arms_rng) == {
+        run_name: config for run_name, config in recorded.items() if run_name != "slug"
+    }
+
+
+def test_a_second_seed_on_the_same_iteration_is_refused(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target, seed="first")
+
+    with pytest.raises(iterate.IterateError, match="already drew from seed"):
+        run(tmp_path, target=target, iteration=1, seed="second")
+
+
+def test_a_manifest_that_cannot_be_read_makes_the_case_run_again(tmp_path):
+    target = make_workspace(tmp_path)
+    _, _, first = run(tmp_path, target=target)
+    workspace.manifest_path(workspace.case_dir(first.iteration_dir, 2)).write_text(
+        "{ not json", encoding="utf-8"
+    )
+
+    _, _, second = run(tmp_path, target=target, iteration=1)
+
+    assert second.skipped == ["release-note", "readme"]
+    assert "changelog" in second.benchmark["cases"]
+    assert second.benchmark["cases_incomplete"] == []
+
+
+def test_every_run_leaves_a_runtime_log_whether_or_not_there_was_anything_to_say(tmp_path):
+    """Writing it only when the runtime spoke made the file's presence the arm: only
+    the skill arms can provoke a complaint about --plugin-dir."""
+
+    class Noisy(harness.Loop):
+        def run(self, spec):
+            from dataclasses import replace
+
+            result = super().run(spec)
+            if spec.skill_root is not None:
+                return replace(result, stderr="warning: plugin dir has no marketplace")
+            return result
+
+    _, _, outcome = run(tmp_path, adapter=Noisy())
+
+    for case_dir in workspace.case_dirs(outcome.iteration_dir):
+        present = {
+            path.name: (path / "runtime.log").is_file()
+            for path in workspace.existing_run_dirs(case_dir)
+        }
+        assert all(present.values()), present

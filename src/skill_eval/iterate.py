@@ -1,16 +1,25 @@
 """Run every case in a pack, both arms, and publish the numbers.
 
 One call rather than four, because intermediate state is the only thing the
-operator could observe and there is nothing to observe if it never exists. Within
-a case the order is fixed: build and spawn both runs, grade them mechanically,
-judge them blind, and only then write the manifest that says which run was which.
+operator could observe and there is nothing to observe if it never exists. Within a
+case the order is fixed: build and spawn both runs, grade them mechanically, judge
+them blind, and only then write the manifest that says which run was which.
 
-Two generators, drawn from one seed and never from each other. One assigns the
-arms, the other orders the judge's labels. A single stream would make the label a
-function of the arm, and a judge that favours the first attempt it reads would then
-favour the same arm every time.
+Two generators, drawn from one seed. One assigns the arms, the other orders the
+judge's labels. The separation is not what makes the label independent of the arm --
+consecutive draws from a single generator are not correlated either -- it is what
+keeps the two decisions from being wired together by a later change. Independence is
+held by tests over this module, not by the arrangement.
+
+**Operator blindness here is procedural, not cryptographic.** The seed determines
+the arm assignment and is persisted so a resumed iteration can publish a seed that
+reproduces it, so anyone who reads the workspace mid-run can compute the mapping --
+as they could from the token counts, which are arm-correlated by construction. What
+the harness guarantees is that it does not tell you: the mapping is not written, not
+printed and not derivable from any name until every verdict is in.
 """
 
+import json
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +31,7 @@ from .adapters import DEFAULT_TIMEOUT, Adapter
 BASELINES = ("none", "snapshot")
 BASELINE_CONFIG = {"none": "without_skill", "snapshot": "old_skill"}
 TREATMENT = "with_skill"
+STATE = "iteration.json"
 
 
 class IterateError(SkillEvalError):
@@ -39,13 +49,85 @@ class Outcome:
 
 
 def streams(seed: str) -> tuple[Random, Random]:
-    """The arm generator and the label generator, independent by construction."""
     return Random(f"{seed}:arms"), Random(f"{seed}:labels")
 
 
 def case_slug(case: dict) -> str:
     slug = case.get("slug")
     return slug.strip() if isinstance(slug, str) and slug.strip() else f"case-{case['id']}"
+
+
+def manifest(case_dir: Path) -> dict | None:
+    """The recorded arm assignment, or None if there is not a readable one."""
+    try:
+        parsed = json.loads(workspace.manifest_path(case_dir).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def complete(case_dir: Path) -> bool:
+    """Whether this case is finished and worth keeping.
+
+    A manifest on its own is not enough. It is written for a degraded case too, so
+    keying the resume on its existence made a timed-out case permanent: every later
+    call skipped it, and the iteration published a smaller sample for good.
+    """
+    recorded = manifest(case_dir)
+    if recorded is None:
+        return False
+    runs = [name for name in recorded if workspace.is_run_name(name)]
+    if not runs:
+        return False
+    return all(
+        workspace.is_graded(case_dir / name) and not benchmark.failed(case_dir / name)
+        for name in runs
+    )
+
+
+def degraded_cases(iteration_dir: Path) -> list[str]:
+    """The degraded cases in the whole iteration, read from the tree.
+
+    Read rather than accumulated, because a resumed call only knows about the cases
+    it ran itself and would otherwise publish ``cases_degraded: none`` over an
+    iteration that has one.
+    """
+    found = []
+    for case_dir in workspace.case_dirs(iteration_dir):
+        recorded = manifest(case_dir)
+        if recorded is None:
+            continue
+        runs = [name for name in recorded if workspace.is_run_name(name)]
+        if any(benchmark.failed(case_dir / name) for name in runs):
+            slug = recorded.get("slug")
+            found.append(slug if isinstance(slug, str) and slug else case_dir.name)
+    return sorted(found)
+
+
+def resolve_seed(iteration_dir: Path, seed: str | None) -> str:
+    """The seed this iteration draws from, minted once and reused on resume.
+
+    A resumed call that minted a fresh one published a seed that reproduced none of
+    the arms already on disk, which is worse than publishing no seed at all.
+    """
+    path = iteration_dir / STATE
+    recorded = None
+    if path.is_file():
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+            recorded = state.get("seed") if isinstance(state, dict) else None
+        except (OSError, json.JSONDecodeError):
+            recorded = None
+    if isinstance(recorded, str) and recorded:
+        if seed is not None and seed != recorded:
+            raise IterateError(
+                f"{iteration_dir.name} already drew from seed {recorded!r}; running it "
+                f"with {seed!r} would publish a seed that reproduces neither half"
+            )
+        return recorded
+    chosen = seed or secrets.token_hex(8)
+    path.write_text(json.dumps({"seed": chosen}, indent=2) + "\n", encoding="utf-8")
+    return chosen
 
 
 def run_iteration(
@@ -73,14 +155,14 @@ def run_iteration(
     configs = [TREATMENT, BASELINE_CONFIG[baseline]]
     bundles = {TREATMENT: skill, "old_skill": snapshot, "without_skill": None}
     judge_model = judge_model or model
-    seed = seed or secrets.token_hex(8)
-    arms_rng, labels_rng = streams(seed)
 
     number = iteration if iteration is not None else workspace.next_iteration(workspace_dir)
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
+    seed = resolve_seed(iteration_dir, seed)
+    arms_rng, labels_rng = streams(seed)
 
-    degraded, judge_failures, skipped = [], [], []
+    judge_failures, skipped = [], []
     for case in pack["evals"]:
         slug = case_slug(case)
         case_dir = workspace.case_dir(iteration_dir, case["id"])
@@ -88,8 +170,8 @@ def run_iteration(
         order = judge.order_labels(list(arms), labels_rng)
         # Drawn before the resume check so a case keeps its position in both streams:
         # skipping the finished cases would otherwise hand their draws to the ones
-        # still to run, and the seed in the provenance block would not reproduce them.
-        if workspace.manifest_path(case_dir).is_file():
+        # still to run, and the recorded seed would not reproduce them.
+        if complete(case_dir):
             skipped.append(slug)
             continue
 
@@ -111,9 +193,7 @@ def run_iteration(
             run_dirs[run_name] = record.run_dir
             failed = failed or not record.ok
 
-        if failed:
-            degraded.append(slug)
-        else:
+        if not failed:
             judgement = judge.judge_case(
                 adapter,
                 case,
@@ -130,6 +210,7 @@ def run_iteration(
         workspace.write_manifest(case_dir, slug, arms)
 
     result = benchmark.aggregate(iteration_dir)
+    degraded = degraded_cases(iteration_dir)
     result["provenance"] = provenance.assemble(
         adapter,
         iteration_dir,

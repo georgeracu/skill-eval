@@ -163,3 +163,20 @@ def test_feedback_refuses_to_write_nothing(tmp_path, monkeypatch, capsys):
     assert cli.main(["feedback", "--skill", str(skill), "--iteration", "1"]) == 2
     assert "refusing to write an empty feedback file" in capsys.readouterr().err
     assert not (workspace.iteration_dir(space, 1) / "feedback.json").exists()
+
+
+def test_feedback_will_not_overwrite_notes_that_are_already_there(tmp_path, monkeypatch, capsys):
+    import io
+
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    space = workspace.workspace_for(skill)
+    iteration = workspace.iteration_dir(space, 1)
+    iteration.mkdir(parents=True)
+    (iteration / "feedback.json").write_text('{"notes": "the first pass"}', encoding="utf-8")
+    monkeypatch.setattr("sys.stdin", io.StringIO("the second pass"))
+
+    assert cli.main(["feedback", "--skill", str(skill), "--iteration", "1"]) == 2
+    assert "already holds notes" in capsys.readouterr().err
+    assert "the first pass" in (iteration / "feedback.json").read_text()
