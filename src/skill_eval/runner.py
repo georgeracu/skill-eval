@@ -84,7 +84,7 @@ def execute(
         except Exception as exc:
             result = RunResult(failure=f"adapter: {_reason(exc)}")
         try:
-            return _record(run_dir, sandbox, result)
+            return _record(run_dir, sandbox, result, case)
         except Exception as exc:
             return _record(run_dir, None, RunResult(failure=f"recording: {_reason(exc)}"))
     finally:
@@ -121,7 +121,12 @@ def compose_prompt(case: dict) -> str:
     return f"{case['prompt']}\n\n{OUTPUT_INSTRUCTION}"
 
 
-def _record(run_dir: Path, sandbox: workspace.Sandbox | None, result: RunResult) -> RunRecord:
+def _record(
+    run_dir: Path,
+    sandbox: workspace.Sandbox | None,
+    result: RunResult,
+    case: dict | None = None,
+) -> RunRecord:
     """Write the run down. The transcript is the model's text and nothing else:
     a header naming the model or the staging would put a configuration label in a
     file the grader searches and the judge reads, and so would the runtime's own
@@ -152,6 +157,34 @@ def _record(run_dir: Path, sandbox: workspace.Sandbox | None, result: RunResult)
         record["uncollected"] = collected.uncollected
         record["stray_files"] = workspace.stray_files(sandbox)
 
+    failure = result.failure or _denied_and_empty_handed(result, run_dir, case or {})
+    record["failure"] = failure
+
     timing = run_dir / workspace.TIMING
     timing.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    return RunRecord(run_dir=run_dir, result=result, failure=result.failure)
+    return RunRecord(run_dir=run_dir, result=result, failure=failure)
+
+
+def _denied_and_empty_handed(result: RunResult, run_dir: Path, case: dict) -> str | None:
+    """Whether a tool denial is what stopped this run.
+
+    A denial on its own is not: runs are spawned under a permission mode that refuses
+    the shell, so a model that reaches for it once and then does the work another way
+    is denied a tool and still delivers everything the case asked for. Failing those
+    runs threw away a third of the calibration sample, and a case is dropped whole when
+    either arm fails, so the cost falls on the measurement rather than on the arm that
+    reached for the shell.
+
+    What does establish it is having nothing to show: no answer, or a case that asked
+    for files and a run that produced none of them. That is the shape the phase 0
+    capture has -- a denied Write, a cheerful envelope, and prose asking for permission
+    where the file should be.
+    """
+    tools = result.denied_tools
+    if not tools:
+        return None
+    expected = case.get("expected_files") or []
+    delivered = all((run_dir / "outputs" / name).is_file() for name in expected)
+    if result.text.strip() and delivered:
+        return None
+    return f"permission denied, with nothing to grade: {', '.join(tools)}"

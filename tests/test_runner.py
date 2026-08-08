@@ -115,7 +115,9 @@ def test_a_timeout_still_leaves_a_timing_file(tmp_path):
     assert (record.run_dir / "timing.json").is_file()
 
 
-def test_a_denied_run_is_degraded_even_though_it_answered(tmp_path):
+def test_a_denied_run_that_produced_none_of_its_files_is_degraded(tmp_path):
+    """The shape the phase 0 capture has: a denied Write, a cheerful envelope, and
+    prose asking for permission where the file should be."""
     adapter = FakeAdapter({SENT: Canned(text="I need permission", mode="denied")})
 
     record = runner.execute(adapter, CASE, tmp_path / "run-1", model="test-model")
@@ -123,6 +125,23 @@ def test_a_denied_run_is_degraded_even_though_it_answered(tmp_path):
     assert not record.ok
     assert "permission denied" in record.failure
     assert (record.run_dir / "transcript.md").read_text() == "I need permission"
+
+
+def test_a_denied_run_that_delivered_anyway_is_kept(tmp_path):
+    """Runs are spawned under a permission mode that refuses the shell, so a model
+    that reaches for it once and then does the work another way is denied a tool and
+    still answers. Failing those threw away a third of the calibration sample."""
+    adapter = FakeAdapter({
+        SENT: Canned(text="Wrote the note.", mode="denied", files={"note.md": "  done\n"})
+    })
+
+    record = runner.execute(adapter, CASE, tmp_path / "run-1", model="test-model")
+
+    assert record.ok
+    assert record.failure is None
+    timing = json.loads((record.run_dir / "timing.json").read_text())
+    assert timing["permission_denials"] == ["Write"]
+    assert timing["failure"] is None
 
 
 def test_a_sandbox_that_cannot_be_built_fails_the_run_not_the_iteration(tmp_path):

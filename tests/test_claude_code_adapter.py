@@ -72,12 +72,15 @@ def test_the_resolved_model_is_recorded_over_the_canonical_one():
     assert result.model_canonical == "claude-opus-5"
 
 
-def test_a_denied_run_is_a_failure_however_cheerful_the_envelope():
+def test_a_denial_survives_a_cheerful_envelope():
+    """The envelope calls it a success and the run wrote nothing. The denial is what
+    carries that, so it is recorded rather than folded into the failure field, where
+    the runner reads it against what the case asked for."""
     payload = load("claude_p_write_denied.json")
     assert payload["subtype"] == "success" and payload["is_error"] is False
     result = ClaudeCodeAdapter.parse(payload, exit_code=0)
-    assert not result.ok
-    assert result.failure == "permission denied: Write"
+    assert result.denied_tools == ["Write"]
+    assert result.failure is None
 
 
 def test_a_non_zero_exit_outranks_the_envelope():

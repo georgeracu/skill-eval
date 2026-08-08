@@ -243,8 +243,13 @@ a fresh seed published one that reproduced none of the arms already on disk.
 ```
 
 `failure` is the field aggregation refuses to score past. A `null` there is a run that
-happened; anything else — `timed out after 900s`, `exit 1`, `permission denied: Write`,
-`sandbox: ...`, `adapter: ...` — degrades the case. `total_tokens` sums the cached and
+happened; anything else — `timed out after 900s`, `exit 1`, `stopped early: max_tokens`,
+`permission denied, with nothing to grade: Bash`, `sandbox: ...`, `adapter: ...` —
+degrades the case. `permission_denials` is not one of them on its own: runs are spawned
+under a permission mode that refuses the shell, and a model that reaches for it once and
+then does the work another way was denied a tool and still delivered. A denial degrades
+the case only when the run has nothing to show for itself — no answer, or none of the
+files the case named. `total_tokens` sums the cached and
 uncached input with the output; reading `input_tokens` alone would report no difference
 between the arms at all.
 

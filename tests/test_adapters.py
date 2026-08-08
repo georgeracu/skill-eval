@@ -123,7 +123,7 @@ def test_the_fake_writes_the_files_a_case_expects(tmp_path):
 
 @pytest.mark.parametrize(
     ("mode", "expected"),
-    [("fail", "exit 1"), ("timeout", "timed out"), ("denied", "permission denied")],
+    [("fail", "exit 1"), ("timeout", "timed out")],
 )
 def test_the_degraded_modes_are_reachable(tmp_path, mode, expected):
     adapter = FakeAdapter({"format the note": Canned(text="x", mode=mode)})
@@ -132,11 +132,14 @@ def test_the_degraded_modes_are_reachable(tmp_path, mode, expected):
     assert expected in result.failure
 
 
-def test_a_denied_run_records_the_denial_not_just_the_reason(tmp_path):
+def test_a_denied_run_records_the_denial_and_leaves_the_verdict_to_the_runner(tmp_path):
+    """The adapter cannot tell a run that was stopped from one that was refused a tool
+    and delivered anyway; only the caller knows what the case asked for."""
     adapter = FakeAdapter({"format the note": Canned(text="x", mode="denied")})
     result = adapter.run(spec(tmp_path))
     assert result.permission_denials
     assert result.timing()["permission_denials"] == ["Write"]
+    assert result.failure is None
 
 
 def test_timing_carries_what_would_explain_a_failure():

@@ -307,13 +307,17 @@ def _payload(stdout: str) -> dict | None:
 
 
 def _failure(payload: dict, exit_code: int, denials: list, stop_reason) -> str | None:
+    """What the envelope alone establishes.
+
+    Denials are recorded here and judged in the runner. A denial says a run may have
+    been stopped from doing its work, not that it was: a run that was refused a tool,
+    worked around it and delivered what the case asked for happened, and the runner is
+    the only place that knows what the case asked for.
+    """
     if exit_code != 0:
         return f"exit {exit_code}"
     if payload.get("is_error"):
         return f"runtime error: {payload.get('subtype') or 'unknown'}"
-    if denials:
-        tools = sorted({denial.get("tool_name", "unknown") for denial in denials})
-        return f"permission denied: {', '.join(tools)}"
     if stop_reason is not None and stop_reason not in COMPLETE:
         return f"stopped early: {stop_reason}"
     return None

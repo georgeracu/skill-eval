@@ -201,3 +201,12 @@ All notable changes to this project are documented here. The format follows
   unmodified copy already satisfied are gone, the grader matching within a line rather
   than against it. And the guards that keep the pair a pair now run inside the paid test
   as well as beside it, where `-m calibration` had been deselecting them.
+- A tool denial degrades a run only when the run had nothing to show for itself. Runs are
+  spawned under a permission mode that refuses the shell, because pre-approving a tool
+  removes its path check and the sandbox stops being a boundary; the first calibration run
+  against a real model produced a with-skill run that reached for the shell once, was
+  refused, did the work another way, and returned the correct answer with the file beside
+  it. Failing that run dropped its case from the benchmark for both arms and cost a third
+  of the sample. The adapter now records the denial and the runner decides, since it is
+  the only place that knows what the case asked for: no answer, or none of the named
+  files, and the run is degraded as before.

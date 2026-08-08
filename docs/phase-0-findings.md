@@ -112,6 +112,14 @@ legitimate result and silently corrupt the benchmark. The runner treats a non-em
 `permission_denials` as a **degraded run**: excluded from the aggregate and listed in
 `provenance.cases_degraded`.
 
+**[phase 5]** Narrowed, on the first calibration run against a real model. `Bash` is
+denied by design — pre-approving it would remove the path check that makes the sandbox a
+boundary — so a run that reaches for the shell once and then does the work another way is
+denied a tool and still delivers everything the case asked for. One did, correctly, and
+lost the case for both arms. A denial now degrades a run only when it left nothing to
+grade: no answer, or none of the files the case named, which is the shape this capture
+has.
+
 ## 4. Marketplace schema (documentation-derived)
 
 Read from the current plugin-marketplaces documentation. Not verified by running anything,

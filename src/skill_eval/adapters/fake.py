@@ -71,11 +71,7 @@ class FakeAdapter:
 
         denied = canned.mode == "denied"
         denials = [{"tool_name": "Write", "reason": "fake denial"}] if denied else []
-        failure = None
-        if canned.mode == "fail":
-            failure = "exit 1"
-        elif denials:
-            failure = "permission denied: Write"
+        failure = "exit 1" if canned.mode == "fail" else None
 
         return RunResult(
             text=text,
