@@ -1,0 +1,99 @@
+import json
+
+import pytest
+
+from skill_eval import evalpack
+
+
+def minimal_case(**overrides):
+    case = {"id": 1, "prompt": "do the thing", "expected_output": "it did the thing"}
+    case.update(overrides)
+    return case
+
+
+def pack(*cases, skill_name="example"):
+    return {"skill_name": skill_name, "evals": list(cases)}
+
+
+def test_a_minimal_pack_validates():
+    evalpack.validate(pack(minimal_case()))
+
+
+def test_load_reads_and_validates(tmp_path):
+    path = tmp_path / "evals.json"
+    path.write_text(json.dumps(pack(minimal_case())), encoding="utf-8")
+    assert len(evalpack.load(path)["evals"]) == 1
+
+
+def test_missing_pack_is_named(tmp_path):
+    with pytest.raises(evalpack.EvalPackError, match="not found"):
+        evalpack.load(tmp_path / "evals.json")
+
+
+def test_unparseable_pack_is_named(tmp_path):
+    path = tmp_path / "evals.json"
+    path.write_text("{ nope", encoding="utf-8")
+    with pytest.raises(evalpack.EvalPackError, match="not valid JSON"):
+        evalpack.load(path)
+
+
+def test_empty_pack_is_refused():
+    with pytest.raises(evalpack.EvalPackError, match="non-empty list"):
+        evalpack.validate(pack())
+
+
+def test_missing_skill_name_is_refused():
+    with pytest.raises(evalpack.EvalPackError, match="skill_name"):
+        evalpack.validate({"evals": [minimal_case()]})
+
+
+@pytest.mark.parametrize("field", ["prompt", "expected_output"])
+def test_a_case_without_prompt_or_expected_output_names_the_case(field):
+    case = minimal_case(id=7)
+    del case[field]
+    with pytest.raises(evalpack.EvalPackError, match=f"case 7: {field}"):
+        evalpack.validate(pack(case))
+
+
+def test_a_case_with_no_id_is_named_by_position():
+    case = minimal_case()
+    del case["id"]
+    with pytest.raises(evalpack.EvalPackError, match="case at position 1: id"):
+        evalpack.validate(pack(case))
+
+
+def test_duplicate_ids_are_refused():
+    with pytest.raises(evalpack.EvalPackError, match="case 1: duplicate id"):
+        evalpack.validate(pack(minimal_case(), minimal_case()))
+
+
+def test_scoped_assertion_form_is_accepted():
+    case = minimal_case(
+        assertions={"must_not_include": [{"text": "before", "scope": "outputs"}]}
+    )
+    evalpack.validate(pack(case))
+
+
+def test_unknown_scope_is_refused():
+    case = minimal_case(assertions={"must_include": [{"text": "x", "scope": "transcript"}]})
+    with pytest.raises(evalpack.EvalPackError, match="unknown scope"):
+        evalpack.validate(pack(case))
+
+
+def test_unknown_assertion_group_is_refused():
+    case = minimal_case(assertions={"should_include": ["x"]})
+    with pytest.raises(evalpack.EvalPackError, match="unknown assertion group"):
+        evalpack.validate(pack(case))
+
+
+@pytest.mark.parametrize("bad", ["/etc/passwd", "../../secrets", "evals/../../x"])
+def test_input_paths_may_not_escape_the_skill_directory(bad):
+    with pytest.raises(evalpack.EvalPackError, match="stay inside"):
+        evalpack.validate(pack(minimal_case(files=[bad])))
+
+
+def test_case_by_id_finds_and_refuses():
+    loaded = pack(minimal_case(id=3))
+    assert evalpack.case_by_id(loaded, 3)["prompt"] == "do the thing"
+    with pytest.raises(evalpack.EvalPackError, match="case id 9"):
+        evalpack.case_by_id(loaded, 9)

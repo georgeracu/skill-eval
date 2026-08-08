@@ -1,0 +1,74 @@
+from skill_eval import report
+
+BENCHMARK = {
+    "run_summary": {
+        "with_skill": {
+            "pass_rate": {"mean": 0.8, "stddev": 0.2},
+            "time_seconds": {"mean": 45.0, "stddev": 5.0},
+            "tokens": {"mean": 4500, "stddev": 500},
+        },
+        "without_skill": {
+            "pass_rate": {"mean": 0.4, "stddev": 0.0},
+            "time_seconds": None,
+            "tokens": {"mean": 2500, "stddev": 500},
+        },
+        "delta": {"pass_rate": 0.4, "tokens": 2000},
+    },
+    "cases": {
+        "happy-path": {"with_skill": {"passed": 5, "failed": 0}},
+        "edge-case": {"without_skill": {"passed": 2, "failed": 2}},
+    },
+    "baseline": "without_skill",
+    "cases_incomplete": [],
+}
+
+PROVENANCE = {
+    "harness_version": "0.1.0",
+    "adapter": "claude_code",
+    "runner_model": "claude-sonnet-5",
+    "network_isolated": False,
+    "cases_degraded": [],
+}
+
+
+def test_provenance_precedes_the_numbers():
+    text = report.render({**BENCHMARK, "provenance": PROVENANCE}, "iteration-1")
+    assert text.index("## Provenance") < text.index("## Summary")
+    assert "| runner_model | claude-sonnet-5 |" in text
+    assert "| network_isolated | false |" in text
+    assert "| cases_degraded | none |" in text
+
+
+def test_a_missing_provenance_block_is_stated_not_omitted():
+    text = report.render(BENCHMARK, "iteration-1")
+    assert "No provenance was recorded" in text
+
+
+def test_summary_and_delta_render():
+    text = report.render(BENCHMARK, "iteration-1")
+    assert "# Eval results — iteration-1" in text
+    assert "| with_skill | 0.8 (±0.2) | 45.0 (±5.0) | 4500 (±500) |" in text
+    assert "| without_skill | 0.4 (±0.0) | — | 2500 (±500) |" in text
+    assert "**Delta (with_skill − without_skill):** pass_rate +0.4, tokens +2000" in text
+
+
+def test_per_case_rows_render():
+    text = report.render(BENCHMARK, "iteration-1")
+    assert "| happy-path | with_skill | 5 | 0 |" in text
+    assert "| edge-case | without_skill | 2 | 2 |" in text
+
+
+def test_incomplete_cases_are_named_rather_than_dropped():
+    text = report.render({**BENCHMARK, "cases_incomplete": ["eval-3"]}, "iteration-1")
+    assert "## Excluded from the aggregate" in text
+    assert "- `eval-3`" in text
+
+
+def test_no_excluded_section_when_every_case_completed():
+    assert "Excluded from the aggregate" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_write_creates_parent_directories(tmp_path):
+    out = tmp_path / "evals" / "results" / "iteration-1.md"
+    report.write(BENCHMARK, "iteration-1", out)
+    assert out.read_text(encoding="utf-8").startswith("# Eval results — iteration-1")

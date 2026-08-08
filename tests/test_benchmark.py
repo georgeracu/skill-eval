@@ -1,0 +1,134 @@
+"""Ported from the aggregator this harness grew out of, minus the legacy fallback."""
+
+import json
+
+import pytest
+
+from skill_eval import benchmark
+
+
+def write_run(case_dir, run_name, passed, failed, duration_ms=None, tokens=None, judge=None):
+    run_dir = case_dir / run_name
+    run_dir.mkdir(parents=True)
+    results = (
+        [{"text": f"a{i}", "passed": True, "evidence": "e"} for i in range(passed)]
+        + [{"text": f"f{i}", "passed": False, "evidence": "e"} for i in range(failed)]
+    )
+    (run_dir / "grading.json").write_text(
+        json.dumps({"assertion_results": results}), encoding="utf-8"
+    )
+    if judge is not None:
+        (run_dir / "judge_grading.json").write_text(
+            json.dumps({"assertion_results": [
+                {"text": "expected_output", "passed": judge, "evidence": "e"}
+            ]}), encoding="utf-8"
+        )
+    if duration_ms is not None:
+        (run_dir / "timing.json").write_text(
+            json.dumps({"duration_ms": duration_ms, "total_tokens": tokens}), encoding="utf-8"
+        )
+
+
+def write_manifest(case_dir, slug, arms):
+    (case_dir / "manifest.json").write_text(
+        json.dumps({"slug": slug, **arms}), encoding="utf-8"
+    )
+
+
+@pytest.fixture
+def iteration(tmp_path):
+    directory = tmp_path / "iteration-1"
+    directory.mkdir(parents=True)
+    return directory
+
+
+def build_two_cases(iteration):
+    case1 = iteration / "eval-1"
+    case2 = iteration / "eval-2"
+    write_run(case1, "run-1", 4, 0, duration_ms=40000, tokens=4000, judge=True)
+    write_run(case1, "run-2", 1, 3, duration_ms=30000, tokens=2000, judge=False)
+    write_manifest(case1, "happy-path", {"run-1": "with_skill", "run-2": "without_skill"})
+    write_run(case2, "run-1", 2, 2, duration_ms=50000, tokens=5000, judge=True)
+    write_run(case2, "run-2", 2, 2, duration_ms=30000, tokens=3000, judge=True)
+    write_manifest(case2, "edge-case", {"run-1": "with_skill", "run-2": "without_skill"})
+
+
+def test_merges_mechanical_and_judge_results(iteration):
+    build_two_cases(iteration)
+    happy = benchmark.aggregate(iteration)["cases"]["happy-path"]
+    assert happy["with_skill"]["passed"] == 5
+    assert happy["with_skill"]["total"] == 5
+    assert happy["without_skill"]["passed"] == 1
+    assert happy["without_skill"]["failed"] == 4
+
+
+def test_computes_summary_and_delta(iteration):
+    build_two_cases(iteration)
+    summary = benchmark.aggregate(iteration)["run_summary"]
+    assert summary["with_skill"]["pass_rate"]["mean"] == 0.8
+    assert summary["without_skill"]["pass_rate"]["mean"] == 0.4
+    assert summary["delta"]["pass_rate"] == 0.4
+    assert summary["delta"]["time_seconds"] == 15.0
+    assert summary["delta"]["tokens"] == 2000
+    assert summary["with_skill"]["pass_rate"]["stddev"] > 0
+
+
+def test_old_skill_is_used_as_baseline(iteration):
+    case = iteration / "eval-1"
+    write_run(case, "run-1", 3, 1)
+    write_run(case, "run-2", 2, 2)
+    write_manifest(case, "happy-path", {"run-1": "with_skill", "run-2": "old_skill"})
+    result = benchmark.aggregate(iteration)
+    assert result["baseline"] == "old_skill"
+    assert result["run_summary"]["delta"]["pass_rate"] == 0.25
+
+
+def test_manifest_maps_neutral_run_dirs_and_slug(iteration):
+    case = iteration / "eval-1"
+    write_run(case, "run-1", 3, 1)
+    write_run(case, "run-2", 1, 3)
+    write_manifest(case, "happy-path", {"run-1": "without_skill", "run-2": "with_skill"})
+    result = benchmark.aggregate(iteration)
+    assert "eval-1" not in result["cases"]
+    assert result["cases"]["happy-path"]["with_skill"]["passed"] == 1
+    assert result["cases"]["happy-path"]["without_skill"]["passed"] == 3
+    assert result["baseline"] == "without_skill"
+
+
+def test_case_without_a_manifest_is_incomplete_not_a_zero(iteration):
+    build_two_cases(iteration)
+    unfinished = iteration / "eval-3"
+    write_run(unfinished, "run-1", 0, 4)
+    result = benchmark.aggregate(iteration)
+    assert result["cases_incomplete"] == ["eval-3"]
+    assert "eval-3" not in result["cases"]
+    assert result["run_summary"]["with_skill"]["pass_rate"]["mean"] == 0.8
+
+
+def test_missing_timing_leaves_time_stats_none(iteration):
+    case = iteration / "eval-1"
+    write_run(case, "run-1", 1, 0)
+    write_manifest(case, "happy-path", {"run-1": "with_skill"})
+    summary = benchmark.aggregate(iteration)["run_summary"]
+    assert summary["with_skill"]["time_seconds"] is None
+
+
+def test_cases_are_ordered_numerically(iteration):
+    for case_id in (10, 2):
+        case = iteration / f"eval-{case_id}"
+        write_run(case, "run-1", 1, 0)
+        write_manifest(case, f"case-{case_id}", {"run-1": "with_skill"})
+    assert list(benchmark.aggregate(iteration)["cases"]) == ["case-2", "case-10"]
+
+
+def test_empty_iteration_aggregates_to_nothing(iteration):
+    result = benchmark.aggregate(iteration)
+    assert result["cases"] == {}
+    assert result["baseline"] is None
+
+
+def test_write_lands_benchmark_json(iteration):
+    build_two_cases(iteration)
+    path = benchmark.write(iteration, benchmark.aggregate(iteration))
+    assert path == iteration / "benchmark.json"
+    assert json.loads(path.read_text(encoding="utf-8"))["baseline"] == "without_skill"

@@ -1,0 +1,98 @@
+"""Render an iteration's benchmark as the results file the target skill commits.
+
+Provenance goes above the numbers: a pass rate without the runtime, models, and
+coverage that produced it is unreadable six months later and uncomparable
+between two people.
+"""
+
+from pathlib import Path
+
+from .benchmark import METRICS
+
+PROVENANCE_ORDER = (
+    "harness_version",
+    "adapter",
+    "runtime_version",
+    "runner_model",
+    "runner_model_canonical",
+    "judge_model",
+    "sandbox",
+    "network_isolated",
+    "cases_total",
+    "cases_included",
+    "cases_degraded",
+)
+
+
+def render(benchmark: dict, iteration_name: str) -> str:
+    lines = [f"# Eval results — {iteration_name}", ""]
+    lines += _provenance(benchmark.get("provenance"))
+    lines += _summary(benchmark)
+    lines += _per_case(benchmark)
+    lines += _incomplete(benchmark)
+    return "\n".join(lines)
+
+
+def write(benchmark: dict, iteration_name: str, out_path: Path) -> Path:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(render(benchmark, iteration_name), encoding="utf-8")
+    return out_path
+
+
+def _provenance(provenance: dict | None) -> list[str]:
+    lines = ["## Provenance", ""]
+    if not provenance:
+        return lines + ["No provenance was recorded for this iteration.", ""]
+    lines += ["| Field | Value |", "| --- | --- |"]
+    ordered = [k for k in PROVENANCE_ORDER if k in provenance]
+    ordered += [k for k in provenance if k not in PROVENANCE_ORDER]
+    for field in ordered:
+        lines.append(f"| {field} | {_cell(provenance[field])} |")
+    return lines + [""]
+
+
+def _summary(benchmark: dict) -> list[str]:
+    summary = benchmark["run_summary"]
+    baseline = benchmark.get("baseline")
+    lines = ["## Summary", "", "| Configuration | Pass rate | Time (s) | Tokens |",
+             "| --- | --- | --- | --- |"]
+    for config, stats in summary.items():
+        if config == "delta":
+            continue
+        cells = []
+        for metric in METRICS:
+            block = stats.get(metric)
+            cells.append(f"{block['mean']} (±{block['stddev']})" if block else "—")
+        lines.append(f"| {config} | {cells[0]} | {cells[1]} | {cells[2]} |")
+
+    delta = summary.get("delta")
+    if delta:
+        lines += ["", f"**Delta (with_skill − {baseline}):** " + ", ".join(
+            f"{metric} {value:+g}" for metric, value in delta.items())]
+    return lines + [""]
+
+
+def _per_case(benchmark: dict) -> list[str]:
+    lines = ["## Per case", "", "| Case | Configuration | Passed | Failed |",
+             "| --- | --- | --- | --- |"]
+    for case_name, runs in benchmark["cases"].items():
+        for config, run in runs.items():
+            lines.append(f"| {case_name} | {config} | {run['passed']} | {run['failed']} |")
+    return lines + [""]
+
+
+def _incomplete(benchmark: dict) -> list[str]:
+    incomplete = benchmark.get("cases_incomplete") or []
+    if not incomplete:
+        return []
+    return ["## Excluded from the aggregate", "",
+            "These cases did not complete and are not counted above:", ""] + [
+        f"- `{name}`" for name in incomplete] + [""]
+
+
+def _cell(value) -> str:
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value) if value else "none"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)

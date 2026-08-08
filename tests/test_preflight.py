@@ -1,0 +1,117 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from skill_eval import evalpack, preflight, workspace
+
+
+@pytest.fixture
+def skill(tmp_path):
+    directory = tmp_path / "example-formatter"
+    directory.mkdir()
+    (directory / "SKILL.md").write_text("# example-formatter\n", encoding="utf-8")
+    return directory
+
+
+def write_pack(skill, pack):
+    path = evalpack.pack_path(skill)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(pack), encoding="utf-8")
+
+
+def valid_pack(cases=1):
+    return {
+        "skill_name": "example-formatter",
+        "evals": [
+            {"id": i, "prompt": f"p{i}", "expected_output": f"e{i}"}
+            for i in range(1, cases + 1)
+        ],
+    }
+
+
+def test_reports_the_skill_and_a_created_workspace(skill):
+    result = preflight.run(skill)
+    assert result.skill_name == "example-formatter"
+    assert result.workspace == str(skill.parent / "example-formatter-workspace")
+    assert result.workspace_created
+    assert result.next_iteration == 1
+    assert not result.pack_present
+    assert not result.snapshot_present
+
+
+def test_an_existing_workspace_is_reused(skill):
+    preflight.run(skill)
+    assert not preflight.run(skill).workspace_created
+
+
+def test_next_iteration_follows_the_workspace(skill):
+    result = preflight.run(skill)
+    workspace.iteration_dir(Path(result.workspace), 1).mkdir()
+    assert preflight.run(skill).next_iteration == 2
+
+
+def test_a_symlinked_target_resolves_to_the_physical_directory(skill, tmp_path):
+    link = tmp_path / "link-to-skill"
+    link.symlink_to(skill)
+    assert preflight.run(link).skill_path == str(skill.resolve())
+
+
+def test_missing_skill_md_is_a_hard_stop(tmp_path):
+    (tmp_path / "not-a-skill").mkdir()
+    with pytest.raises(preflight.PreflightError, match="no SKILL.md"):
+        preflight.run(tmp_path / "not-a-skill")
+
+
+def test_a_missing_target_is_a_hard_stop(tmp_path):
+    with pytest.raises(preflight.PreflightError, match="not a directory"):
+        preflight.run(tmp_path / "nope")
+
+
+def test_the_home_directory_is_refused():
+    with pytest.raises(preflight.PreflightError, match="refusing to treat"):
+        preflight.resolve_skill(Path.home())
+
+
+def test_the_filesystem_root_is_refused():
+    with pytest.raises(preflight.PreflightError, match="refusing to treat"):
+        preflight.resolve_skill(Path("/"))
+
+
+def test_an_unwritable_workspace_is_a_hard_stop(skill):
+    space = workspace.workspace_for(skill)
+    space.mkdir()
+    space.chmod(0o500)
+    try:
+        with pytest.raises(preflight.PreflightError, match="not writable"):
+            preflight.run(skill)
+    finally:
+        space.chmod(0o700)
+
+
+def test_a_valid_pack_is_counted(skill):
+    write_pack(skill, valid_pack(cases=3))
+    result = preflight.run(skill)
+    assert result.pack_present
+    assert result.pack_cases == 3
+    assert result.pack_error is None
+
+
+def test_a_malformed_pack_is_reported_not_raised(skill):
+    write_pack(skill, {"skill_name": "example-formatter", "evals": []})
+    result = preflight.run(skill)
+    assert result.pack_present
+    assert result.pack_cases is None
+    assert "non-empty list" in result.pack_error
+
+
+def test_a_snapshot_is_reported(skill):
+    result = preflight.run(skill)
+    workspace.snapshot(skill, Path(result.workspace))
+    assert preflight.run(skill).snapshot_present
+
+
+def test_the_result_serialises_to_json(skill):
+    assert json.loads(json.dumps(preflight.run(skill).as_dict()))["skill_name"] == (
+        "example-formatter"
+    )
