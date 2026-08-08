@@ -1,0 +1,152 @@
+# skill-eval workflow
+
+One invocation performs one iteration. Steps 2 and 5 end in mandatory human gates. The
+mechanical steps are one command each; what is left for you is the conversation about cases,
+the reading of the numbers, and the proposal.
+
+## Step 1 — Preflight
+
+```bash
+skill-eval doctor --model <model>
+skill-eval preflight <skill-path>
+```
+
+`doctor` reports the runtime binary, its version, whether it is authenticated, and — given
+`--model` — whether the response fields the harness reads are still present. It exits
+non-zero when the answer is no. Run it before anything that costs tokens.
+
+`preflight` resolves the target through symlinks to the physical directory, confirms
+`SKILL.md` at its root, creates the git-ignored `<skill-name>-workspace/` beside it, and
+reports the next unused iteration number and the state of the eval pack. Read three fields
+back to the user before going on:
+
+- `pack_present` and `pack_cases` — whether this is a first iteration or a continuation;
+- `next_iteration` — the number this run will take unless the user names one;
+- `ambient_skill_conflict` — `true` means a skill of the target's name is installed for this
+  user. Runs inherit the operator's home directory, so that skill reaches the baseline arm
+  too, the harness ends up comparing the skill with itself, and the flat result it reports
+  is indistinguishable from a worthless skill. Stop and tell the user. `doctor` names what
+  is currently reaching a run; `doctor --bare` checks the isolated mode, which removes all of
+  it at the cost of needing an API key.
+
+**Agree the model with the user.** It is required, it goes in the provenance block, and it
+changes the answer: the same case and the same skill scored 0.33 against 0.33 on a small
+model and 1.00 against 0.33 on a larger one, because skills load on the model's judgement
+and a model that declines to invoke one produces a flat benchmark.
+
+## Step 2 — Eval pack (gate: case sign-off)
+
+**With no pack.** Read the target skill in full — `SKILL.md` and every companion it points
+at. Then draft two or three cases:
+
+- a **happy path** case: the thing the skill exists to do, phrased as a user would phrase it;
+- an **edge case**: the condition the skill's instructions single out;
+- a **workflow variant**: the same job arriving through a different route.
+
+Each case gets `id`, `prompt` and `expected_output` and nothing else on the first pass.
+Prompts are realistic user messages in the skill's own workflow language — not instructions
+to follow the skill, which measures obedience rather than the skill. `expected_output` is a
+plain-language description of success, and it is what the blind judge grades against, so
+write it as an outcome rather than as a checklist of phrases.
+
+Assertions come later, once an iteration has shown which checks are worth making. A first
+pack full of `must_include` strings tends to measure the phrasing you imagined rather than
+the behaviour you wanted.
+
+**Present the cases and wait for sign-off.** Nothing is written and no tokens are spent
+until the user approves. On approval, write `evals/evals.json` in the target skill — the
+schema is in [REFERENCE.md](REFERENCE.md#eval-pack) — put any input files under
+`evals/files/`, and check it:
+
+```bash
+skill-eval validate <skill-path>
+```
+
+**With a pack present.** Review coverage against the case mix and propose extensions for
+real gaps only. Never regenerate an existing case: the iteration-to-iteration comparison is
+the whole point, and it does not survive the cases changing underneath it. Extensions pass
+the same gate.
+
+In `cases only` mode, stop here.
+
+## Step 3 — Iterate
+
+```bash
+skill-eval iterate --skill <skill-path> --model <model> \
+  [--iteration N] [--baseline snapshot] [--judge-model <model>] [--timeout <seconds>] [--seed <seed>]
+```
+
+One call, because intermediate state is the only thing you could observe, and there is
+nothing to observe if it never exists. Per case the harness builds two sandboxes, randomises
+which one receives the skill, spawns both runs, grades `must_include` / `must_not_include` /
+`expected_files` mechanically with `file:line` evidence, hands both attempts to a blind judge
+for the expected outcome, and only then writes the manifest that records which run was which.
+Across cases it aggregates and renders `evals/results/iteration-N.md`.
+
+Read the JSON it prints:
+
+- `run_summary` — the pass rate, time and token statistics per arm, with deltas;
+- `cases_degraded` — cases where a run failed. They are left out of the aggregate and not
+  judged, because a verdict on a run that did not happen is not worth the tokens;
+- `judge_failures` — cases graded mechanically only, with the reason;
+- `cases_skipped` — cases already complete from an earlier call. `iterate` resumes rather
+  than restarts, so a partial iteration can be finished with the same command.
+
+A degraded case is retried on the next call. If a case degrades repeatedly, read its
+`timing.json`: `failure` says whether it timed out, exited non-zero, or was denied a tool.
+
+The seed is minted once per iteration and recorded in `iteration.json` and in the provenance
+block, so the arm and label draws can be reproduced. Pass `--seed` only to reproduce a
+specific earlier iteration; a resumed call keeps the seed it already drew from.
+
+## Step 4 — Read the numbers
+
+Read `evals/results/iteration-N.md` for the summary as the target skill will commit it, and
+`benchmark.json` in the iteration directory for the per-case detail.
+
+Then read transcripts. A pass rate says a case failed; it does not say why, and the four
+patterns in step 5 cannot be told apart from the numbers alone. `grading.json` carries
+`file:line` evidence for every mechanical assertion, and `judge_grading.json` carries the
+judge's reasoning beside its verdict — check that the two agree with each other. Where the
+mechanical grading and the judge disagree, the case is ambiguous, and that is a finding.
+
+You may read the run directories freely at this point: the manifests are written, so which
+run held which arm is now a matter of record rather than something to be inferred.
+
+## Step 5 — Propose (gate: stop for review)
+
+Work through the four patterns in [SKILL.md](SKILL.md#the-loop), then present **one**
+message containing:
+
+1. the benchmark summary, including the provenance line — the model, the coverage, and any
+   degraded case, because a number without them is unreadable later;
+2. the proposed assertion changes, each with the pattern that motivated it;
+3. the proposed `SKILL.md` diff, following the iteration principles in
+   [BEST_PRACTICES.md](BEST_PRACTICES.md).
+
+Never present a skill change without the assertion evidence that motivated it, and never
+present an assertion change without the diff it implies. Reviewed separately, overfitting is
+invisible: an assertion narrowed to what the skill happens to do reads as a tightened check.
+
+Then stop. Do not apply the diff.
+
+## Step 6 — Feedback and snapshot
+
+```bash
+skill-eval feedback --skill <skill-path> --iteration N   # notes arrive on stdin
+```
+
+The notes are recorded verbatim. They are the one input to the loop with no schema, and
+summarising them here would put your reading of the iteration where the user's belongs.
+`feedback` refuses to overwrite notes already recorded.
+
+If the user approves the diff:
+
+```bash
+skill-eval snapshot --skill <skill-path>
+```
+
+Snapshot **before** the diff is applied. The snapshot becomes the baseline arm for iteration
+N+1 under `--baseline snapshot`, which is what makes the next number a measurement of the
+change rather than of the skill as a whole. `--baseline snapshot` refuses to run when no
+snapshot exists rather than quietly falling back to a no-skill baseline.

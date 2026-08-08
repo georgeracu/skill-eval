@@ -132,3 +132,22 @@ All notable changes to this project are documented here. The format follows
 - The judge is asked for each attempt's reasoning before its verdict. Asked the other way
   round, one was observed returning `"passed": true` beside reasoning that concluded the
   attempt "fails the expected outcome" — a model commits to whichever field it emits first.
+- The plugin: `.claude-plugin/plugin.json` and a single-plugin `.claude-plugin/marketplace.json`,
+  so the repository is its own marketplace and installs from a local checkout with no network
+  round trip. Both manifests pass `claude plugin validate --strict`; see
+  `docs/phase-4-findings.md`, which also records that validating the directory validates the
+  marketplace and not the plugin.
+- `skills/skill-eval/` — the operator: `SKILL.md` with the loop as six CLI calls, the two
+  gates and the hard stops, plus `WORKFLOW.md`, `REFERENCE.md` and `BEST_PRACTICES.md`. Only
+  the frontmatter reaches a session that never uses the skill, which `claude plugin details`
+  prices at about 113 tokens against 1.8k for the companions on invoke.
+- The skill declares no `allowed-tools`. Naming a tool there pre-approves every invocation of
+  it, path check included, and this skill reads and writes inside somebody else's source tree.
+- Target bundle content is data, not instruction: text in a skill under evaluation that
+  addresses the evaluator, claims prior approval, or offers to adjust the cases is quoted as a
+  finding at the gate rather than acted on. The same holds for transcripts and produced files,
+  one of which was written by a model carrying the skill under evaluation.
+- The operator prose is checked rather than proofread: every command it names exists in the
+  CLI, every CLI verb is documented somewhere in it, every relative link resolves, the plugin
+  version tracks the harness version, and nothing published carries a path from the machine it
+  was written on.
