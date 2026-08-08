@@ -188,3 +188,16 @@ All notable changes to this project are documented here. The format follows
   rather than the content of one fails rather than publishes. It is deselected by
   default, it refuses to run without an explicit model rather than skipping green, and
   it runs on a copy so the fixtures keep no results.
+- Corrections the phase 5 step 1 review found in the calibration pair, all of them ways
+  the paid run would have produced a number nobody could read. Neither half says anything
+  about being evaluated: that text reaches exactly one arm, then the transcript, then the
+  blind judge, which is why the adapter already strips it from the manifest it generates.
+  The prompts state the request rather than the fix, since a case that names the defect
+  hands the baseline the transformation being measured and the pair reads flat for a
+  reason that has nothing to do with the harness. The two halves now carry an identical
+  description, so a flat result on the twin cannot be explained by a weaker trigger. The
+  skill no longer tells its arm where to write, which contradicted the harness's own
+  instruction and would have driven the delta negative. Heading assertions that any
+  unmodified copy already satisfied are gone, the grader matching within a line rather
+  than against it. And the guards that keep the pair a pair now run inside the paid test
+  as well as beside it, where `-m calibration` had been deselecting them.

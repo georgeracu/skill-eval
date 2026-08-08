@@ -58,14 +58,14 @@ second adapter exists yet.
 ## Checking the instrument
 
 `fixtures/` holds a skill and its stripped twin: `example-formatter` carries four
-formatting conventions, `example-formatter-bare` carries the same eval pack, the same
-inputs and none of the conventions. Pointed at the first, the harness should report a
-clearly positive delta; pointed at the second, close to nothing. A flat delta on the
-first means the harness is wrong rather than the skill, and everything it has measured
-is unreadable. It spends real model calls, so it is run deliberately rather than as
-part of the suite:
+formatting conventions, and `example-formatter-bare` carries the same eval pack, the
+same inputs and the same frontmatter description with none of the conventions.
+Pointed at the first, the harness should report a clearly positive delta; pointed at
+the second, close to nothing. A flat delta on the first means the harness is wrong
+rather than the skill, and everything it has measured is unreadable. It spends real
+model calls, so it is run deliberately rather than as part of the suite:
 
-```
+```bash
 SKILL_EVAL_CALIBRATION_MODEL=<model> python -m pytest -m calibration -s
 ```
 

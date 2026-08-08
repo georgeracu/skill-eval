@@ -1,18 +1,11 @@
 ---
 name: example-formatter
 description: >-
-  Formats a Markdown document to the conventions it carries: one title with no
-  skipped heading levels below it, frontmatter tags as a block list, and prose
-  wrapped at 80 characters with code fences and tables left alone. A calibration
-  fixture for skill-eval, not a skill anyone should install.
+  Formats and tidies a Markdown document: heading levels, frontmatter, and prose
+  wrapping, with a report of each change made.
 ---
 
 # example-formatter
-
-Half of the pair the harness is calibrated against. The other half,
-`example-formatter-bare`, keeps this description and the same eval pack and drops
-everything below it, so the only thing that differs between the two measurements is
-whether the conventions reached the model.
 
 ## Conventions
 
@@ -27,5 +20,4 @@ whether the conventions reached the model.
 
 1. Read the file the request names.
 2. Apply the conventions in order: headings, then frontmatter, then wrapping.
-3. Write the formatted document out under the filename it already had.
-4. Report each change on its own line, as `<filename>:<line> - what changed`.
+3. Report each change on its own line, as `<filename>:<line> - what changed`.

@@ -9,3 +9,6 @@ dist/
 build/
 *-workspace/
 .DS_Store
+
+# A calibration run against the fixtures themselves, rather than against a copy
+fixtures/*/evals/results/
