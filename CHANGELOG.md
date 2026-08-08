@@ -248,6 +248,17 @@ All notable changes to this project are documented here. The format follows
 - The calibration measurement records what came back before reading it, so a half that
   fails does not discard the numbers the other half was paid for.
 
+- A judging call writes `judge.json` beside the runs it graded: model, duration, tokens
+  and cost every time, and the reply itself when the verdicts could not be read out of it.
+  The first judge failure seen in anger reported only that the reply was unreadable and
+  had already discarded it, and an iteration's real price was recoverable from nothing.
+  The reply is not kept on success, where the verdicts are already written beside each
+  run and keeping it would put one attempt's text beside the other attempt's directory.
+- An eval pack for `skill-eval` itself, and the first iteration run against it. The pack
+  reaches the skill through the judgement it encodes rather than the commands it names,
+  because runs are denied the shell by design and a procedural skill cannot be measured by
+  executing its procedure. See `docs/phase-5-findings.md`.
+
 - `preflight` sees a skill installed as part of a plugin. The ambient-conflict check
   looked only in `~/.claude/skills/<name>`, so the guard against "the skill under
   evaluation is in front of the baseline arm too" was blind to the way skills are

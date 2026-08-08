@@ -184,6 +184,33 @@ def test_the_grading_it_writes_has_the_shape_the_aggregate_reads(tmp_path):
     assert written["judged_by"] == {"model": "judge-model", "label": "A"}
 
 
+def test_an_unreadable_reply_is_kept_where_it_can_be_read_back(tmp_path):
+    """The first judge failure seen in anger said only that the reply was unreadable,
+    and the reply itself had been dropped, so there was nothing to diagnose it with."""
+    adapter = Replying(text="I would rather explain my reasoning in prose.")
+    runs, judgement = judged(tmp_path, adapter)
+
+    assert judgement.failure
+    record = json.loads((runs["run-1"].parent / "judge.json").read_text())
+    assert record["failure"] == judgement.failure
+    assert record["reply"] == "I would rather explain my reasoning in prose."
+
+
+def test_a_judgement_that_worked_records_what_it_cost_and_not_what_it_said(tmp_path):
+    """The cost was recorded nowhere at all, so an iteration's price was not
+    recoverable from its artefacts. The reply is not kept: the verdicts are already
+    written beside each run, and one attempt's text has no business sitting where the
+    other attempt's case directory can be read back beside it."""
+    adapter = Replying(text='{"A": {"passed": true}, "B": {"passed": false}}')
+    runs, judgement = judged(tmp_path, adapter)
+
+    assert not judgement.failure
+    record = json.loads((runs["run-1"].parent / "judge.json").read_text())
+    assert record["failure"] is None
+    assert "reply" not in record
+    assert record["model"] == "judge-model"
+
+
 def test_the_judge_compares_two_attempts_and_refuses_any_other_number():
     with pytest.raises(judge.JudgeError):
         judge.order_labels(["run-1", "run-2", "run-3"], Random(1))

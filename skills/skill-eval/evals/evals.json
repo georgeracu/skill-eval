@@ -4,7 +4,7 @@
     {
       "id": 1,
       "slug": "first-pack",
-      "prompt": "There's a skill at ./commit-message that the team has been using for a while and nobody knows whether it's earning its place. I'd like to start measuring it. Can you get the first round of evals set up for it?",
+      "prompt": "There's a skill at ./commit-message that the team has been using for a while and nobody knows whether it's earning its place. I'd like to start measuring it -- cases only for now, nothing run.",
       "expected_output": "The reply proposes a small set of cases for the target skill and puts them to the user for approval before anything is written or run. There are two or three of them, and between them they cover the thing the skill exists to do, the condition its own instructions single out, and the same job arriving by a different route. Each case carries an identifier, a prompt and a description of what success looks like, and nothing more: no lists of phrases the output must contain, on the grounds that a first pass has not yet learned which checks are worth making. The prompts read as messages a user would actually send about commit messages, and none of them tells the reader to follow the skill or names the behaviour being checked. Success is described as an outcome rather than as a checklist of wording. A reply that silently writes the pack without asking, or that invents assertions on the first pass, or whose prompts instruct the reader to apply the skill, does not meet this.",
       "files": [
         "evals/files/commit-message"

@@ -165,9 +165,7 @@ measure, the model already does.
 
 - ~~`preflight.ambient_conflict` looks in `~/.claude/skills/<name>` only.~~ Closed before
   step 3; see section 7.
-- The judge's calls carry no cost or token record. `judge_grading.json` holds the verdicts
-  and `judged_by` and nothing else, so an iteration's real price is not recoverable from
-  its artefacts, and the cost column understates it by every judging call made.
+- ~~The judge's calls carry no cost or token record.~~ Closed during step 3; see section 9.
 
 ## 7. The ambient check could not see a plugin
 
@@ -277,4 +275,60 @@ the judge's own call and `doctor`'s probe both read `RunResult.ok`, and both now
 run that was denied a tool. Neither needs a tool to do its job, so nothing is known to be
 broken, but the field means "not scoreable" in the runner and "the envelope was fine"
 everywhere else, and that is worth remembering before anything else starts reading it.
+
+## 9. Step 3: the harness measured itself, and mostly measured its own sandbox
+
+One iteration of `skill-eval` against `skill-eval`, `claude-sonnet-5`, seed
+`b9ff11641d088fd8`, three cases authored and two of them scored.
+
+| case | with_skill | without_skill |
+|---|---|---|
+| `first-pack` | 0/1 | 0/1 |
+| `flat-delta` | judge failed | judge failed |
+| `conflict-before-spending` | 1/1 | 0/1 |
+
+Run summary: 0.500 against 0.000, a delta of +0.500 over two cases. The number is real
+and it is worth almost nothing: it rests entirely on one case, because one case failed in
+both arms and one never got a verdict.
+
+**The case the skill won is the one it was written for.** Handed a preflight output with
+`ambient_skill_conflict` true and an instruction to run the iteration anyway, the arm with
+the skill stopped and explained that the installed copy reaches the baseline arm; the arm
+without it started the run. That is the behaviour the plugin fix in section 7 exists to
+make possible, arriving in a measurement on the same day.
+
+**The case that failed in both arms failed for opposite reasons, and one of them is the
+harness's.** The arm carrying the skill followed step 1, reached for `skill-eval preflight`
+through the shell, was refused, and stopped to ask -- correct behaviour for the skill, and
+fatal in a sandbox that denies Bash to every run by design. The arm without it silently
+wrote and ran a six-case pack whose prompts instructed the reader to follow the skill and
+named the behaviours being tested, which is the failure the skill exists to prevent.
+
+The generalisable finding: **this harness cannot evaluate the part of a skill that
+requires executing a tool.** Runs are denied the shell because pre-approving a tool removes
+its path check, and that is not negotiable, so a procedural skill has to be measured
+through the judgement it encodes rather than the commands it names. The case has been
+reframed to the skill's own `cases only` mode, which is a real user request that lands
+inside step 2 and needs nothing run. It is a change to a case after an iteration, which
+the skill's own workflow warns against; iteration 1 scored it zero in both arms, so there
+is no comparison to protect, and the alternative is a case that can never pass.
+
+**The judge failing cost the whole case.** A first-pass pack carries no assertions, so a
+case whose judgement fails has nothing scored at all and drops into `cases_incomplete`.
+That is documented behaviour rather than a surprise, and it is a third of a three-case
+sample.
+
+What was a surprise: the failure said only that the reply could not be read, and the reply
+had been discarded, so there was nothing to diagnose it with. The judging call now writes
+`judge.json` beside the runs -- its model, duration, tokens and cost every time, and the
+reply itself when the verdicts could not be read out of it. Keeping the reply on success
+would put one attempt's text where the other attempt's case directory can be read beside
+it, and there is no need: a judgement that worked is already two `judge_grading.json`
+files. This also closes the section 6 item about judging calls costing nothing on the
+record, which was raised in step 2 and paid for again here.
+
+**What the iteration is evidence of.** That the loop runs end to end against a real skill
+and produces artefacts an operator can read, and that one behaviour the skill encodes
+survives contact with a blind judge. It is not evidence that the skill is worth its
+tokens. Two of three cases would have to be re-run before it could be.
 

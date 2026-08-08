@@ -29,6 +29,7 @@ from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
 
 LABELS = ("A", "B")
 JUDGE_GRADING = workspace.JUDGE_GRADING
+JUDGE_RECORD = "judge.json"
 
 MAX_ATTEMPT_CHARS = 20000
 MAX_ANSWER_CHARS = 5000
@@ -206,17 +207,42 @@ def judge_case(
         if sandbox is not None:
             workspace.teardown(sandbox)
 
+    case_dir = next(iter(run_dirs.values())).parent
     if not result.ok:
+        _record(case_dir, result, result.failure)
         return Judgement(order, {}, model=result.model, failure=result.failure)
     try:
         by_label = parse_verdicts(result.text)
     except JudgeError as exc:
+        _record(case_dir, result, str(exc))
         return Judgement(order, {}, model=result.model, failure=str(exc))
+    _record(case_dir, result, None)
     return Judgement(
         order=order,
         verdicts={name: by_label[label] for name, label in order.items()},
         model=result.model,
     )
+
+
+def _record(case_dir: Path, result, failure: str | None) -> None:
+    """What the judging call cost, and what it said when it could not be read.
+
+    Written beside the runs rather than inside one: the grader searches run
+    directories and the judge's own words have no business there.
+
+    The reply is kept only when the verdicts could not be read from it. A judgement
+    that worked is already on disk as two ``judge_grading.json`` files, and keeping
+    the full reply for every case would put one attempt's text where the other
+    attempt's case directory can be read back beside it. A judgement that failed
+    leaves nothing else to diagnose: the first one seen in anger said only that the
+    reply was unreadable, and the reply itself had been dropped.
+    """
+    record = result.timing()
+    record["failure"] = failure
+    if failure is not None:
+        record["reply"] = result.text
+    path = case_dir / JUDGE_RECORD
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
 
 def grading(case: dict, verdict: Verdict, model: str | None) -> dict:
