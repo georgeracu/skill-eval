@@ -33,11 +33,29 @@ OUT_ENV = "SKILL_EVAL_CALIBRATION_OUT"
 
 CONVENTIONS = ("80 characters", "block list", "one level", "copied through untouched")
 
-MINIMUM_DELTA = 0.10
-"""What counts as an effect. Each arm runs each case once, so the pass rate moves in
-steps of roughly a twentieth: a floor of two of those separates a skill that worked
-from a run that went one assertion differently, and a result under it is inconclusive
-rather than evidence either way."""
+SUBJECTS = ("heading", "frontmatter", "tag", "wrap", "80", "table", "code", "report", "change")
+"""What the conventions are about, as opposed to how they are worded. The description
+is a trigger and must carry none of it: an earlier one named heading levels,
+frontmatter, wrapping and reporting each change, which is the expected outcome the
+judge grades against, handed to one arm of both halves of the pair."""
+
+MINIMUM_DELTA = 0.20
+SEPARATION = 0.20
+"""What counts as an effect, and how far the skill must be clear of its stripped twin.
+
+Both are set by the resolution of the design rather than by the observed numbers.
+There are three cases and one run per arm per case, so a single case going a couple of
+assertions differently moves the mean pass rate by about a ninth, and the first
+measurement showed exactly that: the twin gained 0.111, all of it from one case where
+the baseline mangled a table and the twin's arm did not, with the other two dead level.
+A threshold under a ninth is asking a three-case sample for a guarantee it cannot give.
+Above two of them, a result cannot be one case changing its mind.
+
+The consequence is that the twin is held to a separation rather than to an absolute
+ceiling: what the pair can establish at this sample size is that the conventions are
+worth more than the bundle, not that the bundle is worth nothing. Repeated runs per
+case would narrow it, and this harness does not have them.
+"""
 
 
 def pack(name):
@@ -68,6 +86,15 @@ def the_pair_stages_the_same_input_files():
             full = (FIXTURES / FULL / relative).read_bytes()
             bare = (FIXTURES / BARE / relative).read_bytes()
             assert full == bare, f"{relative} differs between the halves of the pair"
+
+
+def the_description_is_a_trigger_and_not_the_conventions():
+    """Twice measured: with the topics in it, the stripped twin gained 0.111 and then
+    0.103 over its own baseline, the second time entirely on judge verdicts."""
+    for name in (FULL, BARE):
+        described = frontmatter(name).lower()
+        for subject in SUBJECTS:
+            assert subject not in described, f"{name} describes {subject!r} to both halves"
 
 
 def the_pair_triggers_on_the_same_description():
@@ -104,6 +131,7 @@ GUARDS = (
     the_pair_sits_the_same_cases,
     the_pair_stages_the_same_input_files,
     the_pair_triggers_on_the_same_description,
+    the_description_is_a_trigger_and_not_the_conventions,
     the_conventions_are_in_one_half_only,
     neither_half_mentions_the_evaluation,
 )
@@ -135,9 +163,9 @@ def test_the_harness_reads_true_on_a_skill_whose_effect_is_known(tmp_path):
         "the skill carrying the conventions did not beat its own baseline by enough to "
         "call an effect: the harness cannot see the thing it was built to measure"
     )
-    assert bare["delta"]["pass_rate"] < MINIMUM_DELTA, (
-        "the stripped twin gained as much as the skill did, so what is being measured "
-        "is the presence of a bundle rather than the content of one"
+    assert full["delta"]["pass_rate"] - bare["delta"]["pass_rate"] >= SEPARATION, (
+        "the stripped twin gained nearly as much as the skill did, so what is being "
+        "measured is closer to the presence of a bundle than the content of one"
     )
 
 

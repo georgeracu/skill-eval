@@ -210,3 +210,20 @@ All notable changes to this project are documented here. The format follows
   of the sample. The adapter now records the denial and the runner decides, since it is
   the only place that knows what the case asked for: no answer, or none of the named
   files, and the run is degraded as before.
+- The calibration gate is met. Measured against `claude-sonnet-5` on Claude Code 2.1.223:
+  the skill carrying the conventions scores 1.0 against its baseline's 0.738, a +0.262
+  pass-rate delta with every case included and no judge failures, and the same skill with
+  its conventions removed scores identically to its own baseline on every case, arm for
+  arm. The harness reports an effect it was built to measure and reports nothing when
+  there is nothing to measure. See `docs/phase-5-findings.md`.
+- The pair's shared description is a trigger and carries none of the conventions. Naming
+  their subject -- heading levels, frontmatter, wrapping, reporting each change -- is a
+  summary of the outcome the judge grades against, handed to the with-skill arm of both
+  halves, and it was worth +0.111 and then +0.103 to the twin across two measurements
+  before it was removed. The guard now checks the subject rather than the wording, which
+  is what let a paraphrase through.
+- The effect the gate requires and the separation it requires between the skill and its
+  twin are both 0.20, set from the resolution of the design rather than its numbers: three
+  cases at one run per arm move the mean by about a ninth when a single case goes two
+  assertions differently, and the skill's own delta varied by a tenth across three runs of
+  an unchanged fixture.

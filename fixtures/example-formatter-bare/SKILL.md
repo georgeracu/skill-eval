@@ -1,8 +1,6 @@
 ---
 name: example-formatter-bare
-description: >-
-  Formats and tidies a Markdown document: heading levels, frontmatter, and prose
-  wrapping, with a report of each change made.
+description: Formats and tidies a Markdown document.
 ---
 
 # example-formatter-bare
