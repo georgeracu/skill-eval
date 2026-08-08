@@ -392,3 +392,14 @@ All notable changes to this project are documented here. The format follows
   It said what to do about a missing preflight without saying how much of an answer that may
   occupy: one line, no diagnosis, and never a tooling problem as the reason for stopping when
   the input supplies one.
+
+- The step 1 bound is reverted. Iteration 5 measured it at 0.222 against 0.778 for the
+  version without it, three cases all negative, and the treated failures were mostly on
+  criteria the bound says nothing about. "No change needed" has been a stated outcome of this
+  loop since it was written; this is the first time it has been the right one.
+- `--bare` is offered as a different measurement rather than as a way through. Three of the
+  four `conflict-before-spending` failures in iteration 5 cite it, in both arms, because
+  telling the skill to offer a flag that runs the measurement anyway reads as offering to
+  proceed regardless -- which is the one thing that case fails a reply for. Stopping so the
+  user can clear the install is the answer; bare mode is a trade to be named as one; and
+  running anyway to read a delta known in advance to be uninterpretable is never offered.

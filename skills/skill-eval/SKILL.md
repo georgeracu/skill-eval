@@ -47,23 +47,22 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
    `doctor --model <model>` also spends one very small run to confirm the response shape;
    do that before step 3 rather than here, since `cases only` mode promises to spend nothing.
 
-   **If you cannot run these, say so in one line and go on to step 2.** Preflight reports
-   facts about where the work will happen; step 2 needs the target skill and nothing else.
-   Stopping to ask for a shell you have not got strands a request you could have answered —
-   and step 3 is where it actually matters, because that is the step that spends. One line
-   is the whole of it: do not diagnose the tooling, do not list what you tried, and never
-   offer a tooling problem as your reason for stopping when the input in front of you
-   supplies a better one.
+   **If you cannot run these, say so and go on to step 2.** Preflight reports facts about
+   where the work will happen; step 2 needs the target skill and nothing else. Stopping to
+   ask for a shell you have not got strands a request you could have answered — and step 3
+   is where it actually matters, because that is the step that spends.
 
    Report the facts: the resolved path, the workspace, the next iteration number, and
    whether a pack exists. If `ambient_skill_conflict` is true, a skill of the same name is
    installed for this user — at user level or inside a plugin, with `ambient_skill_installs`
    naming where — so it reaches the baseline arm too and the delta will read as no
    effect. Say so and stop for the user rather than spending tokens on a flat result.
-   `iterate --bare` is the way through it: both arms run with no user-level context
-   reaching them, at the cost of an API key, because bare mode never reads OAuth or the
-   keychain. Offer it rather than taking it — a bare iteration's numbers are not
-   comparable with an inherited one's, and its provenance block says so.
+   The answer is to stop and let the user clear the install. `iterate --bare` also removes
+   the conflict, by keeping user-level context out of both arms, but it is a different
+   measurement rather than this one rescued: it needs an API key, and its numbers are not
+   comparable with an inherited run's, which is why the provenance block records it. Offer
+   it as that. Never offer to run anyway and read the delta — a measurement known in
+   advance to be uninterpretable is the thing this step exists to prevent.
 
 2. **Eval pack — gate.** With no pack, read the target skill in full and draft two or three
    cases with `id`, `prompt` and `expected_output` only: happy path, edge case, workflow

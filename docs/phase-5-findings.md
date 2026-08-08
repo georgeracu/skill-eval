@@ -988,3 +988,27 @@ measurement's terms rather than as a way to carry on as though nothing were wron
 should never present "proceed anyway and accept a flat delta" as an option at all -- that is
 the outcome the harness exists to prevent. Whether the case or the guidance moves is a
 decision for the gate, and it is a separate change from the revert.
+
+## 26. Both changes applied, and the next iteration is already set up
+
+The bound is out, restored to the text iteration 5 measured at 7/9, and `WORKFLOW.md` is
+byte-identical to the snapshot again. The `--bare` guidance now says the answer is to stop and
+let the user clear the install; that bare mode also removes the conflict but is a different
+measurement rather than this one rescued, needing an API key and producing numbers that are
+not comparable with an inherited run's; and that running anyway to read the delta is never
+offered, because a measurement known in advance to be uninterpretable is what the step exists
+to prevent.
+
+The useful accident: because the revert restores the snapshot's text exactly, the only
+remaining difference between the tree and the snapshot is the `--bare` paragraph. The existing
+snapshot is therefore already the right baseline for iteration 6, and it would measure that
+one paragraph and nothing else. No new snapshot, and the two changes the user asked for in one
+breath still arrive at the instrument one at a time.
+
+One thing checked rather than assumed while setting that up. `diff -r` against the snapshot
+reported `iteration-5.md` present in the tree and absent from the snapshot, which would be a
+systematic difference between the arms that is not the edit -- the treated arm carrying one
+more file than its baseline on every `--baseline snapshot` run after the first. It is not:
+`_ignore_pack` drops `evals/` at the bundle root, so no results file reaches a run in either
+arm. Worth recording because the reasoning would have been right if the staging had been
+different, and the same shape of confound is easy to introduce later by relaxing that ignore.
