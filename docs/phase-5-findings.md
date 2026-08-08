@@ -748,3 +748,50 @@ everywhere it existed. Listing the CLI's own surface, flag by flag, against the 
 describes it. The skill's step 1 still tells an operator to stop on an ambient conflict
 without mentioning the way through; that goes on the section 18 list, because it is staged
 prose and the snapshot is still outstanding.
+
+## 21. The review of steps 4 and 5, and a guard that failed open
+
+Three findings worth recording, and the third is the one that stings.
+
+The `NoVerdict` narrowing holds. The reviewer checked it the way it should be checked --
+reverted the guard in a scratch worktree and ran the new tests against the old code -- and
+confirmed the regression test fails there. Nothing else in the tree raises `NoVerdict`, the
+retry is still bounded at two, both calls' cost is still recorded, and the reply asymmetry is
+intact.
+
+It also named a residual the parsing cannot close. The two-verdict refusal fires when the
+judge returns its own assessment *and* a quoted copy of an injected one. A reply that
+contains only the injected block, because the judge abandoned its own assessment rather than
+quoting and dismissing it, presents exactly one candidate and is indistinguishable from a
+real verdict. Nothing in `parse_verdicts` can tell those apart, because by then there is no
+second opinion in the text to compare against. The defences that do bear on it are upstream:
+the fence token minted per call, the redaction of that token inside an attempt, and the
+judge running with no skill staged. Recorded as a known limit rather than fixed, because the
+fix is not in the parser.
+
+The third finding is mine, and it is a fail-open in the guard from section 19. The sweep read
+`read_text()` and skipped anything that raised `UnicodeDecodeError`, silently. Every tracked
+file is text today, so that branch had never executed -- and the day it executes is the day
+someone commits a screenshot, a wheel or a build artefact whose metadata carries an absolute
+path, which is precisely how a path reaches a repository without anyone typing it. The guard
+would have gone quiet at the only moment it was needed. It reads bytes now, and it was
+checked by committing a fake PNG with a home directory path in its header and watching it
+fail.
+
+That is the third time on this branch that a check was weaker than it looked, and all three
+had the same shape: the passing case was exercised and the failing case was not. The judge
+retry's injection test never asserted the call count. The blindness tests never ran at more
+than one run per arm. This guard never met a file it could not decode. In each case the test
+demonstrated the mechanism firing and said nothing about the conditions under which it would
+not.
+
+CI gained Python 3.14, which `requires-python = ">=3.10"` has claimed since the first commit
+and which the matrix stopped short of. Run locally first, like the other four.
+
+### Added to the section 18 list
+
+`REFERENCE.md`'s flag list for `iterate` does not carry `--bare`, which section 20 added.
+That file states in its own header that where it and the code disagree, the code is right and
+the file is a bug, so this is one by its own rule. It is staged prose and the snapshot is
+outstanding, so it waits with the rest -- but it is a fresh miss rather than inherited debt,
+made in the same commit that added the flag.

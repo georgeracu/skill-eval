@@ -74,7 +74,7 @@ def test_capture_leaks_no_local_environment(name):
 
 REPO = Path(__file__).resolve().parents[1]
 
-HOME_MARKERS = ("/Users/", "/private/var/", "CloudStorage", "OneDrive")
+HOME_MARKERS = (b"/Users/", b"/private/var/", b"CloudStorage", b"OneDrive")
 """Where the author's machine shows through. The employer name belongs on this list and
 is deliberately not on it: writing it here would put it in the tree this test exists to
 keep it out of. It is checked by eye, and the absence of a home directory path is what
@@ -91,7 +91,12 @@ kind of file a path leaks into."""
 
 def tracked_files():
     """Every file git would publish. Not a filesystem walk: the workspace directories hold
-    real sandbox paths from real runs, and they are ignored rather than absent."""
+    real sandbox paths from real runs, and they are ignored rather than absent.
+
+    Read as bytes downstream, so nothing is exempted for failing to decode. A guard that
+    skips what it cannot read is a guard that goes quiet exactly when a binary lands in the
+    tree -- and image metadata and build artefacts are places an absolute path ends up
+    without anyone typing it."""
     listed = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True
     )
@@ -108,9 +113,6 @@ def test_the_tracked_tree_carries_no_path_from_the_machine_it_was_written_on():
     for name in names:
         if name in DECLARES_THE_MARKERS:
             continue
-        try:
-            raw = (REPO / name).read_text()
-        except (OSError, UnicodeDecodeError):
-            continue
+        raw = (REPO / name).read_bytes()
         for marker in HOME_MARKERS:
-            assert marker not in raw, f"{name} leaks {marker}"
+            assert marker not in raw, f"{name} leaks {marker.decode()}"

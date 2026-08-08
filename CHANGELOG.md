@@ -362,3 +362,11 @@ All notable changes to this project are documented here. The format follows
   had supported bare mode all along; nothing reached it from the command that measures.
 - A bare run says so in its provenance. `sandbox` was a class attribute and read the same
   either way, which would have let two incomparable results files claim the same conditions.
+
+- The tracked-tree guard reads bytes, so no file is exempted for failing to decode. As
+  written it skipped anything `read_text` refused, which had never happened -- every tracked
+  file is text today -- so the branch was untested and silent, and the day it fires is the
+  day a binary lands carrying a path in its metadata. A guard that goes quiet when it cannot
+  read something is the failure the rest of this project is written against.
+- CI covers Python 3.14, which `requires-python = ">=3.10"` has always claimed. Run locally
+  on 3.14 before the workflow named it, like the other four.
