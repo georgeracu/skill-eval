@@ -334,9 +334,11 @@ def test_an_arm_run_more_than_once_pools_its_assertions(iteration):
     assert result["run_summary"]["delta"]["pass_rate"] == 0.5
 
 
-def test_one_unusable_run_takes_its_whole_configuration_with_it(iteration):
-    """Scoring an arm over fewer runs than the other is the comparison this module
-    exists to refuse, and it does not become acceptable because the runs are repeats."""
+def test_one_unusable_run_takes_its_pair_and_leaves_the_rest_of_the_case(iteration):
+    """Runs are paired by position across the arms, so an unusable run costs the pair.
+    Both arms lose the same position, which is what keeps the comparison symmetric --
+    the thing this module refuses is scoring one arm over fewer runs than the other,
+    and dropping a position from both is not that."""
     case_dir = iteration / "eval-1"
     case_dir.mkdir(parents=True)
     write_run(case_dir, "run-1", 2, 0, duration_ms=1000, tokens=100)
@@ -349,9 +351,60 @@ def test_one_unusable_run_takes_its_whole_configuration_with_it(iteration):
     })
 
     result = benchmark.aggregate(iteration)
+    block = result["cases"]["repeated"]
+
+    assert result["cases_incomplete"] == []
+    assert block["with_skill"]["runs"] == 1 and block["without_skill"]["runs"] == 1
+    assert block["with_skill"]["pass_rate"] == 1.0
+    assert block["without_skill"]["pass_rate"] == 0.5
+
+
+def test_a_case_whose_every_pair_is_unusable_is_still_refused(iteration):
+    """Losing the pair rather than the case is not the same as scoring nothing. With
+    no position both arms can score there is no comparison left to report."""
+    case_dir = iteration / "eval-1"
+    case_dir.mkdir(parents=True)
+    write_run(case_dir, "run-1", 2, 0, duration_ms=1000, tokens=100)
+    (case_dir / "run-2").mkdir()
+    write_manifest(case_dir, "repeated", {"run-1": "with_skill", "run-2": "without_skill"})
+
+    result = benchmark.aggregate(iteration)
 
     assert result["cases"] == {}
     assert result["cases_incomplete"] == ["eval-1"]
+
+
+def test_an_unjudged_pair_does_not_discard_the_pairs_that_were_judged(iteration):
+    """The defect this pairing was written for, in the shape it actually arrived in.
+
+    A judge that self-corrected mid-reply emitted two verdicts, which the anti-injection
+    check refuses on purpose, and one such reply out of three took a whole case out of a
+    real benchmark along with the two pairs that had been judged cleanly.
+    """
+    case_dir = iteration / "eval-1"
+    case_dir.mkdir(parents=True)
+    # No mechanical assertions, which is the ordinary shape for a case graded on
+    # expected_output alone: with no verdict written, such a run has nothing to score.
+    for name, judged in (
+        ("run-1", True), ("run-2", False),
+        ("run-3", True), ("run-4", False),
+        ("run-5", None), ("run-6", None),
+    ):
+        write_run(case_dir, name, 0, 0, duration_ms=1000, tokens=100, judge=judged)
+    write_manifest(case_dir, "three-pairs", {
+        "run-1": "with_skill", "run-2": "without_skill",
+        "run-3": "with_skill", "run-4": "without_skill",
+        "run-5": "with_skill", "run-6": "without_skill",
+    })
+
+    result = benchmark.aggregate(iteration)
+    block = result["cases"]["three-pairs"]
+
+    assert result["cases_incomplete"] == []
+    assert block["with_skill"]["runs"] == 2, "the two judged pairs were thrown away"
+    assert block["without_skill"]["runs"] == 2
+    assert block["with_skill"]["pass_rate"] == 1.0
+    assert block["without_skill"]["pass_rate"] == 0.0
 
 
 def test_a_case_run_a_different_number_of_times_does_not_join_the_average(iteration):

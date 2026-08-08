@@ -1056,3 +1056,40 @@ That last point is worth stating on its own. This is the first change the loop h
 evidence from a case failing in *both* arms, where the delta could not have generated it. If
 `flat-delta` goes green in both arms at iteration 7, the loop will have improved a skill in a way
 its own headline number would have recorded as a non-result.
+
+## 28. The first real target, and two defects it found by being used
+
+Pointed at `strategic-tech-writing`, a real skill with real rules, on three cases at three runs
+an arm. The measurement itself was mostly void -- two cases were badly written and one was never
+scored -- but the run paid for itself in what it exposed about the harness.
+
+**A self-correcting judge is indistinguishable from an attack, and cost a whole case.** One of
+the three judging calls on the `x-post` case wrote a complete verdict, noticed it had omitted
+`passed` for the second attempt, wrote "Wait, I need to include passed for B", and restated the
+object. Two verdict-shaped objects in one reply is exactly what `parse_verdicts` refuses on
+purpose, and refuses terminally, because it is also what a judge quoting an attempt's own
+verdict-shaped JSON looks like. The refusal is right and stays. What was wrong is what it cost.
+
+**Aggregation was all-or-nothing per case, so one bad judging discarded two good ones.** The
+other two pairs of that case were judged cleanly. `_combine` returned `None` for any
+configuration holding an unusable run, so both arms went, and the case left the benchmark
+entirely -- three cases became two, and the sharpest of the three was the one lost. This also
+contradicted the operator prose, which has promised since it was written that above `--runs 1`
+a case can sit in `judge_failures` with some pairs judged and some not, and that this is a
+finished iteration rather than an unfinished one.
+
+The fix pairs runs by position, the same rule `judging_pairs` already uses, and keeps a position
+only when every arm can score it. An unreadable judging now costs its pair. Symmetry is
+preserved because both arms lose the same position, which is the invariant that mattered all
+along; the old code enforced it with a blunter instrument than it needed. `_same_arms` had to
+follow: its signature carried the run count, so a case saved by the pairing was dropped one step
+later for having two pairs where its neighbours had three. It now compares which arms a case
+holds rather than how many runs of them, and the count each rate rests on is in the case block.
+
+The guard itself is not relaxed. A reply carrying two verdicts cannot be told apart from the one
+the fencing exists to stop, so the judge prompt now says to send exactly one object and not to
+follow it with a correction, which makes the benign trigger rarer without weakening the check.
+
+Worth naming: with the aggregation fixed, this class of failure is much cheaper, which is the
+right order to have done it in. Making the guard tolerant would have been the tempting fix and
+the wrong one.

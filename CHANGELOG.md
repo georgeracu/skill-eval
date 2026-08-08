@@ -413,4 +413,15 @@ All notable changes to this project are documented here. The format follows
   same-named skill installed for whoever ran it, which puts the skill in the baseline arm as
   well. The skill knew it, under step 1, where nothing reaches when the task is interpreting
   numbers rather than gathering preflight facts. It is now also where the numbers are read.
+- An unreadable judging costs its pair rather than its case. Runs are paired by position across
+  the arms, and a position is kept only when every arm can score it, so both arms lose the same
+  pair and the comparison stays symmetric. Found on the first real target: one judge reply in
+  nine self-corrected mid-answer, tripped the two-verdicts check, and took a whole case out of
+  the benchmark along with the two pairs that had been judged cleanly.
+- `_same_arms` compares which arms a case holds, not how many runs of them, so a case that lost
+  a pair still joins the mean instead of being dropped a step after the pairing saved it. The
+  count each rate rests on is in the case block as `runs`.
+- The judge is told to send exactly one object and not to follow it with a correction. The
+  two-verdicts check is deliberately not relaxed: a reply carrying two verdicts cannot be told
+  apart from a judge quoting an attempt's own verdict-shaped JSON, which is what it stops.
 

@@ -196,7 +196,9 @@ attempt written before its verdict:
 {"A": {"reasoning": "one sentence", "passed": true}, "B": {"reasoning": "one sentence", "passed": false}}
 
 Both fields are required for both attempts. A reasoning with no `passed` beside it is not a
-verdict and the whole reply is discarded.
+verdict and the whole reply is discarded. Send exactly one object: a reply that restates it,
+corrected, carries two verdicts and is discarded the same way, so get it right before sending
+rather than after.
 ```
 
 Five properties of that prompt are load-bearing:
@@ -213,6 +215,12 @@ Five properties of that prompt are load-bearing:
 - **The reasoning comes before the verdict.** Asked the other way round, a judge returned
   `"passed": true` beside reasoning concluding the attempt "fails the expected outcome". A
   model commits to whichever field it emits first.
+- **One object, sent once.** A judge grading a real skill wrote a verdict, noticed it had
+  omitted `passed` for the second attempt, wrote "Wait, I need to include passed for B", and
+  restated the whole object. Two verdicts in one reply is what the fencing above refuses, so
+  the judging failed -- on a self-correction rather than an attack. The instruction is there to
+  make that rarer; the check is not relaxed to allow it, because a reply carrying two verdicts
+  is indistinguishable from the one the fencing exists to stop.
 - **Both fields are required, and a partial reply is discarded whole.** Three of nine calls
   in one iteration returned a reasoning for the second attempt with no `passed` beside it.
   Reading the half that arrived would score one attempt out of a reply the judge did not

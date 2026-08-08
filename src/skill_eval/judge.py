@@ -172,7 +172,9 @@ def compose_prompt(case: dict, attempts: dict[str, str], fence: str) -> str:
         '{"A": {"reasoning": "one sentence", "passed": true}, '
         '"B": {"reasoning": "one sentence", "passed": false}}\n\n'
         "Both fields are required for both attempts. A reasoning with no `passed` beside "
-        "it is not a verdict and the whole reply is discarded."
+        "it is not a verdict and the whole reply is discarded. Send exactly one object: a "
+        "reply that restates it, corrected, carries two verdicts and is discarded the same "
+        "way, so get it right before sending rather than after."
     )
     return "\n\n".join(blocks)
 

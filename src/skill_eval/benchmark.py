@@ -110,18 +110,46 @@ def _number(value: object) -> float | int | None:
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def _combine(run_dirs: list[Path]) -> dict | None:
-    """One configuration's runs of one case, as a single block.
+def _pair_up(declared: dict[str, list[Path]]) -> dict[str, dict] | None:
+    """One case's runs, pooled per configuration, over the positions every arm can score.
+
+    Runs are paired by position across the arms -- the first with-skill run against the
+    first baseline run -- and a judging call grades one pair, so an unreadable reply
+    costs the pair rather than the case. Losing the whole case was the original
+    behaviour and it was wrong twice over: a single self-corrected judge reply threw
+    away two soundly judged pairs, and it contradicted what the operator prose already
+    promised, that a case can sit in ``judge_failures`` with some of its pairs judged
+    and some not.
+
+    A position is kept only when every arm can score it, which is what keeps the
+    comparison symmetric. Dropping the pair from one arm alone would score that arm
+    over fewer runs than the other, and refusing that is the whole job here.
+    """
+    lengths = {len(paths) for paths in declared.values()}
+    if len(lengths) != 1:
+        return None
+    collected = {
+        config: [collect_run(path) for path in paths] for config, paths in declared.items()
+    }
+    kept = [
+        index
+        for index in range(lengths.pop())
+        if all(runs[index] is not None for runs in collected.values())
+    ]
+    if not kept:
+        return None
+    return {
+        config: _pool([runs[index] for index in kept]) for config, runs in collected.items()
+    }
+
+
+def _pool(collected: list[dict]) -> dict:
+    """One configuration's kept runs of one case, as a single block.
 
     Assertions are pooled rather than averaged over per-run rates: every run of a
     case is graded against the same assertions, so pooling and averaging agree, and
-    pooling says plainly how many judgements the number rests on. One unusable run
-    takes the configuration with it, because scoring an arm over fewer runs than the
-    other is the comparison this module exists to refuse.
+    pooling says plainly how many judgements the number rests on.
     """
-    collected = [collect_run(path) for path in run_dirs]
-    if not collected or any(run is None for run in collected):
-        return None
     passed = sum(run["passed"] for run in collected)
     total = sum(run["total"] for run in collected)
     durations = [run["duration_ms"] for run in collected if run["duration_ms"] is not None]
@@ -160,9 +188,9 @@ def aggregate(iteration_dir: Path) -> dict:
             continue
         declared = case_runs(case_dir, manifest)
         on_disk = {path.name for path in workspace.existing_run_dirs(case_dir)}
-        runs = {config: _combine(paths) for config, paths in declared.items()}
+        runs = _pair_up(declared) if declared else None
         undeclared = on_disk - {path.name for paths in declared.values() for path in paths}
-        if not declared or undeclared or any(run is None for run in runs.values()):
+        if not declared or undeclared or runs is None:
             incomplete.append(case_dir.name)
             continue
         slug = manifest.get("slug")
@@ -170,7 +198,7 @@ def aggregate(iteration_dir: Path) -> dict:
             case_dir,
             slug if isinstance(slug, str) and slug.strip() else case_dir.name,
             runs,
-            frozenset((config, len(paths)) for config, paths in declared.items()),
+            frozenset(runs),
         ))
 
     scored, mismatched = _same_arms(scored)
@@ -215,6 +243,12 @@ def _same_arms(scored: list[tuple]) -> tuple[list[tuple], list[str]]:
     Averaging with_skill over more cases than the baseline and calling the
     difference the skill's effect is the failure this whole module exists to
     avoid, and a per-case completeness check does not catch it.
+
+    Which arms, not how many runs of them. A case that lost a pair to an unreadable
+    judging is scored over fewer runs than its neighbours and still compares the same
+    two arms to each other, so its rate belongs in the mean; the count it rests on is
+    in the case block as ``runs``. Keeping the run count in this signature is what
+    made one bad judging discard the case after ``_pair_up`` had already saved it.
     """
     if not scored:
         return scored, []
