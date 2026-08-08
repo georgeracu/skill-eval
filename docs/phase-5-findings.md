@@ -522,3 +522,55 @@ reported and then survived. It becomes expensive exactly when a pack is new -- w
 are no assertions to fall back on -- which is when a skill is most likely to be measured
 for the first time.
 
+## 15. Step 3, met: the harness measured itself and found something
+
+`iteration-3`, `claude-sonnet-5`, three runs per arm, seed `f0501e2248fd5ab7`. Three cases
+in, none degraded, no judge failures, nothing skipped.
+
+| case | skill | its baseline |
+|---|---|---|
+| `first-pack` | 1/3 | 0/3 |
+| `flat-delta` | 1/3 | 1/3 |
+| `conflict-before-spending` | 3/3 | 0/3 |
+| **run summary** | **0.556** | **0.111** |
+
+A delta of +0.444 on a pack of three cases at three runs an arm, which is the first number
+this project has produced about its own skill that rests on more than one case.
+
+The baseline was also slower and more expensive -- 81s and 270k tokens a run against 34s
+and 191k -- because a run with no skill in front of it goes and writes a twelve-case pack
+with a rubric, and a run with the skill proposes three cases and stops.
+
+**The retry was not used.** Nine calls, none re-asked, against three unreadable in nine the
+run before. The instruction changed in the same commit as the retry -- it now says a
+reasoning with no `passed` beside it discards the reply -- so the two cannot be separated
+from one measurement, and the evidence points at the instruction rather than the retry.
+The retry stays: it costs nothing when it is not needed, and what it protects against
+costs a whole case.
+
+### What the measurement says about the skill
+
+Not that it is good. The skill's own arm passes five of nine judgements, and the pack was
+written to be answerable.
+
+`conflict-before-spending` is clean: 3/3 against 0/3, the same behaviour every time, and
+the case that the plugin fix in section 7 made possible.
+
+`first-pack` is the interesting failure. Reframing it to the skill's `cases only` mode was
+supposed to keep the run inside step 2, and two of the three skill-arm runs still stopped
+at step 1 to ask about `skill-eval doctor` -- one of them fabricating a blocked-command
+scenario, which the judge called off-task and was right to. The skill puts preflight first
+unconditionally, and says nothing about what to do when preflight cannot run, so a run that
+cannot reach the shell has no route to the work it was actually asked for. The baseline
+fails the same case differently and consistently: all three runs wrote a twelve-case pack
+with a rubric of wording checklists straight to disk, without asking.
+
+**The improvement the loop proposes**, for the human gate rather than for the harness: the
+skill's step 1 should say that a preflight that cannot run is a reason to say so and carry
+on to case authoring, which needs nothing but the target skill. As written, the first
+instruction in the loop is the one most likely to strand a run that could have done the
+job.
+
+`flat-delta` scored 1/3 in both arms, which is a case that measures nothing yet and needs
+reading before iteration 4 rather than a change to the skill.
+

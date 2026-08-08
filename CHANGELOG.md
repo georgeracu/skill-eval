@@ -227,6 +227,13 @@ All notable changes to this project are documented here. The format follows
   cases at one run per arm move the mean by about a ninth when a single case goes two
   assertions differently, and the skill's own delta varied by a tenth across three runs of
   an unchanged fixture.
+- The harness measured itself end to end. `iteration-3` against `claude-sonnet-5`, three
+  runs per arm: 0.556 against a baseline of 0.111, a +0.444 delta with all three cases in,
+  none degraded and no judge failures. The measurement's own finding is that the skill puts
+  preflight first unconditionally and says nothing about proceeding when it cannot run, so
+  two of three skill-arm runs stranded on a tool the sandbox denies. See
+  `docs/phase-5-findings.md`.
+
 - A judging call whose reply carries no readable verdict is made a second time, and the
   instruction now says that a reasoning with no `passed` beside it discards the reply.
   Three of nine calls came back that way when the harness was run against itself — well
