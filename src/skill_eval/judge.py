@@ -31,12 +31,17 @@ LABELS = ("A", "B")
 JUDGE_GRADING = workspace.JUDGE_GRADING
 
 
-def record_name(run_names) -> str:
-    """``judge-1-2.json``, after the runs it graded. A case can hold more than one
-    pair when the iteration runs each arm more than once, and each judging call has
-    its own cost and its own reply."""
-    ordered = sorted(run_names, key=workspace.run_index)
-    return "judge-" + "-".join(str(workspace.run_index(name)) for name in ordered) + ".json"
+def record_name(sequence: int) -> str:
+    """``judge-1.json``, numbered by the order the judging calls were made.
+
+    Not named after the runs it graded, which is what it was at first. Every pair is
+    one run of each arm by construction, so a filename holding both run numbers says
+    "these two are opposite arms" -- and the records appear one by one, before the
+    manifest, which is precisely the thing this module promises not to do. The
+    sequence number is the position of the pair within the case, and the pairs are a
+    shuffle, so it carries nothing.
+    """
+    return f"judge-{sequence}.json"
 
 
 MAX_ATTEMPT_CHARS = 20000
@@ -186,6 +191,7 @@ def judge_case(
     *,
     model: str,
     order: dict[str, str],
+    sequence: int = 1,
     timeout_seconds: float = DEFAULT_TIMEOUT,
 ) -> Judgement:
     """Spawn one judging run over both attempts and return its verdicts.
@@ -216,7 +222,7 @@ def judge_case(
             workspace.teardown(sandbox)
 
     case_dir = next(iter(run_dirs.values())).parent
-    record_path = case_dir / record_name(run_dirs)
+    record_path = case_dir / record_name(sequence)
     if not result.ok:
         _record(record_path, result, result.failure)
         return Judgement(order, {}, model=result.model, failure=result.failure)

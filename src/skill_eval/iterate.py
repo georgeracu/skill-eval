@@ -119,29 +119,45 @@ def judging_pairs(arms: dict[str, str], configs: list[str]) -> list[tuple[str, .
     return [tuple(pair) for pair in zip(*(by_config[config] for config in configs), strict=True)]
 
 
-def resolve_seed(iteration_dir: Path, seed: str | None) -> str:
+def resolve_state(iteration_dir: Path, seed: str | None, runs: int) -> str:
     """The seed this iteration draws from, minted once and reused on resume.
 
     A resumed call that minted a fresh one published a seed that reproduced none of
     the arms already on disk, which is worse than publishing no seed at all.
+
+    The run count is pinned alongside it, because the seed alone no longer determines
+    the draw: ``assign_arms`` shuffles a list of ``configs * runs``, so the same seed
+    at a different run count assigns the arms differently. Resuming at a different
+    count re-ran the runs already on disk under an inverted assignment, failed on the
+    manifest, and left the old one in place describing runs that no longer matched it
+    -- and the next resume at the original count skipped the case as finished and
+    scored it against that stale manifest.
     """
     path = iteration_dir / STATE
-    recorded = None
+    state = {}
     if path.is_file():
         try:
-            state = json.loads(path.read_text(encoding="utf-8"))
-            recorded = state.get("seed") if isinstance(state, dict) else None
+            parsed = json.loads(path.read_text(encoding="utf-8"))
+            state = parsed if isinstance(parsed, dict) else {}
         except (OSError, json.JSONDecodeError):
-            recorded = None
+            state = {}
+    recorded = state.get("seed")
+    recorded_runs = state.get("runs")
     if isinstance(recorded, str) and recorded:
         if seed is not None and seed != recorded:
             raise IterateError(
                 f"{iteration_dir.name} already drew from seed {recorded!r}; running it "
                 f"with {seed!r} would publish a seed that reproduces neither half"
             )
+        if isinstance(recorded_runs, int) and recorded_runs != runs:
+            raise IterateError(
+                f"{iteration_dir.name} ran each arm {recorded_runs} time(s); finishing it "
+                f"with --runs {runs} would assign the arms differently from the runs "
+                "already on disk. Finish it as it started, or start a new iteration"
+            )
         return recorded
     chosen = seed or secrets.token_hex(8)
-    path.write_text(json.dumps({"seed": chosen}, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps({"seed": chosen, "runs": runs}, indent=2) + "\n", encoding="utf-8")
     return chosen
 
 
@@ -177,7 +193,7 @@ def run_iteration(
     number = iteration if iteration is not None else workspace.next_iteration(workspace_dir)
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
-    seed = resolve_seed(iteration_dir, seed)
+    seed = resolve_state(iteration_dir, seed, runs)
     arms_rng, labels_rng = streams(seed)
 
     judge_failures, skipped = [], []
@@ -210,7 +226,7 @@ def run_iteration(
             grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
             run_dirs[run_name] = record.run_dir
 
-        for pair, order in zip(pairs, orders, strict=True):
+        for sequence, (pair, order) in enumerate(zip(pairs, orders, strict=True), start=1):
             if any(not workspace.is_graded(run_dirs[name]) for name in pair):
                 continue
             if any(benchmark.failed(run_dirs[name]) for name in pair):
@@ -221,6 +237,7 @@ def run_iteration(
                 {name: run_dirs[name] for name in pair},
                 model=judge_model,
                 order=order,
+                sequence=sequence,
                 timeout_seconds=timeout_seconds,
             )
             if judgement.ok:

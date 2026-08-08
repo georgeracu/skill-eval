@@ -309,12 +309,7 @@ def test_each_repetition_is_judged_against_its_own_counterpart(tmp_path):
     for case in harness.CASES:
         case_dir = workspace.case_dir(outcome.iteration_dir, case["id"])
         records = sorted(path.name for path in case_dir.glob("judge-*.json"))
-        assert len(records) == 3, records
-        recorded = json.loads(workspace.manifest_path(case_dir).read_text())
-        for name in records:
-            pair = [int(part) for part in name[len("judge-") : -len(".json")].split("-")]
-            arms = {recorded[f"run-{index}"] for index in pair}
-            assert arms == {"with_skill", "without_skill"}, f"{name} judged {arms}"
+        assert records == ["judge-1.json", "judge-2.json", "judge-3.json"]
 
 
 def test_a_case_pools_its_assertions_over_the_runs_of_each_arm(tmp_path):
@@ -342,4 +337,35 @@ def test_the_arms_do_not_line_up_with_the_run_numbers_when_there_are_more_of_the
         recorded = json.loads(workspace.manifest_path(case_dir).read_text())
         seen.add(tuple(recorded[f"run-{n}"] for n in range(1, 7)))
     assert len(seen) > 2
+
+
+def test_finishing_an_iteration_on_a_different_run_count_is_refused(tmp_path):
+    """The seed alone no longer determines the draw. Resuming at another count re-ran
+    the runs already on disk under an inverted assignment, failed on the manifest, and
+    left the old one in place describing runs it no longer matched -- after which a
+    resume at the original count skipped the case as finished and scored it against
+    that stale manifest."""
+    skill, space = make_workspace(tmp_path)
+    run(tmp_path, target=(skill, space), runs=2)
+
+    with pytest.raises(iterate.IterateError) as raised:
+        run(tmp_path, target=(skill, space), runs=3, iteration=1)
+
+    assert "--runs 3" in str(raised.value)
+
+
+def test_finishing_an_iteration_on_the_count_it_started_with_is_fine(tmp_path):
+    skill, space = make_workspace(tmp_path)
+    run(tmp_path, target=(skill, space), runs=2)
+
+    _, _, outcome = run(tmp_path, target=(skill, space), runs=2, iteration=1)
+
+    assert sorted(outcome.skipped) == sorted(case["slug"] for case in harness.CASES)
+
+
+def test_the_run_count_is_recorded_beside_the_seed(tmp_path):
+    skill, space, outcome = run(tmp_path, runs=2)
+
+    state = json.loads((outcome.iteration_dir / iterate.STATE).read_text())
+    assert state == {"seed": "fixed", "runs": 2}
 

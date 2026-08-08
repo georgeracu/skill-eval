@@ -199,3 +199,40 @@ def test_the_orchestrator_randomises_the_arm_and_the_label_independently(tmp_pat
     assert all(count >= 5 for count in joint.values()), joint
     treated_first = joint[("with_skill", "A")] + joint[("without_skill", "B")]
     assert 12 <= treated_first <= 28, joint
+
+
+def test_no_name_in_a_case_directory_pairs_the_arms_before_the_manifest(tmp_path):
+    """The one that shipped green. Judging records were first named after the runs
+    they graded -- ``judge-1-2.json`` -- and every pair is one run of each arm by
+    construction, so the filename said "these two are opposite arms". They appear one
+    by one, well before the manifest, which is exactly what this module promises does
+    not happen. Nothing here reads the code: it reads the names on disk.
+    """
+    adapter, outcome = iteration(tmp_path, runs=3)
+
+    for case_dir in workspace.case_dirs(outcome.iteration_dir):
+        recorded = json.loads(workspace.manifest_path(case_dir).read_text())
+        arms = {name: config for name, config in recorded.items() if workspace.is_run_name(name)}
+        opposite = {
+            frozenset((left, right))
+            for left in arms
+            for right in arms
+            if arms[left] != arms[right]
+        }
+        for path in case_dir.iterdir():
+            if path.name == workspace.MANIFEST or path.is_dir():
+                continue
+            numbers = {f"run-{part}" for part in path.stem.split("-") if part.isdigit()}
+            assert frozenset(numbers) not in opposite, (
+                f"{path.name} names a pair of runs that are opposite arms"
+            )
+
+
+def test_the_manifest_still_waits_when_each_arm_runs_more_than_once(tmp_path):
+    """Six runs and three judging calls a case, and the mapping is written after all
+    nine or not at all."""
+    adapter, outcome = iteration(tmp_path, runs=3)
+
+    finished = [call["manifests"] for call in adapter.seen]
+    assert finished == [[]] * 9 + [["eval-1"]] * 9 + [["eval-1", "eval-2"]] * 9
+

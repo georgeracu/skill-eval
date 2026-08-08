@@ -382,3 +382,73 @@ of the benchmark already assume it means, and cost N times the tokens.
 Until then the calibration is an instrument check that reads true on the skill -- +0.262,
 three times, case for case -- and cannot bound what an empty bundle is worth.
 
+## 11. `--runs`, and what it cost to admit the sample was too small
+
+Every threshold argument in sections 2 through 10 was working around three cases at one
+run per arm without saying so. The twin's four readings -- +0.111, +0.103, 0.000, +0.167 --
+are not four opinions about the same quantity; they are four draws from a distribution
+wide enough to swallow the quantity. Once the last of them turned out to be a single case
+whose baseline had scored 3/6, 3/6 and 1/6 on identical input, there was nothing left to
+tune.
+
+`iterate --runs N` runs each arm N times per case. Four decisions inside it are worth
+recording.
+
+**Assertions are pooled, not averaged.** Every run of a case is graded against the same
+assertions, so pooling and averaging per-run rates agree numerically, and pooling states
+how many judgements the number rests on. `runs` is written into each case block.
+
+**One unusable run takes its whole configuration with it.** The alternative -- scoring an
+arm over the runs that happened to work -- is the comparison the aggregate exists to
+refuse, and it does not become acceptable because the runs are repeats. `_same_arms` now
+keys on the configuration *and its run count*, so a case that ran one arm twice and the
+other once drops out rather than averaging in.
+
+**The shuffle runs over the whole set.** With one run per arm the assignment has only two
+orders and any of them is fine. With three it would be easy to lay them down as
+`with, with, with, without, without, without` and shuffle the configurations rather than
+the runs, and then a run can read its arm off its own directory name -- which is the thing
+this harness exists to prevent. `assign_arms` builds `configs * runs` and shuffles that.
+
+**Each repetition is judged against its own counterpart.** A judging call compares two
+attempts, so N runs an arm is N calls a case. The pairing is by position within each
+configuration, which is arbitrary and has to be: the runs of one arm are interchangeable,
+and any rule that preferred particular pairings would be choosing which attempts get
+compared. Each call writes its own `judge-<a>-<b>.json`.
+
+The cost is linear and it is not small: the calibration went from twelve runs and six
+judging calls to thirty-six and eighteen. That is the price of a control that can be read,
+and the four failed attempts to price it lower are in the sections above.
+
+## 12. The review of `--runs` found a blindness regression I had shipped
+
+Worth its own section because it is the failure this project exists to prevent, it
+survived a full green suite, and it was introduced by the commit that was supposed to
+make the measurement more trustworthy.
+
+Judging records were named after the runs they graded: `judge-1-2.json`. Every pair is
+one run of each arm by construction, so that filename states that runs 1 and 2 are
+opposite arms. The records appear one at a time as judging proceeds, well before the
+manifest. At three runs an arm, `judge-1-2 / judge-3-4 / judge-5-6` narrows twenty
+possible assignments to eight, and `judge-1-4 / judge-2-5 / judge-3-6` narrows them to
+two; one transcript then settles it. The module's own docstring promises the mapping is
+"not written, not printed and not derivable from any name until every verdict is in", and
+for two commits it was derivable from a name.
+
+At one run per arm the name is always `judge-1-2.json` and there is no leak, which is why
+nothing caught it: every blindness test ran at one run per arm, and the one that watches
+the tree part-way through watches for `manifest.json` by name rather than for arm
+information by any name. The records are now numbered by the order the calls were made,
+and the new test reads the names on disk and fails if any of them pairs two runs the
+manifest says are opposite arms.
+
+The other finding worth keeping: `--runs` had made the seed insufficient on its own.
+`assign_arms` shuffles `configs * runs`, so the same seed at a different count assigns the
+arms differently, and `iteration.json` recorded only the seed. Resuming an unfinished
+iteration at another count re-ran the runs already on disk under an inverted assignment,
+failed on the manifest write, and left the previous manifest in place describing runs it
+no longer matched -- after which a resume at the original count found every run graded,
+skipped the case as finished, and scored it against the stale mapping. The count is now
+pinned beside the seed and a resume on different terms is refused, which is what the seed
+check has always done.
+

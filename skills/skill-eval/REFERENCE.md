@@ -45,10 +45,11 @@ else's repository and fills with transcripts, token counts and cost figures:
 ├── .gitignore                  # `*`, written by preflight
 ├── skill-snapshot/             # the baseline for --baseline snapshot
 └── iteration-N/
-    ├── iteration.json          # {"seed": "..."} — minted once, reused on resume
+    ├── iteration.json          # {"seed": "...", "runs": N} — minted once, and a resume
+    │                           #   on different terms is refused rather than half-applied
     ├── eval-<case-id>/         # the case's numeric id, never its slug
     │   ├── manifest.json       # written only after every run in the case is graded
-    │   ├── judge-1-2.json      # one per judging call: what it cost, and its reply if unreadable
+    │   ├── judge-1.json        # one per judging call: what it cost, and its reply if unreadable
     │   ├── run-1/
     │   │   ├── outputs/            # files the run produced, copied from the sandbox
     │   │   ├── transcript.md       # the model's final text and nothing else

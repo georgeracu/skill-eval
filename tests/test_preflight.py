@@ -140,8 +140,11 @@ def test_a_skill_directory_under_home_is_accepted(skill, monkeypatch):
 
 
 def fake_home(monkeypatch, home):
+    """Both the attribute and the variable: ``Path.home`` answers one and
+    ``expanduser`` reads the other, and a manifest may record either kind of path."""
     home.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setenv("HOME", str(home))
     return home
 
 
@@ -203,3 +206,43 @@ def test_nothing_installed_is_not_a_conflict(skill, monkeypatch, tmp_path):
     flight = preflight.run(skill)
     assert flight.ambient_skill_conflict is False
     assert flight.ambient_skill_installs == []
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        '{"plugins": []}',
+        '{"plugins": "none"}',
+        '{"plugins": {"toolkit": "not-a-list"}}',
+        '{"plugins": {"toolkit": [{"installPath": ["/x"]}]}}',
+        '{"plugins": {"toolkit": [{"installPath": 7}]}}',
+        '{"plugins": {"toolkit": [null]}}',
+        "not json at all",
+    ],
+    ids=lambda m: m[:28],
+)
+def test_a_manifest_shape_the_harness_did_not_expect_reports_nothing(
+    skill, monkeypatch, tmp_path, manifest
+):
+    """It is someone else's file. A shape the harness does not expect is a reason to
+    report no conflict, not to take down the command that was asked for."""
+    home = fake_home(monkeypatch, tmp_path / "home")
+    path = home / ".claude" / "plugins" / "installed_plugins.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(manifest, encoding="utf-8")
+
+    assert preflight.run(skill).ambient_skill_conflict is False
+
+
+def test_a_plugin_recorded_under_a_home_relative_path_is_still_seen(skill, monkeypatch, tmp_path):
+    home = fake_home(monkeypatch, tmp_path / "home")
+    (home / "plugins" / "toolkit" / "skills" / skill.name).mkdir(parents=True)
+    path = home / ".claude" / "plugins" / "installed_plugins.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps({"plugins": {"toolkit": [{"installPath": "~/plugins/toolkit"}]}}),
+        encoding="utf-8",
+    )
+
+    assert preflight.run(skill).ambient_skill_conflict is True
+

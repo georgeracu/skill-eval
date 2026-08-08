@@ -227,6 +227,20 @@ All notable changes to this project are documented here. The format follows
   cases at one run per arm move the mean by about a ninth when a single case goes two
   assertions differently, and the skill's own delta varied by a tenth across three runs of
   an unchanged fixture.
+- A judging call's record is numbered by the order the calls were made, `judge-1.json`,
+  not named after the runs it graded. Every pair is one run of each arm, so a filename
+  holding both run numbers said "these two are opposite arms", and the records appear one
+  by one before the manifest — the mapping was derivable from a name, which the harness
+  promises it is not. At one run per arm the name never varied, which is why a green suite
+  said nothing; the blindness tests now run at three.
+- `iterate.json` records the run count beside the seed, and finishing an iteration with a
+  different `--runs` is refused. The seed alone no longer determines the draw, so a resume
+  on other terms re-ran the runs already on disk under an inverted assignment, failed on
+  the manifest, and left the previous one describing runs it no longer matched.
+- `preflight` treats every unexpected shape in the plugin manifest as no conflict rather
+  than an exception: a `plugins` key that is not an object, an `installPath` that is not a
+  string, a null record. It also expands `~` in a recorded install path.
+
 - `iterate --runs N` runs each arm N times per case. A case's assertions are pooled
   across an arm's runs, each repetition is judged against its own counterpart in the other
   arm, the arm assignment is shuffled over the whole set so a run's position still says

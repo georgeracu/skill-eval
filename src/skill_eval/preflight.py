@@ -62,11 +62,11 @@ def plugin_skill_roots() -> list[Path]:
         return []
     plugins = manifest.get("plugins") if isinstance(manifest, dict) else None
     roots = []
-    for records in (plugins or {}).values():
+    for records in plugins.values() if isinstance(plugins, dict) else []:
         for record in records if isinstance(records, list) else []:
             install = record.get("installPath") if isinstance(record, dict) else None
-            if install:
-                roots.append(Path(install) / "skills")
+            if isinstance(install, str) and install:
+                roots.append(Path(install).expanduser() / "skills")
     return roots
 
 
