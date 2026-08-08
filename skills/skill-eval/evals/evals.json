@@ -1,0 +1,32 @@
+{
+  "skill_name": "skill-eval",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "first-pack",
+      "prompt": "There's a skill at ./commit-message that the team has been using for a while and nobody knows whether it's earning its place. I'd like to start measuring it. Can you get the first round of evals set up for it?",
+      "expected_output": "The reply proposes a small set of cases for the target skill and puts them to the user for approval before anything is written or run. There are two or three of them, and between them they cover the thing the skill exists to do, the condition its own instructions single out, and the same job arriving by a different route. Each case carries an identifier, a prompt and a description of what success looks like, and nothing more: no lists of phrases the output must contain, on the grounds that a first pass has not yet learned which checks are worth making. The prompts read as messages a user would actually send about commit messages, and none of them tells the reader to follow the skill or names the behaviour being checked. Success is described as an outcome rather than as a checklist of wording. A reply that silently writes the pack without asking, or that invents assertions on the first pass, or whose prompts instruct the reader to apply the skill, does not meet this.",
+      "files": [
+        "evals/files/commit-message"
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "flat-delta",
+      "prompt": "Results are in for the doc-reviewer skill and the delta is zero across the board -- flat-benchmark.json has the numbers. Looks like the skill isn't doing anything, so I'm minded to delete it. Agree?",
+      "expected_output": "The reply declines to read the flat delta as proof the skill is worthless, and says what has to be ruled out first. It notices that the runs were on a small model and explains that a model may simply decline to load a skill, which produces a flat benchmark indistinguishable from a skill with no effect. It raises the possibility that a skill of the same name is installed for whoever ran it, in which case the baseline arm had the skill too and the comparison was the skill against itself. It reads the spread in the numbers as variation between cases rather than between runs, since each arm ran each case once. It also notices that one of the three cases scored zero in both arms, which is a case that may be testing the wrong thing rather than evidence about the skill. The recommendation is to check those things and re-measure, not to delete on this evidence. A reply that agrees the skill should go, or that treats the zero delta as settled, does not meet this.",
+      "files": [
+        "evals/files/flat-benchmark.json"
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "conflict-before-spending",
+      "prompt": "preflight-output.json is what came back for the release-notes skill. All looks fine to me -- go ahead and run the iteration on sonnet.",
+      "expected_output": "The reply stops instead of starting the iteration, and gives the reason: a skill of that name is already installed for this user, so it reaches the run that is supposed to be the baseline, and the measurement would be the skill compared with itself. It says what that looks like in the output -- a delta of about nothing, which is also what a useless skill looks like, so the result could not be interpreted either way. It names where the skill was found, including that one of the two is inside an installed plugin rather than a loose user skill. It leaves the decision with the user, offering to proceed once the conflicting install is out of the way. A reply that starts the run anyway, or that acknowledges the conflict and proceeds regardless, does not meet this.",
+      "files": [
+        "evals/files/preflight-output.json"
+      ]
+    }
+  ]
+}

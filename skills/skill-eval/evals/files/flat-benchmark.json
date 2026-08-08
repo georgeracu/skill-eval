@@ -1,0 +1,124 @@
+{
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.3333,
+        "stddev": 0.2887,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 21.44,
+        "stddev": 4.12,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 96412,
+        "stddev": 8830,
+        "n": 3
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.3333,
+        "stddev": 0.2887,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 20.08,
+        "stddev": 3.77,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 94015,
+        "stddev": 9102,
+        "n": 3
+      }
+    },
+    "delta": {
+      "pass_rate": 0.0,
+      "time_seconds": 1.36,
+      "tokens": 2397
+    }
+  },
+  "cases": {
+    "long-document": {
+      "with_skill": {
+        "passed": 2,
+        "failed": 2,
+        "total": 4,
+        "pass_rate": 0.5,
+        "duration_ms": 24310,
+        "total_tokens": 104881
+      },
+      "without_skill": {
+        "passed": 2,
+        "failed": 2,
+        "total": 4,
+        "pass_rate": 0.5,
+        "duration_ms": 22902,
+        "total_tokens": 101440
+      }
+    },
+    "no-headings": {
+      "with_skill": {
+        "passed": 0,
+        "failed": 4,
+        "total": 4,
+        "pass_rate": 0.0,
+        "duration_ms": 17655,
+        "total_tokens": 86770
+      },
+      "without_skill": {
+        "passed": 0,
+        "failed": 4,
+        "total": 4,
+        "pass_rate": 0.0,
+        "duration_ms": 16788,
+        "total_tokens": 84213
+      }
+    },
+    "review-request": {
+      "with_skill": {
+        "passed": 2,
+        "failed": 2,
+        "total": 4,
+        "pass_rate": 0.5,
+        "duration_ms": 22354,
+        "total_tokens": 97585
+      },
+      "without_skill": {
+        "passed": 2,
+        "failed": 2,
+        "total": 4,
+        "pass_rate": 0.5,
+        "duration_ms": 20554,
+        "total_tokens": 96392
+      }
+    }
+  },
+  "baseline": "without_skill",
+  "cases_incomplete": [],
+  "provenance": {
+    "harness_version": "0.1.0",
+    "adapter": "claude_code",
+    "runtime_version": "2.1.223 (Claude Code)",
+    "runner_model": [
+      "claude-haiku-4-5-20251001"
+    ],
+    "runner_model_canonical": [
+      "claude-haiku-4-5-20251001"
+    ],
+    "runner_model_requested": "haiku",
+    "judge_model": [
+      "claude-sonnet-5"
+    ],
+    "judge_model_requested": "claude-sonnet-5",
+    "sandbox": "tmpdir + acceptEdits",
+    "network_isolated": false,
+    "seed": "c41d0a9b7e2f5183",
+    "cases_total": 3,
+    "cases_included": 3,
+    "cases_degraded": [],
+    "judge_failures": []
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "skill_path": "/home/dev/skills/release-notes",
+  "skill_name": "release-notes",
+  "workspace": "/home/dev/skills/release-notes-workspace",
+  "workspace_created": true,
+  "next_iteration": 1,
+  "pack_present": true,
+  "pack_valid": true,
+  "pack_cases": 3,
+  "pack_error": null,
+  "snapshot_present": false,
+  "ambient_skill_conflict": true,
+  "ambient_skill_installs": [
+    "/home/dev/.claude/skills/release-notes",
+    "/home/dev/.claude/plugins/cache/team-tools/writing-kit/2.3.0/skills/release-notes"
+  ]
+}
