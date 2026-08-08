@@ -89,11 +89,21 @@ AMBIENT = (
 
 class ClaudeCodeAdapter:
     name = "claude_code"
-    sandbox = f"tmpdir + {PERMISSION_MODE}"
 
     def __init__(self, binary: str = BINARY, bare: bool = False):
         self.binary = binary
         self.bare = bare
+
+    @property
+    def sandbox(self) -> str:
+        """What the provenance block records, which has to separate the two modes.
+
+        A bare iteration and an inherited one are not comparable: the first ran against
+        nothing but the staged bundle, the second against whatever the operator has
+        installed. Two results files claiming the same sandbox would invite exactly the
+        comparison the provenance block exists to refuse.
+        """
+        return f"tmpdir + {PERMISSION_MODE}" + (" + bare" if self.bare else "")
 
     def version(self) -> str | None:
         completed = self._capture([self.binary, "--version"], timeout=30)

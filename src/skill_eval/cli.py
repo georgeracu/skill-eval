@@ -50,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     loop.add_argument("--adapter", default=adapters.DEFAULT_ADAPTER)
     loop.add_argument(
+        "--bare",
+        action="store_true",
+        help="run both arms with no user-level context reaching them, which is the way "
+        "out of an ambient skill conflict; needs an API key, because bare mode never "
+        "reads OAuth or the keychain",
+    )
+    loop.add_argument(
         "--model",
         required=True,
         help="the model both arms run on; required, because a run that inherits the "
@@ -114,7 +121,7 @@ def _iterate(args: argparse.Namespace) -> int:
         skill=Path(flight.skill_path),
         workspace_dir=Path(flight.workspace),
         pack=pack,
-        adapter=adapters.get(args.adapter),
+        adapter=_adapter(args),
         model=args.model,
         judge_model=args.judge_model,
         iteration=args.iteration,
@@ -165,12 +172,16 @@ def _feedback(args: argparse.Namespace) -> int:
     return 0
 
 
-def _doctor(args: argparse.Namespace) -> int:
+def _adapter(args: argparse.Namespace):
     options = {"bare": True} if args.bare else {}
     try:
-        adapter = adapters.get(args.adapter, **options)
+        return adapters.get(args.adapter, **options)
     except TypeError as exc:
         raise adapters.AdapterError(f"{args.adapter} has no bare mode") from exc
+
+
+def _doctor(args: argparse.Namespace) -> int:
+    adapter = _adapter(args)
     health = adapter.check(model=args.model)
     print(json.dumps(health.as_dict(), indent=2))
     return 0 if health.ok else 1

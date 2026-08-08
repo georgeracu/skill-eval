@@ -78,7 +78,10 @@ home directory, so user-level skills, settings, hooks and instruction files reac
 both arms. Both arms equally, so the delta survives — unless the skill under
 evaluation is also installed for the user, in which case the baseline has it too and
 the harness reports no effect for a skill that works. `skill-eval preflight` reports
-that condition; `--bare` removes the ambient context but needs an API key.
+that condition, and `iterate --bare` is the way through it: both arms run with no
+user-level context reaching them, at the cost of an API key, because bare mode never reads
+OAuth or the keychain. A bare iteration says so in its provenance, since its numbers are not
+comparable with an inherited one's.
 
 **A run gets no shell unless the operator's own settings give it one**, so the part of a
 skill that consists of running something is not measured, only the judgement around it.

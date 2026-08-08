@@ -198,3 +198,46 @@ def test_iterate_passes_the_run_count_through(tmp_path, monkeypatch):
     )
     assert benchmark["provenance"]["runs_per_arm"] == 2
 
+
+def test_iterate_can_run_bare_because_that_is_the_way_out_of_an_ambient_conflict(tmp_path):
+    """`preflight` reports the conflict and `doctor` names what reaches a run, but the
+    remedy both of them point at was only reachable from `doctor`, so the one confound
+    that makes a working skill read as worthless had no fix inside the command that
+    measures."""
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    asked = {}
+
+    def build(name, **kwargs):
+        asked.update(kwargs)
+        return harness.Loop()
+
+    import skill_eval.adapters as adapters
+
+    original = adapters.get
+    adapters.get = build
+    try:
+        assert cli.main(["iterate", "--skill", str(skill), "--model", "m", "--bare"]) == 0
+    finally:
+        adapters.get = original
+
+    assert asked == {"bare": True}
+
+
+def test_a_bare_iteration_says_so_in_its_provenance(tmp_path):
+    """Two results files claiming the same sandbox invite the comparison the provenance
+    block exists to refuse: a bare run met nothing but the staged bundle, an inherited one
+    met whatever the operator has installed."""
+    from skill_eval.adapters.claude_code import ClaudeCodeAdapter
+
+    assert "bare" not in ClaudeCodeAdapter().sandbox
+    assert ClaudeCodeAdapter(bare=True).sandbox.endswith("+ bare")
+
+
+def test_an_adapter_with_no_bare_mode_is_refused_rather_than_run_without_it(tmp_path):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "m", "--bare",
+                     "--adapter", "fake"]) == 2

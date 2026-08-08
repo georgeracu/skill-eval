@@ -354,3 +354,11 @@ All notable changes to this project are documented here. The format follows
   forty of seventy-nine tracked files sat outside the old one, including the three results
   files the harness writes out of real runs in real sandboxes, which is the likeliest place
   in the tree for a path to land.
+
+- `iterate --bare`. The ambient skill conflict is the one confound that makes a working
+  skill read as worthless, and every piece of prose in the project named `--bare` as the way
+  out of it -- the design spec, the README, `doctor`'s own message -- while the flag existed
+  only on `doctor`. So the tool could diagnose the condition and not act on it. The adapter
+  had supported bare mode all along; nothing reached it from the command that measures.
+- A bare run says so in its provenance. `sandbox` was a class attribute and read the same
+  either way, which would have let two incomparable results files claim the same conditions.

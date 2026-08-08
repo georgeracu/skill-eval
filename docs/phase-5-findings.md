@@ -717,3 +717,34 @@ One marker stayed off the list on purpose: the employer name. It belongs there b
 other argument, and putting it there would write it into the tree the guard exists to keep
 it out of. That check stays manual, and the automated absence of any home directory path is
 what keeps it small enough to do by eye.
+
+## 20. The remedy that nothing could reach
+
+A sweep for unfinished work across the CLI surface found one gap, and it is the kind that
+survives review because every part of it is present.
+
+The largest measurement confound in the design is an ambient skill conflict: the skill under
+evaluation is also installed for the operator, so it reaches the baseline arm too, the
+harness compares the skill with itself, and the flat result is indistinguishable from a
+worthless skill. Three things point at the same remedy. The design spec: "`--bare` removes
+all of it at the cost of needing an API key." The README limits section, in the same words.
+`doctor`'s own check message: "`--bare` removes them but needs an API key." The adapter
+implements bare mode fully -- argv, health check, the API key requirement.
+
+`--bare` was a flag on `doctor` only. `_iterate` built its adapter with
+`adapters.get(args.adapter)` and no options. So the tool could detect the condition, name the
+paths it was installed at, print a warning about it, and offer nothing that acts on it from
+the command that spends. Every individual piece worked, which is why nobody looked: the
+missing thing was a connection, not a component.
+
+Wired through the same construction path `doctor` uses, now shared. And `sandbox`, which the
+provenance block records, stopped being a class attribute: it read `tmpdir + acceptEdits`
+either way, so a bare iteration and an inherited one would have published identical
+conditions for two measurements that cannot be compared. That is precisely the comparison the
+provenance block exists to refuse, and it would have been silent.
+
+Worth noting what kind of check found it. Not a review of a diff -- the code was correct
+everywhere it existed. Listing the CLI's own surface, flag by flag, against the prose that
+describes it. The skill's step 1 still tells an operator to stop on an ambient conflict
+without mentioning the way through; that goes on the section 18 list, because it is staged
+prose and the snapshot is still outstanding.
