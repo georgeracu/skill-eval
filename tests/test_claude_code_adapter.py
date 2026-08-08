@@ -118,9 +118,23 @@ def test_the_plugin_manifest_lands_beside_the_bundle_not_inside_it(tmp_path):
 
     stub_binary(tmp_path).run(spec(cwd, skill_dir=skill_dir, skill_root=skill_root))
 
-    manifest = json.loads((skill_root / ".claude-plugin" / "plugin.json").read_text())
-    assert manifest["name"] == "example-formatter"
+    raw = (skill_root / ".claude-plugin" / "plugin.json").read_text()
+    assert json.loads(raw)["name"] == "example-formatter"
     assert not (skill_dir / ".claude-plugin").exists()
+
+
+def test_the_manifest_tells_the_run_nothing_about_being_measured(tmp_path):
+    """Only one arm gets a manifest at all, so anything it says is asymmetric."""
+    cwd = tmp_path / "sandbox"
+    cwd.mkdir()
+    skill_root, skill_dir = stage_skill(tmp_path)
+    (cwd / "response.json").write_text(json.dumps(load("claude_p_response.json")), encoding="utf-8")
+
+    stub_binary(tmp_path).run(spec(cwd, skill_dir=skill_dir, skill_root=skill_root))
+
+    raw = (skill_root / ".claude-plugin" / "plugin.json").read_text().lower()
+    for word in ("eval", "benchmark", "measur", "baseline", "with_skill", "compar", "test"):
+        assert word not in raw
 
 
 def test_a_bundle_staged_outside_a_collection_is_refused(tmp_path):

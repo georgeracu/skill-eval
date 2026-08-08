@@ -207,20 +207,19 @@ def _failure(payload: dict, exit_code: int, denials: list) -> str | None:
 
 
 def _write_plugin_manifest(spec: RunSpec) -> Path:
+    """The manifest says the skill's name and its own version and nothing else.
+
+    A run can read the plugin it was handed -- one named its directory unprompted --
+    so a description saying the skill is under evaluation would tell exactly one arm
+    it was being measured, and a run that knows it is being watched is not the run
+    the benchmark is about.
+    """
     if spec.skill_dir is None or spec.skill_dir.parent.name != SKILLS_DIR:
         raise _bad_layout(spec)
     path = spec.skill_root / MANIFEST
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(
-            {
-                "name": spec.skill_dir.name,
-                "version": "0.0.0",
-                "description": "Skill under evaluation, staged for one run.",
-            },
-            indent=2,
-        )
-        + "\n",
+        json.dumps({"name": spec.skill_dir.name, "version": "0.0.0"}, indent=2) + "\n",
         encoding="utf-8",
     )
     return path
