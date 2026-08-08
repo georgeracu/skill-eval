@@ -63,10 +63,13 @@ Apply these when proposing a skill diff.
   flat result, and check `preflight`'s `ambient_skill_conflict` — a skill installed for the
   user, plugins included, reaches the baseline arm too, and the harness is then comparing the
   skill with itself.
-- **Reading the `stddev` as run-to-run variance.** There is none to read: each arm runs each
-  case exactly once, so `n` counts cases and the spread is between cases — which the case
+- **Reading the `stddev` as run-to-run variance.** There is none to read at `--runs 1`: each
+  arm runs each case once, so `n` counts cases and the spread is between cases — which the case
   mix is deliberately built to make large. One flaky run moves a whole case's contribution,
-  and nothing in the numbers distinguishes that from a real effect. Re-run the case.
+  and nothing in the numbers distinguishes that from a real effect. `--runs N` is what buys
+  the distinction: each arm runs each case N times and the case's score is pooled over them,
+  at N times the tokens. Calibration measured a case whose baseline scored 3/6, 3/6 and 1/6
+  on identical input, which moved a three-case mean by a sixth on its own.
 - **Trusting the judge with mechanical checks.** `must_include` is grep's job.
 - **Believing a passing case you have not read.** A pass rate says a case passed; the
   transcript says whether it passed for the reason you think.

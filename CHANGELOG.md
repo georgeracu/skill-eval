@@ -227,6 +227,22 @@ All notable changes to this project are documented here. The format follows
   cases at one run per arm move the mean by about a ninth when a single case goes two
   assertions differently, and the skill's own delta varied by a tenth across three runs of
   an unchanged fixture.
+- `iterate --runs N` runs each arm N times per case. A case's assertions are pooled
+  across an arm's runs, each repetition is judged against its own counterpart in the other
+  arm, the arm assignment is shuffled over the whole set so a run's position still says
+  nothing about its arm, and `provenance.runs_per_arm` records what was asked for. One
+  unusable run takes its whole configuration with it, because scoring an arm over fewer
+  runs than the other is the comparison the aggregate exists to refuse.
+
+  This exists because the calibration control could not be read at one run per arm. The
+  stripped twin measured +0.111, +0.103, 0.000 and +0.167 across four attempts, and the
+  last was one case whose baseline scored 3/6, 3/6 and then 1/6 on identical input. A
+  sixth of the mean moving on a single draw is larger than the effect the twin's ceiling
+  is meant to bound, so no threshold could separate them. The calibration now runs each
+  arm three times.
+- A judging call's record is named after the runs it graded — `judge-1-2.json` — since a
+  case holds more than one judging call when it runs each arm more than once.
+
 - The calibration gate holds the stripped twin to a ceiling of 0.10 again as well as to
   a separation of 0.20 from the skill. A separation on its own would have passed the
   measurement it was written to catch: at full +0.373 and twin +0.111 the halves are 0.262

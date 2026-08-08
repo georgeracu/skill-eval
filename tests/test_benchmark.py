@@ -300,3 +300,83 @@ def test_a_timing_file_that_cannot_be_read_is_not_a_score_either(tmp_path):
     write_manifest(case, "release-note", {"run-1": "with_skill"})
 
     assert benchmark.aggregate(iteration)["cases_incomplete"] == ["eval-1"]
+
+
+def make_case(iteration, name, slug, arms, scores):
+    """One case whose runs are named and scored explicitly. ``scores`` is keyed by run
+    name and holds ``(passed, failed)``."""
+    case_dir = iteration / name
+    case_dir.mkdir(parents=True)
+    for run_name, (passed, failed) in scores.items():
+        write_run(case_dir, run_name, passed, failed, duration_ms=1000, tokens=100)
+    write_manifest(case_dir, slug, arms)
+    return case_dir
+
+
+def test_an_arm_run_more_than_once_pools_its_assertions(iteration):
+    make_case(
+        iteration,
+        "eval-1",
+        "repeated",
+        {"run-1": "with_skill", "run-2": "without_skill",
+         "run-3": "without_skill", "run-4": "with_skill"},
+        {"run-1": (2, 0), "run-2": (1, 1), "run-3": (0, 2), "run-4": (1, 1)},
+    )
+
+    result = benchmark.aggregate(iteration)
+    block = result["cases"]["repeated"]
+
+    assert block["with_skill"] == {
+        "passed": 3, "failed": 1, "total": 4, "pass_rate": 0.75,
+        "duration_ms": 1000, "total_tokens": 100, "runs": 2,
+    }
+    assert block["without_skill"]["pass_rate"] == 0.25
+    assert result["run_summary"]["delta"]["pass_rate"] == 0.5
+
+
+def test_one_unusable_run_takes_its_whole_configuration_with_it(iteration):
+    """Scoring an arm over fewer runs than the other is the comparison this module
+    exists to refuse, and it does not become acceptable because the runs are repeats."""
+    case_dir = iteration / "eval-1"
+    case_dir.mkdir(parents=True)
+    write_run(case_dir, "run-1", 2, 0, duration_ms=1000, tokens=100)
+    write_run(case_dir, "run-2", 1, 1, duration_ms=1000, tokens=100)
+    write_run(case_dir, "run-3", 1, 1, duration_ms=1000, tokens=100)
+    (case_dir / "run-4").mkdir()
+    write_manifest(case_dir, "repeated", {
+        "run-1": "with_skill", "run-2": "without_skill",
+        "run-3": "without_skill", "run-4": "with_skill",
+    })
+
+    result = benchmark.aggregate(iteration)
+
+    assert result["cases"] == {}
+    assert result["cases_incomplete"] == ["eval-1"]
+
+
+def test_a_case_run_a_different_number_of_times_does_not_join_the_average(iteration):
+    """Two runs of one arm against one of the other is not the same experiment, and
+    averaging it in would move the mean by whichever arm got the extra draw."""
+    make_case(
+        iteration, "eval-1", "even",
+        {"run-1": "with_skill", "run-2": "without_skill",
+         "run-3": "without_skill", "run-4": "with_skill"},
+        {"run-1": (2, 0), "run-2": (1, 1), "run-3": (1, 1), "run-4": (2, 0)},
+    )
+    make_case(
+        iteration, "eval-2", "even-too",
+        {"run-1": "without_skill", "run-2": "with_skill",
+         "run-3": "with_skill", "run-4": "without_skill"},
+        {"run-1": (1, 1), "run-2": (2, 0), "run-3": (2, 0), "run-4": (1, 1)},
+    )
+    make_case(
+        iteration, "eval-3", "lopsided",
+        {"run-1": "with_skill", "run-2": "without_skill", "run-3": "with_skill"},
+        {"run-1": (2, 0), "run-2": (0, 2), "run-3": (2, 0)},
+    )
+
+    result = benchmark.aggregate(iteration)
+
+    assert sorted(result["cases"]) == ["even", "even-too"]
+    assert result["cases_incomplete"] == ["eval-3"]
+

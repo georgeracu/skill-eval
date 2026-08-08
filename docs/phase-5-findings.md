@@ -147,10 +147,15 @@ description. Seeds `df31774567268e6b` and `e43e627c2c15b043`, both drawn fresh.
 Skill **+0.262**, twin **0.000**, separation **0.262** against a required 0.20. Three
 cases in on both halves, none degraded, no judge failures.
 
-The twin is now a control rather than a second reading: its two arms scored identically
-on every case, arm for arm, which is what a bundle carrying no conventions should be
-worth. That the whole of the earlier +0.11 disappeared when the description lost its
-topic list also settles what it was — the description, not the staging.
+The twin's two arms scored identically on every case, arm for arm, which is what a
+bundle carrying no conventions should be worth.
+
+**[amended after section 10]** I wrote here that this made the twin a control rather
+than a second reading, and that the earlier +0.11 was thereby settled as the
+description. A fourth measurement put the twin at +0.167, so neither claim survives.
+The 0.000 was one draw from a control that varies, not a control that had been fixed.
+The description was still worth removing, on the argument in section 3 rather than on
+this number.
 
 So the instrument reads true on a skill whose effect was known in advance, and reads
 nothing on the same skill with its conventions removed. Phase 5 step 2 is met.
@@ -331,4 +336,49 @@ record, which was raised in step 2 and paid for again here.
 and produces artefacts an operator can read, and that one behaviour the skill encodes
 survives contact with a blind judge. It is not evidence that the skill is worth its
 tokens. Two of three cases would have to be re-run before it could be.
+
+## 10. The control is not stable at one run per arm
+
+The gate was re-run after the step 2 review, against the same fixtures with the halves
+renamed and the thresholds restored. It failed on the twin.
+
+| half | with_skill | without_skill | delta |
+|---|---|---|---|
+| `with-conventions` | 1.0000 | 0.7381 | +0.262 |
+| `without-conventions` | 0.7937 | 0.6270 | **+0.167** |
+
+The skill reproduced itself exactly: +0.262 for the third time, and case for case the same
+7/7, 6/6, 6/6 against 5/7, 6/6, 3/6. The twin did not.
+
+| case | twin, skill arm | twin, baseline |
+|---|---|---|
+| `heading-levels-and-wrapping` | 5/7 | 5/7 |
+| `frontmatter-tags` | 6/6 | 6/6 |
+| `table-left-alone` | **4/6** | **1/6** |
+
+All of it is one case. `table-left-alone` has now scored 3/6, 3/6 and 1/6 for a baseline
+running the same input three times, and that case alone is a sixth of the mean.
+
+So the twin's delta across four measurements reads +0.111, +0.103, 0.000, +0.167. The
+0.000 was not the control settling down; it was one draw. Two things follow.
+
+**The description-leak diagnosis is no longer established by measurement.** The argument
+for taking the conventions' subject matter out of a description that reaches the with-skill
+arm of both halves is still sound on its own terms, and the guard should stay. But I claimed
+in section 5 that the 0.000 proved it, and it does not: +0.111 and +0.167 are the same
+number to this instrument, and one of them was measured after the fix.
+
+**The gate cannot be met by choosing a threshold.** A ceiling of 0.10 fails on variance and
+a ceiling that survives the variance passes the leak it exists to catch; there is no value
+that does both, because the control's spread and the effect being bounded are the same size.
+Raising it is what hid the problem in step 2 and would hide it again.
+
+What actually fixes it is repeated runs per arm, which the design has been pointing at since
+step 2 and does not have: three cases at one run per arm cannot resolve a tenth, and every
+threshold argument written here has been an attempt to work around that rather than to state
+it. `--runs N` would put a real `n` behind each arm's mean, make `stddev` mean what readers
+of the benchmark already assume it means, and cost N times the tokens.
+
+Until then the calibration is an instrument check that reads true on the skill -- +0.262,
+three times, case for case -- and cannot bound what an empty bundle is worth.
 

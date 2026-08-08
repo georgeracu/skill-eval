@@ -279,3 +279,67 @@ def test_every_run_leaves_a_runtime_log_whether_or_not_there_was_anything_to_say
             for path in workspace.existing_run_dirs(case_dir)
         }
         assert all(present.values()), present
+
+
+def test_more_runs_per_arm_gives_every_arm_that_many_runs(tmp_path):
+    """The whole point of asking for them: an arm's score rests on more than one
+    draw, and the numbers say how many."""
+    skill, space, outcome = run(tmp_path, runs=3)
+
+    for case in harness.CASES:
+        case_dir = workspace.case_dir(outcome.iteration_dir, case["id"])
+        recorded = json.loads(workspace.manifest_path(case_dir).read_text())
+        arms = [config for name, config in recorded.items() if workspace.is_run_name(name)]
+        assert sorted(arms) == sorted(["with_skill", "without_skill"] * 3)
+        assert len(workspace.existing_run_dirs(case_dir)) == 6
+
+    for block in outcome.benchmark["cases"].values():
+        for config in ("with_skill", "without_skill"):
+            assert block[config]["runs"] == 3
+    assert outcome.benchmark["provenance"]["runs_per_arm"] == 3
+
+
+def test_each_repetition_is_judged_against_its_own_counterpart(tmp_path):
+    """A judging call compares two attempts, so three runs an arm is three calls a
+    case, each with its own record beside the runs it graded."""
+    adapter = harness.Loop()
+    skill, space, outcome = run(tmp_path, adapter=adapter, runs=3)
+
+    assert len(adapter.judge_calls) == 3 * len(harness.CASES)
+    for case in harness.CASES:
+        case_dir = workspace.case_dir(outcome.iteration_dir, case["id"])
+        records = sorted(path.name for path in case_dir.glob("judge-*.json"))
+        assert len(records) == 3, records
+        recorded = json.loads(workspace.manifest_path(case_dir).read_text())
+        for name in records:
+            pair = [int(part) for part in name[len("judge-") : -len(".json")].split("-")]
+            arms = {recorded[f"run-{index}"] for index in pair}
+            assert arms == {"with_skill", "without_skill"}, f"{name} judged {arms}"
+
+
+def test_a_case_pools_its_assertions_over_the_runs_of_each_arm(tmp_path):
+    skill, space, outcome = run(tmp_path, runs=2)
+
+    block = outcome.benchmark["cases"]["release-note"]["with_skill"]
+    single = 4  # two mechanical assertions, the expected file, and the judge
+    assert block["total"] == single * 2
+    assert block["passed"] + block["failed"] == block["total"]
+
+
+def test_the_run_count_has_to_be_at_least_one(tmp_path):
+    with pytest.raises(iterate.IterateError):
+        run(tmp_path, runs=0)
+
+
+def test_the_arms_do_not_line_up_with_the_run_numbers_when_there_are_more_of_them(tmp_path):
+    """With one run each the assignment can only be one of two orders. With three it
+    could quietly become 'the first half is the treatment', which a run can read off
+    its own directory name."""
+    seen = set()
+    for index in range(12):
+        skill, space, outcome = run(tmp_path / f"seed-{index}", seed=f"s{index}", runs=3)
+        case_dir = workspace.case_dir(outcome.iteration_dir, 1)
+        recorded = json.loads(workspace.manifest_path(case_dir).read_text())
+        seen.add(tuple(recorded[f"run-{n}"] for n in range(1, 7)))
+    assert len(seen) > 2
+

@@ -29,7 +29,15 @@ from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
 
 LABELS = ("A", "B")
 JUDGE_GRADING = workspace.JUDGE_GRADING
-JUDGE_RECORD = "judge.json"
+
+
+def record_name(run_names) -> str:
+    """``judge-1-2.json``, after the runs it graded. A case can hold more than one
+    pair when the iteration runs each arm more than once, and each judging call has
+    its own cost and its own reply."""
+    ordered = sorted(run_names, key=workspace.run_index)
+    return "judge-" + "-".join(str(workspace.run_index(name)) for name in ordered) + ".json"
+
 
 MAX_ATTEMPT_CHARS = 20000
 MAX_ANSWER_CHARS = 5000
@@ -208,15 +216,16 @@ def judge_case(
             workspace.teardown(sandbox)
 
     case_dir = next(iter(run_dirs.values())).parent
+    record_path = case_dir / record_name(run_dirs)
     if not result.ok:
-        _record(case_dir, result, result.failure)
+        _record(record_path, result, result.failure)
         return Judgement(order, {}, model=result.model, failure=result.failure)
     try:
         by_label = parse_verdicts(result.text)
     except JudgeError as exc:
-        _record(case_dir, result, str(exc))
+        _record(record_path, result, str(exc))
         return Judgement(order, {}, model=result.model, failure=str(exc))
-    _record(case_dir, result, None)
+    _record(record_path, result, None)
     return Judgement(
         order=order,
         verdicts={name: by_label[label] for name, label in order.items()},
@@ -224,7 +233,7 @@ def judge_case(
     )
 
 
-def _record(case_dir: Path, result, failure: str | None) -> None:
+def _record(path: Path, result, failure: str | None) -> None:
     """What the judging call cost, and what it said when it could not be read.
 
     Written beside the runs rather than inside one: the grader searches run
@@ -241,7 +250,6 @@ def _record(case_dir: Path, result, failure: str | None) -> None:
     record["failure"] = failure
     if failure is not None:
         record["reply"] = result.text
-    path = case_dir / JUDGE_RECORD
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
 

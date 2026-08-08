@@ -73,6 +73,10 @@ SKILL_EVAL_CALIBRATION_MODEL=<model> python -m pytest -m calibration -s
 The model is named rather than inherited, and the choice matters: a model that declines
 to load a skill produces a flat benchmark that looks exactly like a worthless skill.
 
+`--runs N` runs each arm N times per case, which is what separates a real effect from one
+flaky run, at N times the tokens. The calibration needs it: a single case whose baseline
+scored 3/6, 3/6 and 1/6 on identical input moved a three-case mean by a sixth on its own.
+
 ## Licence
 
 MIT. See `LICENSE`.

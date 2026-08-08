@@ -30,6 +30,7 @@ the half that needs a human in it: authoring cases, reading the numbers, proposi
 | Model | Yes | The model both arms run on. Agree it with the user; it goes in the provenance block |
 | `iteration N` | No | Finish an **unfinished** iteration N (default: the next unused number). It does not re-open a published one — see [WORKFLOW.md](WORKFLOW.md#step-3--iterate) |
 | `cases only` | No | Author or extend `evals/evals.json`, then stop without spending tokens on runs |
+| `--runs N` | No | How many times each arm runs each case (default 1). Above one the arm's score is pooled over its runs and the iteration costs N times the tokens |
 | `--baseline snapshot` | No | Compare against the pre-edit snapshot rather than no skill at all. Iteration 1 has no snapshot |
 
 The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it through Bash.

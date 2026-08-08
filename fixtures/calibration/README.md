@@ -47,6 +47,14 @@ of the suite:
 SKILL_EVAL_CALIBRATION_MODEL=<model> python -m pytest -m calibration -s
 ```
 
+Each arm runs each case three times, which is thirty-six runs and eighteen judging
+calls. It is not a comfort setting. At one run per arm the stripped twin measured
++0.111, +0.103, 0.000 and +0.167 across four attempts, the last of them a single case
+whose baseline scored 3/6, 3/6 and then 1/6 on identical input -- a sixth of the mean
+moving on one draw, which is larger than the effect the ceiling exists to bound.
+`SKILL_EVAL_CALIBRATION_RUNS` lowers it for a cheap smoke test and makes the twin
+unreadable while it is lowered.
+
 Set `SKILL_EVAL_CALIBRATION_OUT` to keep the summary somewhere durable; without it
 the run leaves its workspaces and `calibration.json` in pytest's temporary directory,
 which is reaped after a few runs.

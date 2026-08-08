@@ -15,8 +15,11 @@ is right and this file is a bug.
 | `skill-eval feedback --skill <path> --iteration N` | Records notes from stdin verbatim; refuses to overwrite |
 | `skill-eval doctor [--model <model>] [--bare]` | Checks the runtime: binary, version, authentication, response shape |
 
-`iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--judge-model`,
-`--timeout <seconds>` and `--seed`. `--model` is required: a run that inherits the ambient
+`iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`,
+`--judge-model`, `--timeout <seconds>` and `--seed`. `--runs` is how many times each arm
+runs each case, default 1; above one an arm's score for a case is pooled over its runs,
+each repetition is judged against its own counterpart, and the iteration costs that many
+times the tokens. `--model` is required: a run that inherits the ambient
 model makes the runner model an environment artefact and the benchmark irreproducible.
 `--judge-model` defaults to `--model`. `--adapter` selects the runtime and is accepted by
 `iterate` and `doctor`; `claude_code` is the only one at v1 and the default.
@@ -45,6 +48,7 @@ else's repository and fills with transcripts, token counts and cost figures:
     ├── iteration.json          # {"seed": "..."} — minted once, reused on resume
     ├── eval-<case-id>/         # the case's numeric id, never its slug
     │   ├── manifest.json       # written only after every run in the case is graded
+    │   ├── judge-1-2.json      # one per judging call: what it cost, and its reply if unreadable
     │   ├── run-1/
     │   │   ├── outputs/            # files the run produced, copied from the sandbox
     │   │   ├── transcript.md       # the model's final text and nothing else
@@ -52,7 +56,7 @@ else's repository and fills with transcripts, token counts and cost figures:
     │   │   ├── timing.json
     │   │   ├── grading.json        # mechanical results
     │   │   └── judge_grading.json  # blind judge results
-    │   └── run-2/                  # same layout
+    │   └── run-2/                  # same layout; run-3 upward with --runs above 1
     ├── benchmark.json
     └── feedback.json
 ```
@@ -290,8 +294,8 @@ provenance block reads the model that actually judged.
   },
   "cases": {
     "three-changes": {
-      "with_skill":    { "passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0, "duration_ms": 9870, "total_tokens": 108655 },
-      "without_skill": { "passed": 1, "failed": 5, "total": 6, "pass_rate": 0.1667, "duration_ms": 11421, "total_tokens": 108253 }
+      "with_skill":    { "passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0, "duration_ms": 9870, "total_tokens": 108655, "runs": 1 },
+      "without_skill": { "passed": 1, "failed": 5, "total": 6, "pass_rate": 0.1667, "duration_ms": 11421, "total_tokens": 108253, "runs": 1 }
     }
   },
   "baseline": "without_skill",
@@ -300,8 +304,11 @@ provenance block reads the model that actually judged.
 }
 ```
 
-Every stat block carries its `n`, and a delta appears only between two blocks drawn from the
-same number of runs. Cases that did not complete are named in `cases_incomplete` and left out
+A case's `runs` is how many times that arm ran it; its assertions are pooled across them and
+its duration and tokens averaged, so one unusable run takes the whole configuration with it
+rather than scoring an arm over fewer runs than the other. `n` in a stat block is still the
+number of cases, not the number of runs. Every stat block carries its `n`, and a delta
+appears only between two blocks drawn from the same number of runs. Cases that did not complete are named in `cases_incomplete` and left out
 of the statistics rather than scored as runs that passed nothing.
 
 ### provenance
@@ -321,6 +328,7 @@ Printed above the table in the results file:
   "sandbox": "tmpdir + acceptEdits",
   "network_isolated": false,
   "seed": "9f2c1ab4de705613",
+  "runs_per_arm": 1,
   "cases_total": 3,
   "cases_included": 3,
   "cases_degraded": [],

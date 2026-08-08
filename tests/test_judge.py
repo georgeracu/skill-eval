@@ -191,7 +191,7 @@ def test_an_unreadable_reply_is_kept_where_it_can_be_read_back(tmp_path):
     runs, judgement = judged(tmp_path, adapter)
 
     assert judgement.failure
-    record = json.loads((runs["run-1"].parent / "judge.json").read_text())
+    record = json.loads((runs["run-1"].parent / "judge-1-2.json").read_text())
     assert record["failure"] == judgement.failure
     assert record["reply"] == "I would rather explain my reasoning in prose."
 
@@ -205,7 +205,7 @@ def test_a_judgement_that_worked_records_what_it_cost_and_not_what_it_said(tmp_p
     runs, judgement = judged(tmp_path, adapter)
 
     assert not judgement.failure
-    record = json.loads((runs["run-1"].parent / "judge.json").read_text())
+    record = json.loads((runs["run-1"].parent / "judge-1-2.json").read_text())
     assert record["failure"] is None
     assert "reply" not in record
     assert record["model"] == "judge-model"

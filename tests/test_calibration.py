@@ -11,6 +11,10 @@ someone runs deliberately:
 
     SKILL_EVAL_CALIBRATION_MODEL=<model> python -m pytest -m calibration -s
 
+Each arm runs each case three times, so the command spends thirty-six runs and eighteen
+judging calls. ``SKILL_EVAL_CALIBRATION_RUNS`` lowers that, and lowering it below three
+makes the twin unreadable rather than merely noisy.
+
 The model is named rather than inherited for the reason ``iterate --model`` is
 required, and it is a choice rather than a formality: a model that declines to load a
 skill produces a flat benchmark indistinguishable from a worthless skill.
@@ -37,6 +41,17 @@ BARE = "without-conventions"
 HALVES = (FULL, BARE)
 MODEL_ENV = "SKILL_EVAL_CALIBRATION_MODEL"
 OUT_ENV = "SKILL_EVAL_CALIBRATION_OUT"
+RUNS_ENV = "SKILL_EVAL_CALIBRATION_RUNS"
+
+RUNS = 3
+"""How many times each arm runs each case.
+
+One is not enough to read the control. Across four measurements at one run per arm the
+stripped twin scored +0.111, +0.103, 0.000 and +0.167, and the last of those was a
+single case whose baseline had scored 3/6, 3/6 and then 1/6 on identical input. A third
+of the mean moving on one draw is larger than the effect the ceiling is meant to bound,
+so no threshold can separate the two and choosing one is guesswork dressed up as a gate.
+"""
 
 DESCRIPTION = "description: Formats and tidies a Markdown document."
 """Pinned rather than pattern-checked, in both halves.
@@ -71,20 +86,21 @@ SEPARATION = 0.20
 far the skill must be clear of it.
 
 The first two measurements put the twin at 0.111 and 0.103 against a ceiling of 0.10,
-and I read that as a three-case sample being noisy and raised the threshold. It was not
-noise: the description was carrying the conventions\' subject matter into the with-skill
-arm of both halves, and with that removed the twin scored identically to its own
-baseline on every case, arm for arm, for a delta of exactly 0.000. So the ceiling is
-back at 0.10, which those two leaking measurements fail and the clean one passes with
-the whole margin to spare.
+and I read that as a three-case sample being noisy and raised the threshold. The reading
+was half right and the response was wrong twice over. The description was carrying the
+conventions\' subject matter into the with-skill arm of both halves and had to go, and
+the sample was also too small to bound anything -- so the honest fix was more runs, not
+a looser number. Raising a threshold to accommodate variance hides whatever else is in
+the variance, which is exactly what happened.
 
-The separation stays as well, because the two failures are different: a ceiling catches
-a bundle that earns something on its own, and a separation catches a harness that
-rewards any bundle at all. A leak that lifts both halves equally is invisible to the
-separation by construction, which is exactly the leak that was found here.
+Both failures the gate has to catch are different, so both checks stay. A ceiling
+catches a bundle that earns something on its own. A separation catches a harness that
+rewards any bundle at all, and it cannot catch the first, because a leak that lifts both
+halves equally moves neither delta relative to the other.
 
-If this gate fails on the twin, the first move is to look for what reaches the
-with-skill arm of both halves. Raising the threshold is the move that hid it last time.
+If this fails on the twin, look for what reaches the with-skill arm of both halves, then
+at the per-case numbers for a case whose baseline is unstable. Raising the threshold is
+the move that hid it last time.
 """
 
 
@@ -206,7 +222,8 @@ def test_the_harness_reads_true_on_a_skill_whose_effect_is_known(tmp_path):
     for guard in GUARDS:
         guard()
 
-    measured = {name: measure(name, tmp_path, model) for name in HALVES}
+    runs = int(os.environ.get(RUNS_ENV, "").strip() or RUNS)
+    measured = {name: measure(name, tmp_path, model, runs) for name in HALVES}
     record(measured, tmp_path)
     full, bare = measured[FULL], measured[BARE]
 
@@ -232,7 +249,7 @@ def test_the_harness_reads_true_on_a_skill_whose_effect_is_known(tmp_path):
     )
 
 
-def measure(name, tmp_path, model):
+def measure(name, tmp_path, model, runs):
     """One iteration against the real runtime, on a copy.
 
     Nothing here asserts: the runs cost real money and the caller records what came
@@ -253,6 +270,7 @@ def measure(name, tmp_path, model):
         pack=evalpack.load(evalpack.pack_path(Path(flight.skill_path))),
         adapter=adapters.get(adapters.DEFAULT_ADAPTER),
         model=model,
+        runs=runs,
     )
     summary = outcome.benchmark["run_summary"]
     return {

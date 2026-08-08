@@ -431,3 +431,22 @@ def test_a_replaced_outputs_directory_is_named(tmp_path):
         assert collected.state == "replaced by a symlink"
     finally:
         workspace.teardown(sandbox)
+
+
+def test_an_arm_assignment_can_repeat_each_configuration(tmp_path):
+    arms = workspace.assign_arms(["with_skill", "without_skill"], Random(7), runs=3)
+
+    assert len(arms) == 6
+    assert sorted(arms.values()) == sorted(["with_skill", "without_skill"] * 3)
+    assert sorted(arms) == [f"run-{n}" for n in range(1, 7)]
+
+
+def test_an_arm_assignment_needs_at_least_one_run(tmp_path):
+    with pytest.raises(workspace.WorkspaceError):
+        workspace.assign_arms(["with_skill", "without_skill"], Random(1), runs=0)
+
+
+def test_run_numbers_sort_by_number_and_not_by_name():
+    names = [f"run-{n}" for n in (2, 10, 1)]
+    assert sorted(names, key=workspace.run_index) == ["run-1", "run-2", "run-10"]
+

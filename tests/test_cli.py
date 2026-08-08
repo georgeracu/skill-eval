@@ -183,3 +183,18 @@ def test_feedback_will_not_overwrite_notes_that_are_already_there(tmp_path, monk
     assert cli.main(["feedback", "--skill", str(skill), "--iteration", "1"]) == 2
     assert "already holds notes" in capsys.readouterr().err
     assert "the first pass" in (iteration / "feedback.json").read_text()
+
+
+def test_iterate_passes_the_run_count_through(tmp_path, monkeypatch):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "m", "--runs", "2"]) == 0
+
+    benchmark = json.loads(
+        (workspace.workspace_for(skill) / "iteration-1" / "benchmark.json").read_text()
+    )
+    assert benchmark["provenance"]["runs_per_arm"] == 2
+

@@ -104,7 +104,10 @@ Pointing it at a completed iteration after extending the pack keeps the old seed
 the new cases, and overwrites `iteration-N.md` in the user's repository with a benchmark
 spanning two versions of the pack. Extending the pack means a new iteration number.
 
-A degraded case is retried on the next call. If a case degrades repeatedly, read its
+`--runs N` runs each arm N times per case and pools the case's assertions across them, which
+is the only thing that separates a real effect from one flaky run. It costs N times the
+tokens, so agree it with the user the way the model is agreed. A degraded case is retried on
+the next call. If a case degrades repeatedly, read its
 `timing.json`: `failure` says whether it timed out, exited non-zero, stopped early, or came
 back from a tool denial with nothing to grade. `permission_denials` is worth reading on a
 case that scored badly without degrading — runs are refused the shell by design, and a run

@@ -65,6 +65,7 @@ def assemble(
     cases_included: int,
     cases_degraded: list[str],
     judge_failures: list[str],
+    runs_per_arm: int = 1,
 ) -> dict:
     models, canonical = observed_models(iteration_dir)
     return {
@@ -79,6 +80,7 @@ def assemble(
         "sandbox": getattr(adapter, "sandbox", SANDBOX_UNKNOWN),
         "network_isolated": False,
         "seed": seed,
+        "runs_per_arm": runs_per_arm,
         "cases_total": cases_total,
         "cases_included": cases_included,
         "cases_degraded": sorted(cases_degraded),

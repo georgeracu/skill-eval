@@ -104,6 +104,21 @@ def degraded_cases(iteration_dir: Path) -> list[str]:
     return sorted(found)
 
 
+def judging_pairs(arms: dict[str, str], configs: list[str]) -> list[tuple[str, ...]]:
+    """Which runs get judged against which.
+
+    A judging call compares two attempts, so more than one run per arm means more
+    than one call. Runs are paired by position within their own configuration --
+    the first with-skill run against the first baseline run, and so on -- which is
+    arbitrary and has to be: the runs of one arm are interchangeable, and any rule
+    that preferred some pairings would be choosing which attempts get compared.
+    """
+    by_config = {config: [] for config in configs}
+    for name in sorted(arms, key=workspace.run_index):
+        by_config[arms[name]].append(name)
+    return [tuple(pair) for pair in zip(*(by_config[config] for config in configs), strict=True)]
+
+
 def resolve_seed(iteration_dir: Path, seed: str | None) -> str:
     """The seed this iteration draws from, minted once and reused on resume.
 
@@ -140,11 +155,14 @@ def run_iteration(
     judge_model: str | None = None,
     iteration: int | None = None,
     baseline: str = "none",
+    runs: int = 1,
     seed: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
+    if runs < 1:
+        raise IterateError(f"--runs is how many times each arm runs each case, not {runs}")
     snapshot = workspace.snapshot_path(workspace_dir)
     if baseline == "snapshot" and not snapshot.is_dir():
         raise IterateError(
@@ -166,8 +184,9 @@ def run_iteration(
     for case in pack["evals"]:
         slug = case_slug(case)
         case_dir = workspace.case_dir(iteration_dir, case["id"])
-        arms = workspace.assign_arms(configs, arms_rng)
-        order = judge.order_labels(list(arms), labels_rng)
+        arms = workspace.assign_arms(configs, arms_rng, runs=runs)
+        pairs = judging_pairs(arms, configs)
+        orders = [judge.order_labels(list(pair), labels_rng) for pair in pairs]
         # Drawn before the resume check so a case keeps its position in both streams:
         # skipping the finished cases would otherwise hand their draws to the ones
         # still to run, and the recorded seed would not reproduce them.
@@ -176,9 +195,8 @@ def run_iteration(
             continue
 
         run_dirs = {}
-        failed = False
-        for run_name, config in sorted(arms.items()):
-            bundle = bundles[config]
+        for run_name in sorted(arms, key=workspace.run_index):
+            bundle = bundles[arms[run_name]]
             record = runner.execute(
                 adapter,
                 case,
@@ -191,13 +209,16 @@ def run_iteration(
             )
             grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
             run_dirs[run_name] = record.run_dir
-            failed = failed or not record.ok
 
-        if not failed:
+        for pair, order in zip(pairs, orders, strict=True):
+            if any(not workspace.is_graded(run_dirs[name]) for name in pair):
+                continue
+            if any(benchmark.failed(run_dirs[name]) for name in pair):
+                continue
             judgement = judge.judge_case(
                 adapter,
                 case,
-                run_dirs,
+                {name: run_dirs[name] for name in pair},
                 model=judge_model,
                 order=order,
                 timeout_seconds=timeout_seconds,
@@ -221,6 +242,7 @@ def run_iteration(
         cases_included=len(result["cases"]),
         cases_degraded=degraded,
         judge_failures=judge_failures,
+        runs_per_arm=runs,
     )
     benchmark.write(iteration_dir, result)
     results_path = report.write_results(skill, iteration_dir.name, result)

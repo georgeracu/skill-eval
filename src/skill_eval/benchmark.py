@@ -46,12 +46,22 @@ def _assertions(grading: object) -> list | None:
     return results if isinstance(results, list) else None
 
 
-def case_runs(case_dir: Path, manifest: dict) -> dict[str, Path]:
-    return {
-        config: case_dir / run_name
-        for run_name, config in manifest.items()
-        if config in CONFIGS and workspace.is_run_name(run_name)
-    }
+def case_runs(case_dir: Path, manifest: dict) -> dict[str, list[Path]]:
+    """Every run of each configuration, in run order.
+
+    A configuration holds more than one run when the iteration was asked for more
+    than one, and the whole point of asking is that they are averaged rather than
+    one of them being picked.
+    """
+    found: dict[str, list[Path]] = {}
+    names = sorted(
+        (name for name in manifest if workspace.is_run_name(name)), key=workspace.run_index
+    )
+    for name in names:
+        config = manifest[name]
+        if config in CONFIGS:
+            found.setdefault(config, []).append(case_dir / name)
+    return found
 
 
 def failed(run_dir: Path) -> bool:
@@ -100,6 +110,33 @@ def _number(value: object) -> float | int | None:
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def _combine(run_dirs: list[Path]) -> dict | None:
+    """One configuration's runs of one case, as a single block.
+
+    Assertions are pooled rather than averaged over per-run rates: every run of a
+    case is graded against the same assertions, so pooling and averaging agree, and
+    pooling says plainly how many judgements the number rests on. One unusable run
+    takes the configuration with it, because scoring an arm over fewer runs than the
+    other is the comparison this module exists to refuse.
+    """
+    collected = [collect_run(path) for path in run_dirs]
+    if not collected or any(run is None for run in collected):
+        return None
+    passed = sum(run["passed"] for run in collected)
+    total = sum(run["total"] for run in collected)
+    durations = [run["duration_ms"] for run in collected if run["duration_ms"] is not None]
+    tokens = [run["total_tokens"] for run in collected if run["total_tokens"] is not None]
+    return {
+        "passed": passed,
+        "failed": total - passed,
+        "total": total,
+        "pass_rate": round(passed / total, 4),
+        "duration_ms": round(statistics.mean(durations), 4) if durations else None,
+        "total_tokens": round(statistics.mean(tokens), 4) if tokens else None,
+        "runs": len(collected),
+    }
+
+
 def stat_block(values: list[float]) -> dict | None:
     values = [v for v in values if v is not None]
     if not values:
@@ -123,8 +160,8 @@ def aggregate(iteration_dir: Path) -> dict:
             continue
         declared = case_runs(case_dir, manifest)
         on_disk = {path.name for path in workspace.existing_run_dirs(case_dir)}
-        runs = {config: collect_run(path) for config, path in declared.items()}
-        undeclared = on_disk - {path.name for path in declared.values()}
+        runs = {config: _combine(paths) for config, paths in declared.items()}
+        undeclared = on_disk - {path.name for paths in declared.values() for path in paths}
         if not declared or undeclared or any(run is None for run in runs.values()):
             incomplete.append(case_dir.name)
             continue
@@ -133,7 +170,7 @@ def aggregate(iteration_dir: Path) -> dict:
             case_dir,
             slug if isinstance(slug, str) and slug.strip() else case_dir.name,
             runs,
-            frozenset(declared),
+            frozenset((config, len(paths)) for config, paths in declared.items()),
         ))
 
     scored, mismatched = _same_arms(scored)

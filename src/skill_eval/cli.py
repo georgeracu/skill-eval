@@ -39,6 +39,15 @@ def build_parser() -> argparse.ArgumentParser:
     loop.add_argument("--skill", dest="skill_path", required=True, type=Path)
     loop.add_argument("--iteration", type=int, help="default: the next unused number")
     loop.add_argument("--baseline", choices=iterate.BASELINES, default="none")
+    loop.add_argument(
+        "--runs",
+        type=int,
+        default=1,
+        help=(
+            "how many times each arm runs each case (default: 1). Above one, an arm's "
+            "score is pooled over its runs and costs that many times the tokens"
+        ),
+    )
     loop.add_argument("--adapter", default=adapters.DEFAULT_ADAPTER)
     loop.add_argument(
         "--model",
@@ -110,6 +119,7 @@ def _iterate(args: argparse.Namespace) -> int:
         judge_model=args.judge_model,
         iteration=args.iteration,
         baseline=args.baseline,
+        runs=args.runs,
         seed=args.seed,
         timeout_seconds=args.timeout,
     )

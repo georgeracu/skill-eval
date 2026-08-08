@@ -105,14 +105,29 @@ def is_run_name(name: str) -> bool:
     return _RUN.match(name) is not None
 
 
-def assign_arms(configs: list[str], rng: Random) -> dict[str, str]:
+def run_index(name: str) -> int:
+    """The number in a run directory name. ``run-10`` sorts after ``run-9``, which
+    sorting the names as strings does not."""
+    match = _RUN.match(name)
+    if match is None:
+        raise WorkspaceError(f"not a run directory name: {name!r}")
+    return int(match.group(1))
+
+
+def assign_arms(configs: list[str], rng: Random, runs: int = 1) -> dict[str, str]:
     """Map run directory names to configurations.
 
     The caller supplies the generator, and it must not be seeded from anything a
     run can observe -- the case id in particular, which is in the case directory
     name that both runs can see.
+
+    With ``runs`` above one each configuration appears that many times, and the
+    shuffle runs over the whole list rather than over the configurations, so a run's
+    position says nothing about its arm however many there are.
     """
-    shuffled = list(configs)
+    if runs < 1:
+        raise WorkspaceError(f"a case needs at least one run per arm, not {runs}")
+    shuffled = list(configs) * runs
     rng.shuffle(shuffled)
     return {f"{RUN_PREFIX}{index}": config for index, config in enumerate(shuffled, start=1)}
 
