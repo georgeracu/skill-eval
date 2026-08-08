@@ -16,6 +16,12 @@ skill-eval preflight <skill-path>
 non-zero when the answer is no. Bare, it costs nothing and belongs here; with `--model` it
 spends one very small run, so save that for immediately before step 3.
 
+Neither command is a precondition for authoring cases. If the shell is unavailable, report
+that preflight could not be run and go on to step 2, which needs the target skill and
+nothing else; carry the unchecked conditions into step 3, which is the step that spends and
+the step where they matter. A request for case authoring that ends in a request for a shell
+has answered nothing.
+
 `preflight` resolves the target through symlinks to the physical directory, confirms
 `SKILL.md` at its root, creates `<skill-name>-workspace/` beside it and marks it
 git-ignored, and

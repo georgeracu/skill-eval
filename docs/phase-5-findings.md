@@ -574,3 +574,23 @@ job.
 `flat-delta` scored 1/3 in both arms, which is a case that measures nothing yet and needs
 reading before iteration 4 rather than a change to the skill.
 
+## 16. The proposal, applied
+
+The workspace holds a snapshot of the skill as `iteration-3` measured it, so the next
+iteration can run `--baseline snapshot` and compare the change against the version it came
+from rather than against no skill at all. That is the comparison the change actually
+claims: not that the skill beats its absence, which is already measured, but that this
+edit beats the skill without it.
+
+The edit is five lines in `SKILL.md` and six in `WORKFLOW.md`, both saying the same thing:
+a preflight that cannot run is reported and stepped past, because step 2 needs the target
+skill and nothing else, and the unchecked conditions matter at step 3, which is the step
+that spends. Nothing was added to make the runs behave in the sandbox specifically. If the
+fix only worked where Bash is denied it would be a fix to the measurement rather than to
+the skill.
+
+What it predicts, and what iteration 4 should therefore show: `first-pack`'s skill arm
+above 1/3, `conflict-before-spending` unchanged at 3/3, and `flat-delta` unchanged, since
+nothing here touches how a flat delta is read. A change that moved the other two cases
+would be a sign the edit did something other than what it says.
+

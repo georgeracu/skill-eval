@@ -227,6 +227,12 @@ All notable changes to this project are documented here. The format follows
   cases at one run per arm move the mean by about a ninth when a single case goes two
   assertions differently, and the skill's own delta varied by a tenth across three runs of
   an unchanged fixture.
+- The skill's step 1 says what to do when preflight cannot be run: report it and go on to
+  step 2, which needs the target skill and nothing else, carrying the unchecked conditions
+  into step 3, which is the step that spends. This is the change `iteration-3` proposed —
+  two of three skill-arm runs on the case-authoring case stopped to ask for a shell instead
+  of authoring the cases, and one invented a blocked command to explain itself.
+
 - The harness measured itself end to end. `iteration-3` against `claude-sonnet-5`, three
   runs per arm: 0.556 against a baseline of 0.111, a +0.444 delta with all three cases in,
   none degraded and no judge failures. The measurement's own finding is that the skill puts
