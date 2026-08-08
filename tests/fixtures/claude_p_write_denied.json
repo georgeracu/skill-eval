@@ -1,0 +1,90 @@
+{
+  "argv": [
+    "claude",
+    "-p",
+    "<prompt>",
+    "--output-format",
+    "json",
+    "--model",
+    "sonnet"
+  ],
+  "prompt": "Create a file named hello.txt in the current directory containing exactly: hi",
+  "cwd": "/tmp/spike/spike2a",
+  "exit_code": 0,
+  "files_on_disk_after": [],
+  "note": "No permission flags. The write was denied and nothing was created.",
+  "response": {
+    "is_error": false,
+    "duration_api_ms": 6249,
+    "num_turns": 3,
+    "stop_reason": "end_turn",
+    "session_id": "00000000-0000-4000-8000-000000000000",
+    "total_cost_usd": 0.10632180000000001,
+    "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 12166,
+      "cache_read_input_tokens": 95526,
+      "output_tokens": 310,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 12166,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "not_available",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 46,
+          "cache_read_input_tokens": 35783,
+          "cache_creation_input_tokens": 537,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 537
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard"
+    },
+    "modelUsage": {
+      "claude-sonnet-5": {
+        "inputTokens": 6,
+        "outputTokens": 310,
+        "cacheReadInputTokens": 95526,
+        "cacheCreationInputTokens": 12166,
+        "webSearchRequests": 0,
+        "costUSD": 0.10632180000000001,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty"
+      }
+    },
+    "permission_denials": [
+      {
+        "tool_name": "Write",
+        "tool_use_id": "toolu_000000000000000000000001",
+        "tool_input": {
+          "file_path": "/tmp/spike/spike2a/hello.txt",
+          "content": "hi"
+        }
+      }
+    ],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "Write permission was denied. Could you approve the write to `hello.txt` in the current directory, or let me know if you'd like to try a different location?",
+    "ttft_ms": 1968,
+    "ttft_stream_ms": 1362,
+    "time_to_request_ms": 123,
+    "type": "result",
+    "duration_ms": 6995,
+    "uuid": "00000000-0000-4000-8000-000000000000"
+  }
+}
