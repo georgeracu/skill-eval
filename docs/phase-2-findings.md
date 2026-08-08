@@ -65,3 +65,28 @@ flat benchmark that reads exactly like a worthless skill.
 Two consequences. `provenance.runner_model` is not decoration — a delta is only readable
 next to the model that produced it. And the phase 5 calibration gate has to run on a model
 that invokes skills, or it will fail for a reason that has nothing to do with the harness.
+
+A flat delta has a second cause that looks identical from the outside, and section 6 is
+about it: if the skill is already installed for the user, the baseline arm has it too. That
+was not the cause here — the skill under test was a throwaway in a temporary directory,
+installed nowhere — but nothing in the numbers distinguishes the two, which is the point.
+
+## 6. The sandbox isolates writes, not the runtime's own configuration
+
+`HOME` is inherited, so every run loads whatever the operator has at user level: skills,
+agents, `CLAUDE.md`, settings, and any hooks those settings declare. Both arms get it
+equally, so the delta survives contact with it — with one exception that matters. **A skill
+installed for the user is in front of the baseline arm as well**, and the harness then
+compares the skill with itself and reports no effect. `preflight` reports
+`ambient_skill_conflict` when a skill of the target's name is installed, and `doctor` names
+what is currently reaching a run.
+
+`--bare` removes all of it — hooks, plugin sync, auto-memory, CLAUDE.md discovery — and is
+supported by the adapter, but it never reads OAuth or the keychain, so it needs
+`ANTHROPIC_API_KEY` in the environment. That is a real trade rather than an obvious
+improvement, so it is the operator's to make: `doctor --bare` says whether the machine can
+support it.
+
+Neither mode is a container. A run can still read the wider filesystem through `Bash` and
+can always reach the network, and under the inherited home that includes the operator's
+credential files. The README says so plainly rather than implying containment.

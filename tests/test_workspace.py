@@ -1,4 +1,7 @@
 import json
+import shutil
+import tempfile
+from pathlib import Path
 from random import Random
 
 import pytest
@@ -370,3 +373,61 @@ def test_snapshot_does_not_dereference_links_out_of_the_skill(tmp_path):
 
     destination = workspace.snapshot(skill, tmp_path / "example-formatter-workspace")
     assert (destination / "link.txt").is_symlink()
+
+
+def test_the_snapshot_directory_name_is_refused_as_a_staged_name(tmp_path):
+    bundle = make_bundle(tmp_path)
+    with pytest.raises(workspace.WorkspaceError, match="hand the run its arm"):
+        workspace.build_sandbox(skill_bundle=bundle, skill_name=workspace.SNAPSHOT_DIR)
+
+
+@pytest.mark.parametrize("name", ["../elsewhere", "nested/name", "."])
+def test_a_staged_name_must_be_a_plain_directory_name(tmp_path, name):
+    bundle = make_bundle(tmp_path)
+    with pytest.raises(workspace.WorkspaceError, match="plain directory name"):
+        workspace.build_sandbox(skill_bundle=bundle, skill_name=name)
+
+
+def test_a_failed_staging_leaves_no_temporary_tree_behind(tmp_path):
+    before = set(Path(tempfile.gettempdir()).glob("skill-eval-*"))
+
+    with pytest.raises(workspace.WorkspaceError):
+        workspace.build_sandbox(tmp_path, ["absent.md"])
+
+    assert set(Path(tempfile.gettempdir()).glob("skill-eval-*")) == before
+
+
+def test_a_missing_input_is_named_without_a_machine_path(tmp_path):
+    with pytest.raises(workspace.WorkspaceError) as raised:
+        workspace.build_sandbox(tmp_path, ["absent.md"])
+    assert str(raised.value) == "input file not found: absent.md"
+
+
+def test_collection_reports_what_it_refused(tmp_path):
+    sandbox = workspace.build_sandbox()
+    try:
+        outputs = sandbox.cwd / "outputs"
+        (outputs / "real.md").write_text("mine\n", encoding="utf-8")
+        (outputs / "linked.md").symlink_to(tmp_path / "elsewhere.md")
+        (outputs / "sub").symlink_to(tmp_path)
+
+        collected = workspace.collect_outputs(sandbox, tmp_path / "run-1")
+
+        assert collected.state == "directory"
+        assert collected.uncollected == ["linked.md", "sub/"]
+        assert [p.name for p in collected.destination.iterdir()] == ["real.md"]
+    finally:
+        workspace.teardown(sandbox)
+
+
+def test_a_replaced_outputs_directory_is_named(tmp_path):
+    sandbox = workspace.build_sandbox()
+    try:
+        shutil.rmtree(sandbox.cwd / "outputs")
+        (sandbox.cwd / "outputs").symlink_to(tmp_path)
+
+        collected = workspace.collect_outputs(sandbox, tmp_path / "run-1")
+
+        assert collected.state == "replaced by a symlink"
+    finally:
+        workspace.teardown(sandbox)

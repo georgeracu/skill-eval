@@ -54,7 +54,26 @@ def case_runs(case_dir: Path, manifest: dict) -> dict[str, Path]:
     }
 
 
+def failed(run_dir: Path) -> bool:
+    """Whether the runner wrote this run down as one that did not complete.
+
+    The runner records timeouts, non-zero exits, denied tools and runs that stopped
+    short of their own answer in ``timing.json``. Scoring one anyway does not merely
+    add noise: a timed-out arm contributes a pass rate near zero, a duration equal to
+    the timeout and no tokens at all, so the skill is published as worse, slower and
+    cheaper on the strength of a run that never happened. A timing file that cannot
+    be read is treated the same way, since the one field that would clear the run is
+    exactly the field that is missing.
+    """
+    timing = load_json(run_dir / workspace.TIMING)
+    if timing is UNREADABLE:
+        return True
+    return bool(isinstance(timing, dict) and timing.get("failure"))
+
+
 def collect_run(run_dir: Path) -> dict | None:
+    if failed(run_dir):
+        return None
     results = []
     for name in (workspace.GRADING, workspace.JUDGE_GRADING):
         found = _assertions(load_json(run_dir / name))

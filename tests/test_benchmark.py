@@ -269,3 +269,34 @@ def test_a_file_named_like_a_case_is_named_not_ignored(iteration):
     result = benchmark.aggregate(iteration)
     assert "eval-9" in result["cases_incomplete"]
     assert accounted_for(iteration, result)
+
+
+def test_a_run_recorded_as_failed_is_not_a_score(tmp_path):
+    """A timed-out arm otherwise contributes a near-zero pass rate, a duration equal
+    to the timeout and no tokens, so the skill is published as worse, slower and
+    cheaper on the strength of a run that never happened."""
+    iteration = tmp_path / "iteration-1"
+    case = iteration / "eval-1"
+    write_run(case, "run-1", 0, 4, duration_ms=900000, tokens=0)
+    write_run(case, "run-2", 4, 0, duration_ms=12000, tokens=3000)
+    (case / "run-1" / "timing.json").write_text(
+        json.dumps({"duration_ms": 900000, "total_tokens": 0, "failure": "timed out after 900s"}),
+        encoding="utf-8",
+    )
+    write_manifest(case, "release-note", {"run-1": "with_skill", "run-2": "without_skill"})
+
+    result = benchmark.aggregate(iteration)
+
+    assert result["cases"] == {}
+    assert result["cases_incomplete"] == ["eval-1"]
+    assert "delta" not in result["run_summary"]
+
+
+def test_a_timing_file_that_cannot_be_read_is_not_a_score_either(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    case = iteration / "eval-1"
+    write_run(case, "run-1", 4, 0, duration_ms=1000, tokens=100)
+    (case / "run-1" / "timing.json").write_text("{not json", encoding="utf-8")
+    write_manifest(case, "release-note", {"run-1": "with_skill"})
+
+    assert benchmark.aggregate(iteration)["cases_incomplete"] == ["eval-1"]

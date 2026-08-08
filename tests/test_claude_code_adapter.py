@@ -170,12 +170,14 @@ def test_a_run_that_never_answers_is_recorded_not_raised(tmp_path):
     assert result.failure == "timed out after 0.5s"
 
 
-def test_output_that_is_not_json_is_a_failure_with_the_text_kept(tmp_path):
-    (tmp_path / "response.json").write_text("not json at all", encoding="utf-8")
+def test_runtime_output_never_becomes_the_answer(tmp_path):
+    """Only the skill arms pass --plugin-dir, so runtime complaints about it are
+    arm-correlated: in a graded file they are a configuration label."""
+    (tmp_path / "response.json").write_text("error: unknown option --plugin-dir", encoding="utf-8")
     result = stub_binary(tmp_path).run(spec(tmp_path))
     assert not result.ok
-    assert "not JSON" in result.failure
-    assert result.text == "not json at all"
+    assert result.text == ""
+    assert result.diagnostics == "error: unknown option --plugin-dir"
 
 
 def test_a_missing_binary_is_a_configuration_error(tmp_path):
@@ -228,3 +230,139 @@ def test_the_probe_names_the_fields_a_changed_runtime_stopped_sending(tmp_path, 
 
     assert not checks["structured output"].ok
     assert "duration_ms" in checks["structured output"].detail
+
+
+def test_a_non_zero_exit_with_no_envelope_reports_the_exit_and_keeps_stderr(tmp_path):
+    """The operator otherwise learns 'response was not JSON' and never why."""
+    stub = tmp_path / "broke"
+    stub.write_text(
+        '#!/bin/sh\necho "Credit balance is too low" >&2\nexit 3\n', encoding="utf-8"
+    )
+    stub.chmod(0o755)
+
+    result = ClaudeCodeAdapter(binary=str(stub)).run(spec(tmp_path))
+
+    assert result.failure == "exit 3"
+    assert "Credit balance is too low" in result.stderr
+    assert result.timing()["stderr"].strip() == "Credit balance is too low"
+
+
+def test_a_run_that_stopped_short_of_its_answer_is_not_a_score():
+    """Truncation is likelier in the arm carrying a skill, so scoring it biases the
+    delta in the direction the harness is meant to measure."""
+    result = ClaudeCodeAdapter.parse(
+        {"result": "half an ans", "stop_reason": "max_tokens", "is_error": False}
+    )
+    assert result.failure == "stopped early: max_tokens"
+
+
+def test_a_complete_run_with_no_stop_reason_is_still_a_score():
+    assert ClaudeCodeAdapter.parse({"result": "done"}).ok
+    assert ClaudeCodeAdapter.parse({"result": "done", "stop_reason": "end_turn"}).ok
+
+
+def test_the_model_recorded_is_the_one_that_did_the_work():
+    """A run can bill a small side model too, and provenance naming the wrong one
+    makes the delta unreadable."""
+    result = ClaudeCodeAdapter.parse({
+        "result": "done",
+        "modelUsage": {
+            "claude-haiku-4-5": {"outputTokens": 12, "canonicalModel": "claude-haiku-4-5"},
+            "claude-sonnet-5[1m]": {"outputTokens": 2400, "canonicalModel": "claude-sonnet-5"},
+        },
+    })
+    assert result.model == "claude-sonnet-5[1m]"
+    assert result.model_canonical == "claude-sonnet-5"
+
+
+def test_an_envelope_of_the_wrong_shape_does_not_crash_the_run():
+    result = ClaudeCodeAdapter.parse({"duration_ms": "26s", "usage": "none", "modelUsage": []})
+    assert result.duration_ms == 0
+    assert result.total_tokens == 0
+    assert result.model is None
+
+
+def test_the_allowlist_refuses_the_variables_that_rebind_the_model(tmp_path, monkeypatch):
+    """--model exists so the runner model is not an environment artefact; letting
+    ANTHROPIC_DEFAULT_SONNET_MODEL through puts it straight back."""
+    for name in (
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+    ):
+        monkeypatch.setenv(name, "something-else")
+    monkeypatch.setenv("NODE_EXTRA_CA_CERTS", "/etc/ssl/corporate.pem")
+    (tmp_path / "response.json").write_text(json.dumps(load("claude_p_response.json")))
+
+    stub_binary(tmp_path).run(spec(tmp_path))
+
+    lines = (tmp_path / "env.txt").read_text().splitlines()
+    passed = dict(line.split("=", 1) for line in lines if "=" in line)
+    for refused in (
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+    ):
+        assert refused not in passed
+    assert passed["NODE_EXTRA_CA_CERTS"] == "/etc/ssl/corporate.pem"
+
+
+def test_doctor_reports_the_binary_without_the_account_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    checks = {check.name: check for check in stub_binary(tmp_path).check().checks}
+    assert checks["binary"].detail.startswith("~/")
+    assert str(tmp_path) not in checks["binary"].detail
+
+
+def test_doctor_does_not_echo_the_auth_method_back(tmp_path, monkeypatch):
+    """The field is the runtime's to fill; an account name inside it would be
+    printed verbatim by a check whose whole point is not to print one."""
+    monkeypatch.setattr(
+        ClaudeCodeAdapter,
+        "_capture",
+        lambda self, argv, timeout: type(
+            "R",
+            (),
+            {
+                "returncode": 0,
+                "stdout": json.dumps(
+                    {"loggedIn": True, "authMethod": "claude.ai (someone@example.com, Example Org)"}
+                ),
+            },
+        )(),
+    )
+    check = ClaudeCodeAdapter()._auth_check()
+    assert check.ok
+    assert "someone@example.com" not in check.detail
+    assert check.detail == "logged in via an unrecognised method"
+
+
+def test_doctor_names_the_user_level_context_that_reaches_both_arms(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    (home / ".claude" / "skills" / "devils-advocate").mkdir(parents=True)
+    (home / ".claude" / "CLAUDE.md").write_text("standing instructions\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+
+    checks = {check.name: check for check in stub_binary(tmp_path).check().checks}
+
+    assert "1 user skills" in checks["ambient context"].detail
+    assert "user instruction files" in checks["ambient context"].detail
+
+
+def test_bare_mode_isolates_the_run_and_says_what_it_costs(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    adapter = ClaudeCodeAdapter(binary=str(tmp_path / "claude-stub"), bare=True)
+
+    assert "--bare" in adapter.argv(spec(tmp_path))
+
+    stub = stub_binary(tmp_path)
+    stub.bare = True
+    checks = {check.name: check for check in stub.check().checks}
+    assert not checks["authentication"].ok
+    assert "no API key" in checks["authentication"].detail
+    assert checks["ambient context"].detail == "isolated by --bare"
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    checks = {check.name: check for check in stub.check().checks}
+    assert checks["authentication"].ok

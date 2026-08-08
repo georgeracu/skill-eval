@@ -134,41 +134,61 @@ def build_sandbox(
     collection root an adapter can put its own manifest in without writing anything
     into the skill being measured.
     """
-    if skill_bundle is not None and not skill_name:
-        raise WorkspaceError("staging a skill bundle needs an arm-independent skill_name")
+    if skill_bundle is not None:
+        _check_staged_name(skill_name)
 
     root = Path(tempfile.mkdtemp(prefix="skill-eval-"))
-    cwd = root / "sandbox"
-    (cwd / "outputs").mkdir(parents=True)
+    try:
+        cwd = root / "sandbox"
+        (cwd / "outputs").mkdir(parents=True)
 
-    staged = []
-    for relative in files:
-        if files_root is None:
-            raise WorkspaceError("case declares input files but no root to copy them from")
-        _stage_input(files_root, relative, cwd)
-        staged.append(Path(relative).name)
+        staged = []
+        for relative in files:
+            if files_root is None:
+                raise WorkspaceError("case declares input files but no root to copy them from")
+            _stage_input(files_root, relative, cwd)
+            staged.append(Path(relative).name)
 
-    skill_dir = skill_root = None
-    if skill_bundle is not None:
-        skill_root = root / BUNDLE_ROOT
-        skill_dir = skill_root / BUNDLE_COLLECTION / skill_name
-        skill_dir.parent.mkdir(parents=True)
-        shutil.copytree(skill_bundle, skill_dir, symlinks=True, ignore=_ignore_pack(skill_bundle))
-        _prune_escaping_links(skill_dir, skill_dir)
-        _normalise_times(skill_dir)
+        skill_dir = skill_root = None
+        if skill_bundle is not None:
+            skill_root = root / BUNDLE_ROOT
+            skill_dir = skill_root / BUNDLE_COLLECTION / skill_name
+            skill_dir.parent.mkdir(parents=True)
+            shutil.copytree(
+                skill_bundle, skill_dir, symlinks=True, ignore=_ignore_pack(skill_bundle)
+            )
+            _prune_escaping_links(skill_dir, skill_dir)
+            _normalise_times(skill_dir)
+    except BaseException:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
 
     return Sandbox(
         root=root, cwd=cwd, skill_dir=skill_dir, skill_root=skill_root, staged=tuple(staged)
     )
 
 
+def _check_staged_name(skill_name: str | None) -> None:
+    """The staged name is visible to the run, through the plugin manifest among other
+    routes, so it has to be the same string whichever arm is being staged."""
+    if not skill_name:
+        raise WorkspaceError("staging a skill bundle needs an arm-independent skill_name")
+    if skill_name == SNAPSHOT_DIR:
+        raise WorkspaceError(
+            f"{SNAPSHOT_DIR!r} names the baseline copy rather than the skill, so staging "
+            "under it would hand the run its arm"
+        )
+    if Path(skill_name).name != skill_name or skill_name in (".", ".."):
+        raise WorkspaceError(f"staged skill name {skill_name!r} must be a plain directory name")
+
+
 def _stage_input(files_root: Path, relative: str, cwd: Path) -> None:
     source = files_root / relative
     if not source.exists():
-        raise WorkspaceError(f"input file not found: {source}")
+        raise WorkspaceError(f"input file not found: {relative}")
     resolved_root = files_root.resolve()
     if not source.resolve().is_relative_to(resolved_root):
-        raise WorkspaceError(f"input file {relative!r} resolves outside {files_root}")
+        raise WorkspaceError(f"input file {relative!r} resolves outside the skill directory")
     if Path(relative).parts[:1] == (PACK_DIR,) and Path(relative).parts[1:2] != ("files",):
         raise WorkspaceError(f"input file {relative!r} is inside the pack and cannot be staged")
 
@@ -231,31 +251,48 @@ def _normalise_times(tree: Path) -> None:
             os.utime(path, (STAGED_MTIME, STAGED_MTIME))
 
 
-def collect_outputs(sandbox: Sandbox, run_dir: Path) -> Path:
+@dataclass(frozen=True)
+class Collected:
+    destination: Path
+    state: str
+    uncollected: list[str]
+
+
+def collect_outputs(sandbox: Sandbox, run_dir: Path) -> Collected:
     """Copy the files a run produced into the run directory.
 
     Everything gathered here is graded, so nothing that borrows another file's
-    contents is taken: not a symlink, not a replaced ``outputs/`` directory, and
-    not a hardlink, which has no marker of its own beyond a raised link count.
+    contents is taken: not a symlink, not a replaced ``outputs/`` directory, and not
+    a hardlink, which has no marker of its own beyond a raised link count. What is
+    refused is named rather than dropped -- a run whose whole output was skipped and
+    a run that produced nothing are otherwise the same empty directory.
     """
     destination = run_dir / "outputs"
     destination.mkdir(parents=True, exist_ok=True)
     produced = sandbox.cwd / "outputs"
-    if produced.is_symlink() or not produced.is_dir():
-        return destination
+    if produced.is_symlink():
+        return Collected(destination, "replaced by a symlink", [])
+    if not produced.exists():
+        return Collected(destination, "missing", [])
+    if not produced.is_dir():
+        return Collected(destination, "replaced by a file", [])
 
+    uncollected = []
     for parent, dirs, names in os.walk(produced, followlinks=False):
-        dirs[:] = [d for d in dirs if not (Path(parent) / d).is_symlink()]
+        linked = [d for d in dirs if (Path(parent) / d).is_symlink()]
+        for name in linked:
+            uncollected.append(str((Path(parent) / name).relative_to(produced)) + "/")
+        dirs[:] = [d for d in dirs if d not in linked]
         for name in names:
             source = Path(parent) / name
-            if source.is_symlink() or not source.is_file():
-                continue
-            if source.stat().st_nlink > 1:
+            relative = str(source.relative_to(produced))
+            if source.is_symlink() or not source.is_file() or source.stat().st_nlink > 1:
+                uncollected.append(relative)
                 continue
             target = destination / source.relative_to(produced)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
-    return destination
+    return Collected(destination, "directory", sorted(uncollected))
 
 
 def stray_files(sandbox: Sandbox) -> list[str]:

@@ -10,9 +10,11 @@ naturally quote the forbidden "before" state in prose. Anything the script canno
 verify (expected_output, subjective assertions) is listed under "unverified" for
 the blind judge.
 
-A prohibition is never passed on a file the grader could not read. Absence has to
-be established, not assumed, or a run emitting bytes the grader skips would clear
-every must_not_include for free.
+A prohibition is never passed over a corpus that holds nothing: not a file the
+grader could not read, and not a run that produced no text at all. Absence has to be
+established, not assumed, or a run that died before writing a word would clear every
+must_not_include for free -- and score higher the more prohibitions the case author
+wrote.
 """
 
 import json
@@ -34,6 +36,17 @@ def searchable_files(run_dir: Path, scope: str = "all") -> list[Path]:
 
 def find_string(needle: str, files: list[Path], run_dir: Path) -> dict | None:
     return search(needle, files, run_dir)[0]
+
+
+def has_content(files: list[Path]) -> bool:
+    """Whether there is anything at all to search. An empty transcript is a file."""
+    for path in files:
+        try:
+            if path.stat().st_size:
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def search(needle: str, files: list[Path], run_dir: Path) -> tuple[dict | None, list[str]]:
@@ -80,15 +93,19 @@ def grade_case(case: dict, run_dir: Path) -> dict:
             ),
         })
 
+    content_by_scope = {scope: has_content(files) for scope, files in files_by_scope.items()}
+
     for entry in assertions.get("must_not_include", []):
         needle, scope = assertion_entry(entry)
         files = files_by_scope[scope]
         hit, unreadable = search(needle, files, run_dir)
+        empty = not content_by_scope[scope]
         results.append({
             "text": f"Output does not include: {needle}",
-            "passed": hit is None and not unreadable,
+            "passed": hit is None and not unreadable and not empty,
             "evidence": (
                 f"{hit['file']}:{hit['line']}: {hit['text']}" if hit
+                else "cannot establish absence, the run produced nothing to search" if empty
                 else f"absent from {len(files)} searched file(s)" if not unreadable
                 else f"cannot establish absence, unreadable: {', '.join(unreadable)}"
             ),

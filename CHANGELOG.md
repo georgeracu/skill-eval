@@ -48,3 +48,28 @@ All notable changes to this project are documented here. The format follows
   outside it are recorded as `stray_files` rather than silently uncollected.
 - The staged bundle reaches the run through `--plugin-dir`, verified by a capture pair;
   see `docs/phase-2-findings.md`.
+- Aggregation refuses to score a run the runner wrote down as failed. A timed-out arm
+  otherwise contributed a near-zero pass rate, a duration equal to the timeout and no
+  tokens, publishing the skill as worse, slower and cheaper on the strength of a run that
+  never happened.
+- A prohibition is not passed over a run that produced nothing to search, so a dead run
+  scores zero rather than scoring higher the more prohibitions the case author wrote.
+- Runs are recorded, never fabricated: a timeout reports no duration rather than the
+  timeout value, runtime output goes to `runtime.log` where the grader does not look, a
+  non-zero exit reports its code and keeps stderr, and a run that stopped short of its own
+  answer is a failure rather than a low score.
+- The recorded model is the one that did the work rather than whichever key `modelUsage`
+  listed first, and any exception from staging or the adapter is written down rather than
+  raised past the case.
+- The environment allowlist names variables one at a time: the `ANTHROPIC_*` family
+  includes variables that silently rebind the model, which is what always passing
+  `--model` exists to prevent.
+- A re-run clears its directory first, so it cannot be credited with the previous
+  attempt's outputs or satisfy the manifest gate with the previous attempt's grading.
+- Output that could not be collected is named, and so is an `outputs/` directory that a
+  run replaced, rather than reading as a run that produced nothing.
+- `doctor` names the user-level skills, settings and instruction files that reach both
+  arms, and `preflight` reports `ambient_skill_conflict` when a skill of the target's name
+  is installed for the user — the case where the baseline arm has the skill too and the
+  harness compares the skill with itself. `doctor --bare` checks the isolated mode, which
+  removes all of it but needs an API key.

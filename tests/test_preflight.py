@@ -122,3 +122,18 @@ def test_the_result_serialises_to_json(skill):
 def test_a_skill_directory_under_home_is_accepted(skill, monkeypatch):
     monkeypatch.setenv("HOME", str(skill.parent.parent))
     assert preflight.resolve_skill(skill) == skill.resolve()
+
+
+def test_an_installed_skill_of_the_same_name_is_flagged(skill, monkeypatch, tmp_path):
+    """Runs inherit the operator's home, so the baseline arm would have the skill too
+    and the harness would compare the skill with itself."""
+    home = tmp_path / "home"
+    (home / ".claude" / "skills" / skill.name).mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+
+    assert preflight.run(skill).ambient_skill_conflict is True
+
+
+def test_nothing_installed_is_not_a_conflict(skill, monkeypatch, tmp_path):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "empty-home"))
+    assert preflight.run(skill).ambient_skill_conflict is False

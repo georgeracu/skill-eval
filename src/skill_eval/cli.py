@@ -35,6 +35,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--model",
         help="also spend one very small run on this model to confirm the response shape",
     )
+    health.add_argument(
+        "--bare",
+        action="store_true",
+        help="check the isolated mode, which keeps user-level context out of a run "
+        "but needs an API key because it never reads OAuth or the keychain",
+    )
     health.set_defaults(handler=_doctor)
 
     return parser
@@ -60,7 +66,12 @@ def _snapshot(args: argparse.Namespace) -> int:
 
 
 def _doctor(args: argparse.Namespace) -> int:
-    health = adapters.get(args.adapter).check(model=args.model)
+    options = {"bare": True} if args.bare else {}
+    try:
+        adapter = adapters.get(args.adapter, **options)
+    except TypeError as exc:
+        raise adapters.AdapterError(f"{args.adapter} has no bare mode") from exc
+    health = adapter.check(model=args.model)
     print(json.dumps(health.as_dict(), indent=2))
     return 0 if health.ok else 1
 

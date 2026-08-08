@@ -1,6 +1,8 @@
 """One case, both arms, no model in the loop."""
 
 import json
+import shutil
+from dataclasses import replace
 from random import Random
 
 from skill_eval import benchmark, grade, report, runner, workspace
@@ -227,3 +229,92 @@ def test_staged_inputs_are_not_reported_as_strays(tmp_path):
     )
 
     assert json.loads((record.run_dir / "timing.json").read_text())["stray_files"] == []
+
+
+def test_a_rerun_is_not_credited_with_the_previous_attempt(tmp_path):
+    """The stale outputs would satisfy the assertions and the stale grading.json
+    would satisfy the manifest gate that exists to stop exactly that."""
+    run_dir = tmp_path / "run-1"
+    runner.execute(make_adapter(), CASE, run_dir, model="test-model")
+    (run_dir / "grading.json").write_text('{"assertion_results": []}', encoding="utf-8")
+
+    runner.execute(FakeAdapter({SENT: Canned(text="nothing this time")}), CASE, run_dir, model="m")
+
+    assert not (run_dir / "outputs" / "note.md").exists()
+    assert not (run_dir / "grading.json").exists()
+
+
+def test_runtime_output_is_kept_where_the_grader_does_not_look(tmp_path):
+    class Noisy(FakeAdapter):
+        def run(self, spec):
+            return replace(super().run(spec), diagnostics="error: unknown option")
+
+    adapter = Noisy({SENT: Canned(text="the answer")})
+    record = runner.execute(adapter, CASE, tmp_path / "run-1", model="m")
+
+    assert (record.run_dir / "transcript.md").read_text() == "the answer"
+    assert "unknown option" in (record.run_dir / "runtime.log").read_text()
+    searched = grade.searchable_files(record.run_dir)
+    assert record.run_dir / "transcript.md" in searched
+    assert record.run_dir / "runtime.log" not in searched
+
+
+def test_an_adapter_that_crashes_is_recorded_not_raised(tmp_path):
+    class Crashing:
+        name = "crashing"
+
+        def run(self, spec):
+            raise RuntimeError("index out of range")
+
+    record = runner.execute(Crashing(), CASE, tmp_path / "run-1", model="m")
+
+    assert record.failure == "adapter: RuntimeError: index out of range"
+    assert (record.run_dir / "timing.json").is_file()
+
+
+def test_a_staging_failure_still_leaves_the_three_artefacts(tmp_path):
+    case = dict(CASE, files=["absent.md"])
+
+    record = runner.execute(
+        make_adapter(), case, tmp_path / "run-1", model="m", files_root=tmp_path
+    )
+
+    assert (record.run_dir / "outputs").is_dir()
+    assert (record.run_dir / "transcript.md").is_file()
+    timing = json.loads((record.run_dir / "timing.json").read_text())
+    assert timing["failure"] == "sandbox: input file not found: absent.md"
+    assert "/" not in timing["failure"].split(": ")[-1], "no machine path in a recorded artefact"
+
+
+def test_output_that_could_not_be_collected_is_named(tmp_path):
+    class Sneaky(FakeAdapter):
+        def run(self, spec):
+            outputs = spec.cwd / "outputs"
+            (outputs / "real.md").write_text("mine\n", encoding="utf-8")
+            (outputs / "borrowed.md").symlink_to(spec.cwd / "elsewhere.md")
+            return super().run(spec)
+
+    adapter = Sneaky({SENT: Canned(text="done")})
+    record = runner.execute(adapter, CASE, tmp_path / "run-1", model="m")
+
+    timing = json.loads((record.run_dir / "timing.json").read_text())
+    assert timing["outputs"] == "directory"
+    assert timing["uncollected"] == ["borrowed.md"]
+    assert (record.run_dir / "outputs" / "real.md").is_file()
+
+
+def test_a_replaced_outputs_directory_is_recorded_rather_than_read_as_empty(tmp_path):
+    class Replacing(FakeAdapter):
+        def run(self, spec):
+            result = super().run(spec)
+            outputs = spec.cwd / "outputs"
+            shutil.rmtree(outputs)
+            outputs.write_text("not a directory any more\n", encoding="utf-8")
+            return result
+
+    record = runner.execute(
+        Replacing({SENT: Canned(text="done")}), CASE, tmp_path / "run-1", model="m"
+    )
+
+    timing = json.loads((record.run_dir / "timing.json").read_text())
+    assert timing["outputs"] == "replaced by a file"

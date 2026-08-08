@@ -23,6 +23,7 @@ class Preflight:
     pack_cases: int | None
     pack_error: str | None
     snapshot_present: bool
+    ambient_skill_conflict: bool
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -37,6 +38,20 @@ def resolve_skill(target: Path) -> Path:
     if not (skill / "SKILL.md").is_file():
         raise PreflightError(f"no SKILL.md at the root of {skill}")
     return skill
+
+
+INSTALLED_SKILLS = Path(".claude") / "skills"
+
+
+def ambient_conflict(skill_name: str) -> bool:
+    """Whether a skill of this name is installed for the user.
+
+    Runs inherit the operator's home, so an installed skill of the same name is in
+    front of both arms and the baseline is no longer a baseline: the harness ends up
+    comparing the skill with itself and reporting no effect, which is exactly what a
+    worthless skill looks like.
+    """
+    return (Path.home() / INSTALLED_SKILLS / skill_name).exists()
 
 
 def run(target: Path) -> Preflight:
@@ -73,4 +88,5 @@ def run(target: Path) -> Preflight:
         pack_cases=cases,
         pack_error=error,
         snapshot_present=workspace.snapshot_path(space).is_dir(),
+        ambient_skill_conflict=ambient_conflict(skill.name),
     )

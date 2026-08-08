@@ -120,3 +120,27 @@ def test_write_grading_lands_beside_the_run(run_dir):
     path = grade.write_grading(run_dir, grading)
     assert path == run_dir / "grading.json"
     assert '"passed": 1' in path.read_text(encoding="utf-8")
+
+
+def test_a_prohibition_is_not_passed_over_a_run_that_produced_nothing(tmp_path):
+    """Otherwise a run that died before writing a word scores 3/5 rather than 0/5,
+    and scores higher the more prohibitions the case author wrote."""
+    run_dir = tmp_path / "run-1"
+    run_dir.mkdir()
+    (run_dir / "transcript.md").write_text("", encoding="utf-8")
+    (run_dir / "outputs").mkdir()
+    case = {"assertions": {"must_not_include": ["tabs", "TODO", "deleted"]}}
+
+    grading = grade.grade_case(case, run_dir)
+
+    assert grading["summary"]["passed"] == 0
+    assert "produced nothing to search" in grading["assertion_results"][0]["evidence"]
+
+
+def test_a_prohibition_still_passes_over_real_output(tmp_path):
+    run_dir = tmp_path / "run-1"
+    run_dir.mkdir()
+    (run_dir / "transcript.md").write_text("a clean answer\n", encoding="utf-8")
+    case = {"assertions": {"must_not_include": ["tabs"]}}
+
+    assert grade.grade_case(case, run_dir)["summary"]["passed"] == 1

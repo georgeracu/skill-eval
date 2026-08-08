@@ -54,7 +54,6 @@ class FakeAdapter:
 
         if canned.mode == "timeout":
             return RunResult(
-                duration_ms=int(spec.timeout_seconds * 1000),
                 failure=f"timed out after {spec.timeout_seconds:g}s",
                 model=spec.model,
                 model_canonical=spec.model,

@@ -135,4 +135,21 @@ def test_a_denied_run_records_the_denial_not_just_the_reason(tmp_path):
     adapter = FakeAdapter({"format the note": Canned(text="x", mode="denied")})
     result = adapter.run(spec(tmp_path))
     assert result.permission_denials
-    assert result.timing()["permission_denials"] == 1
+    assert result.timing()["permission_denials"] == ["Write"]
+
+
+def test_timing_carries_what_would_explain_a_failure():
+    timing = RunResult(
+        stderr="Credit balance is too low", stop_reason="max_tokens", exit_code=3, num_turns=4
+    ).timing()
+    assert timing["stderr"] == "Credit balance is too low"
+    assert timing["stop_reason"] == "max_tokens"
+    assert timing["exit_code"] == 3
+    assert timing["num_turns"] == 4
+
+
+def test_a_timed_out_run_reports_no_duration_rather_than_the_timeout(tmp_path):
+    adapter = FakeAdapter({"format the note": Canned(mode="timeout")})
+    result = adapter.run(spec(tmp_path, timeout_seconds=900))
+    assert result.duration_ms == 0, "the timeout is a setting, not a measurement"
+    assert result.total_tokens == 0

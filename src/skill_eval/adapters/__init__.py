@@ -72,9 +72,19 @@ class RunSpec:
 @dataclass(frozen=True)
 class RunResult:
     """What came back. ``failure`` set means the run is not scoreable, whether it
-    timed out, exited non-zero, or completed while being denied a tool it needed."""
+    timed out, exited non-zero, stopped short of its own answer, or completed while
+    being denied a tool it needed.
+
+    ``text`` is the model's answer and only ever that. Anything the runtime itself
+    printed goes in ``diagnostics``, which is written where the grader does not look:
+    runtime chatter is arm-correlated -- only the skill arms pass ``--plugin-dir`` --
+    so a complaint about that flag in a graded file is a configuration label in
+    everything but name.
+    """
 
     text: str = ""
+    diagnostics: str = ""
+    stderr: str = ""
     duration_ms: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
@@ -83,8 +93,16 @@ class RunResult:
     cost_usd: float | None = None
     permission_denials: list = field(default_factory=list)
     exit_code: int = 0
+    stop_reason: str | None = None
+    subtype: str | None = None
+    num_turns: int | None = None
+    duration_api_ms: int | None = None
     failure: str | None = None
     raw: dict = field(default_factory=dict)
+
+    @property
+    def denied_tools(self) -> list[str]:
+        return sorted({denial.get("tool_name", "unknown") for denial in self.permission_denials})
 
     @property
     def ok(self) -> bool:
@@ -95,17 +113,28 @@ class RunResult:
         return self.input_tokens + self.output_tokens
 
     def timing(self) -> dict:
-        """The per-run record. Carries the failure so an aggregate cannot read a
-        timed-out run as a run that simply scored nothing."""
+        """The per-run record.
+
+        ``failure`` is the field aggregation refuses to score past, so everything
+        that could explain a failure is recorded beside it rather than collapsed
+        into a count: which tools were denied, how the run stopped, what the runtime
+        said on the way out.
+        """
         return {
             "duration_ms": self.duration_ms,
+            "duration_api_ms": self.duration_api_ms,
             "total_tokens": self.total_tokens,
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
             "cost_usd": self.cost_usd,
             "model": self.model,
             "model_canonical": self.model_canonical,
-            "permission_denials": len(self.permission_denials),
+            "exit_code": self.exit_code,
+            "stop_reason": self.stop_reason,
+            "subtype": self.subtype,
+            "num_turns": self.num_turns,
+            "permission_denials": self.denied_tools,
+            "stderr": self.stderr[-500:],
             "failure": self.failure,
         }
 
@@ -140,7 +169,7 @@ class Health:
 class Adapter(Protocol):
     name: str
 
-    def check(self) -> Health: ...
+    def check(self, model: str | None = None) -> Health: ...
 
     def run(self, spec: RunSpec) -> RunResult: ...
 
