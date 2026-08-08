@@ -19,6 +19,7 @@ class Preflight:
     workspace_created: bool
     next_iteration: int
     pack_present: bool
+    pack_valid: bool
     pack_cases: int | None
     pack_error: str | None
     snapshot_present: bool
@@ -68,6 +69,7 @@ def run(target: Path) -> Preflight:
         workspace_created=created,
         next_iteration=workspace.next_iteration(space),
         pack_present=path.is_file(),
+        pack_valid=cases is not None,
         pack_cases=cases,
         pack_error=error,
         snapshot_present=workspace.snapshot_path(space).is_dir(),

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .benchmark import METRICS
 
+DEFAULT_FORMAT = "+.4f"
 DELTA_FORMAT = {"pass_rate": "+.4f", "time_seconds": "+.2f", "tokens": "+,.0f"}
 
 PROVENANCE_ORDER = (
@@ -64,13 +65,16 @@ def _summary(benchmark: dict) -> list[str]:
         cells = []
         for metric in METRICS:
             block = stats.get(metric)
-            cells.append(f"{block['mean']} (±{block['stddev']})" if block else "—")
+            cells.append(f"{block['mean']} (±{block['stddev']}, n={block['n']})" if block else "—")
         lines.append(f"| {config} | {cells[0]} | {cells[1]} | {cells[2]} |")
 
     delta = summary.get("delta")
     if delta:
-        lines += ["", f"**Delta (with_skill − {baseline}):** " + ", ".join(
-            f"{metric} {value:{DELTA_FORMAT[metric]}}" for metric, value in delta.items())]
+        rendered = ", ".join(
+            f"{metric} {value:{DELTA_FORMAT.get(metric, DEFAULT_FORMAT)}}"
+            for metric, value in delta.items()
+        )
+        lines += ["", f"**Delta (with_skill − {baseline}):** {rendered}"]
     return lines + [""]
 
 

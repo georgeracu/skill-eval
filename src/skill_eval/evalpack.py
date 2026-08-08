@@ -1,7 +1,8 @@
 """Load and schema-check a target skill's eval pack.
 
-The pack is the one file a human signs off on, so a malformed pack is refused
-with the offending case named rather than half-run.
+The pack is the one file a human signs off on and the only place case content is
+checked before it becomes a filesystem path, so a malformed pack is refused with
+the offending case named rather than half-run.
 """
 
 import json
@@ -11,6 +12,8 @@ from . import SkillEvalError
 
 SCOPES = ("all", "outputs")
 ASSERTION_GROUPS = ("must_include", "must_not_include")
+PACK_DIR = "evals"
+PACK_FILES_DIR = "files"
 
 
 class EvalPackError(SkillEvalError):
@@ -18,7 +21,7 @@ class EvalPackError(SkillEvalError):
 
 
 def pack_path(skill_path: Path) -> Path:
-    return skill_path / "evals" / "evals.json"
+    return skill_path / PACK_DIR / "evals.json"
 
 
 def load(path: Path) -> dict:
@@ -71,7 +74,7 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
         if not isinstance(value, str) or not value.strip():
             raise EvalPackError(f"{where}: {field} must be a non-empty string")
 
-    _validate_paths(case.get("files", []), where, "files")
+    _validate_paths(case.get("files", []), where, "files", stageable=True)
     _validate_paths(case.get("expected_files", []), where, "expected_files")
 
     assertions = case.get("assertions", {})
@@ -89,31 +92,48 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
 
 
 def _validate_assertion(entry: object, where: str, group: str) -> None:
-    if isinstance(entry, str):
-        if not entry.strip():
-            raise EvalPackError(f"{where}: {group} contains an empty string")
-        return
-    if not isinstance(entry, dict):
+    if isinstance(entry, dict):
+        text = entry.get("text")
+        scope = entry.get("scope", "all")
+        if scope not in SCOPES:
+            raise EvalPackError(f"{where}: {group} entry has unknown scope {scope!r}")
+    elif isinstance(entry, str):
+        text = entry
+    else:
         raise EvalPackError(f"{where}: {group} entries must be a string or an object")
-    text = entry.get("text")
+
     if not isinstance(text, str) or not text.strip():
         raise EvalPackError(f"{where}: {group} entry has no text")
-    scope = entry.get("scope", "all")
-    if scope not in SCOPES:
-        raise EvalPackError(f"{where}: {group} entry has unknown scope {scope!r}")
+    if "\n" in text:
+        raise EvalPackError(
+            f"{where}: {group} entry spans lines; the grader matches within one line, "
+            "so split it into one assertion per line"
+        )
 
 
-def _validate_paths(values: object, where: str, field: str) -> None:
+def _validate_paths(values: object, where: str, field: str, stageable: bool = False) -> None:
     if not isinstance(values, list):
         raise EvalPackError(f"{where}: {field} must be a list")
     for value in values:
         if not isinstance(value, str) or not value.strip():
             raise EvalPackError(f"{where}: {field} entries must be non-empty strings")
+        if "\x00" in value:
+            raise EvalPackError(f"{where}: {field} entry contains a null byte")
+        if "\\" in value:
+            raise EvalPackError(f"{where}: {field} entry {value!r} must use / as the separator")
+
         parts = PurePosixPath(value)
         windows = PureWindowsPath(value)
         if parts.is_absolute() or ".." in parts.parts or windows.is_absolute() or windows.drive:
             raise EvalPackError(
                 f"{where}: {field} entry {value!r} must stay inside the skill directory"
             )
-        if "\\" in value:
-            raise EvalPackError(f"{where}: {field} entry {value!r} must use / as the separator")
+        named = [part for part in parts.parts if part != "."]
+        if not named:
+            raise EvalPackError(f"{where}: {field} entry {value!r} names nothing")
+        if stageable and named[0] == PACK_DIR and named[1:2] != [PACK_FILES_DIR]:
+            raise EvalPackError(
+                f"{where}: {field} entry {value!r} is inside the pack; only "
+                f"{PACK_DIR}/{PACK_FILES_DIR}/ may be staged, or a run would be handed "
+                "the assertions it is about to be graded on"
+            )

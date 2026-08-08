@@ -1,9 +1,11 @@
 """Workspace, iteration, and sandbox layout.
 
-Directory names are the blindness mechanism: cases are ``eval-<id>`` and runs
-are ``run-1`` / ``run-2``, so neither a runner nor the operator can read the arm
-of the comparison from a path. The mapping lives in ``manifest.json``, which is
-written only once every run in the case has been graded.
+Directory names hide the arm from the operator: cases are ``eval-<id>`` and runs
+are ``run-1`` / ``run-2``, so the mapping to a configuration exists only in
+``manifest.json``, which is written once every run in the case has been graded.
+A with-skill run can of course tell it has a skill; what it must not be able to
+tell is whether that skill is the current one or the snapshot it is being
+compared against, which is why staging normalises the name and the timestamps.
 """
 
 import json
@@ -16,6 +18,7 @@ from pathlib import Path
 from random import Random
 
 from . import SkillEvalError
+from .evalpack import PACK_DIR
 
 WORKSPACE_SUFFIX = "-workspace"
 ITERATION_PREFIX = "iteration-"
@@ -26,7 +29,10 @@ MANIFEST = "manifest.json"
 GRADING = "grading.json"
 JUDGE_GRADING = "judge_grading.json"
 TIMING = "timing.json"
-PACK_DIR = "evals"
+
+STAGED_MTIME = 946684800.0
+"""2000-01-01Z. Staged bundles get one timestamp, because otherwise the current
+skill carries newer mtimes than its snapshot and a run can stat its way to the arm."""
 
 _ITERATION = re.compile(rf"^{ITERATION_PREFIX}(\d+)$")
 _CASE = re.compile(rf"^{CASE_PREFIX}(\d+)$")
@@ -80,6 +86,10 @@ def existing_run_dirs(case: Path) -> list[Path]:
     return [path for _, path in sorted(found)]
 
 
+def is_run_name(name: str) -> bool:
+    return _RUN.match(name) is not None
+
+
 def assign_arms(configs: list[str], rng: Random) -> dict[str, str]:
     """Map run directory names to configurations.
 
@@ -109,13 +119,12 @@ def build_sandbox(
 
     The staged skill copy sits beside the working directory rather than inside it,
     so under ``acceptEdits`` a run cannot write to the bundle it is being measured
-    on. Its ``evals/`` directory is left behind: the pack holds every assertion
-    string and the expected output, so staging it would hand the with-skill arm the
-    answer key and inflate the one number the harness exists to produce.
+    on. The bundle's top-level ``evals/`` is left behind, because the pack holds
+    every assertion string and the expected output.
 
     ``skill_name`` is required alongside a bundle and is the name the staged copy
-    takes, because the bundle's own directory name gives the arm away -- an
-    old-skill run would otherwise be staged under ``skill-snapshot``.
+    takes, because the bundle's own directory name gives the arm away: an old-skill
+    run would otherwise be staged under ``skill-snapshot``.
     """
     if skill_bundle is not None and not skill_name:
         raise WorkspaceError("staging a skill bundle needs an arm-independent skill_name")
@@ -127,46 +136,107 @@ def build_sandbox(
     for relative in files:
         if files_root is None:
             raise WorkspaceError("case declares input files but no root to copy them from")
-        source = files_root / relative
-        if not source.exists():
-            raise WorkspaceError(f"input file not found: {source}")
-        if not source.resolve().is_relative_to(files_root.resolve()):
-            raise WorkspaceError(f"input file {relative!r} resolves outside {files_root}")
-        destination = cwd / Path(relative).name
-        if destination.exists():
-            raise WorkspaceError(f"two input files would both land at {destination.name}")
-        if source.is_dir():
-            shutil.copytree(source, destination, symlinks=True)
-        else:
-            shutil.copy2(source, destination)
+        _stage_input(files_root, relative, cwd)
 
     skill_dir = None
     if skill_bundle is not None:
         skill_dir = root / "skill" / skill_name
-        shutil.copytree(
-            skill_bundle, skill_dir, symlinks=True, ignore=shutil.ignore_patterns(PACK_DIR)
-        )
+        shutil.copytree(skill_bundle, skill_dir, symlinks=True, ignore=_ignore_pack(skill_bundle))
+        _prune_escaping_links(skill_dir, skill_dir)
+        _normalise_times(skill_dir)
 
     return Sandbox(root=root, cwd=cwd, skill_dir=skill_dir)
 
 
-def collect_outputs(sandbox: Sandbox, run_dir: Path) -> Path:
-    """Copy the files a run produced into the run directory, symlinks excluded.
+def _stage_input(files_root: Path, relative: str, cwd: Path) -> None:
+    source = files_root / relative
+    if not source.exists():
+        raise WorkspaceError(f"input file not found: {source}")
+    resolved_root = files_root.resolve()
+    if not source.resolve().is_relative_to(resolved_root):
+        raise WorkspaceError(f"input file {relative!r} resolves outside {files_root}")
+    if Path(relative).parts[:1] == (PACK_DIR,) and Path(relative).parts[1:2] != ("files",):
+        raise WorkspaceError(f"input file {relative!r} is inside the pack and cannot be staged")
 
-    Everything gathered here is read by the grader, so a link is not followed: a
-    run that pointed ``outputs/answer.md`` at something outside its working
-    directory would otherwise have that file's contents graded as its own output.
+    destination = cwd / Path(relative).name
+    if destination.exists():
+        raise WorkspaceError(f"two input files would both land at {destination.name}")
+    if source.is_dir():
+        shutil.copytree(source, destination, symlinks=True)
+        _prune_escaping_links(destination, destination)
+    else:
+        shutil.copy2(source, destination)
+
+
+def _ignore_pack(bundle: Path):
+    """Drop the pack directory at the bundle root only.
+
+    ``shutil.ignore_patterns`` matches every entry of that name at every depth, so
+    it would also strip an unrelated nested ``evals/`` and measure the with-skill
+    arm on a mutilated copy of the skill.
+    """
+    root = str(bundle)
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        if os.path.abspath(directory) != os.path.abspath(root):
+            return set()
+        return {name for name in names if name == PACK_DIR and (Path(directory) / name).is_dir()}
+
+    return ignore
+
+
+def _prune_escaping_links(tree: Path, boundary: Path) -> None:
+    """Remove staged symlinks that resolve outside the tree they were copied from.
+
+    Preserving links rather than dereferencing them stops the harness pulling
+    outside content in, but the link itself is still live for the run that reads
+    it -- which is how the pack came back through a bundle that excluded it.
+    """
+    limit = boundary.resolve()
+    for parent, dirs, names in os.walk(tree, followlinks=False):
+        for name in list(dirs) + names:
+            path = Path(parent) / name
+            if not path.is_symlink():
+                continue
+            try:
+                escapes = not path.resolve().is_relative_to(limit)
+            except OSError:
+                escapes = True
+            if escapes:
+                path.unlink()
+                if name in dirs:
+                    dirs.remove(name)
+
+
+def _normalise_times(tree: Path) -> None:
+    for parent, dirs, names in os.walk(tree, followlinks=False):
+        for name in list(dirs) + names + [""]:
+            path = Path(parent) / name if name else Path(parent)
+            if path.is_symlink():
+                continue
+            os.utime(path, (STAGED_MTIME, STAGED_MTIME))
+
+
+def collect_outputs(sandbox: Sandbox, run_dir: Path) -> Path:
+    """Copy the files a run produced into the run directory.
+
+    Everything gathered here is graded, so nothing that borrows another file's
+    contents is taken: not a symlink, not a replaced ``outputs/`` directory, and
+    not a hardlink, which has no marker of its own beyond a raised link count.
     """
     destination = run_dir / "outputs"
     destination.mkdir(parents=True, exist_ok=True)
     produced = sandbox.cwd / "outputs"
-    if not produced.is_dir():
+    if produced.is_symlink() or not produced.is_dir():
         return destination
 
-    for parent, _, names in os.walk(produced, followlinks=False):
+    for parent, dirs, names in os.walk(produced, followlinks=False):
+        dirs[:] = [d for d in dirs if not (Path(parent) / d).is_symlink()]
         for name in names:
             source = Path(parent) / name
             if source.is_symlink() or not source.is_file():
+                continue
+            if source.stat().st_nlink > 1:
                 continue
             target = destination / source.relative_to(produced)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -194,7 +264,7 @@ def write_manifest(case: Path, slug: str, arms: dict[str, str]) -> Path:
         raise WorkspaceError(
             f"{case.name}: {', '.join(unnamed)} present but not named in the arm assignment"
         )
-    ungraded = sorted(name for name in on_disk if not _is_graded(case / name))
+    ungraded = sorted(name for name in on_disk if not is_graded(case / name))
     if ungraded or not on_disk:
         missing = ", ".join(ungraded) or "no runs at all"
         raise WorkspaceError(f"{case.name}: refusing to write the manifest, {missing} not graded")
@@ -204,22 +274,28 @@ def write_manifest(case: Path, slug: str, arms: dict[str, str]) -> Path:
     return path
 
 
-def _is_graded(run_dir: Path) -> bool:
+def is_graded(run_dir: Path) -> bool:
     path = run_dir / GRADING
     if not path.is_file():
         return False
     try:
-        return "assertion_results" in json.loads(path.read_text(encoding="utf-8"))
+        grading = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return False
+    return isinstance(grading, dict) and isinstance(grading.get("assertion_results"), list)
 
 
 def snapshot(skill_path: Path, workspace: Path) -> Path:
     destination = workspace / SNAPSHOT_DIR
-    if destination.exists():
-        shutil.rmtree(destination)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(skill_path, destination, symlinks=True)
+    try:
+        if destination.is_symlink() or destination.is_file():
+            destination.unlink()
+        elif destination.is_dir():
+            shutil.rmtree(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(skill_path, destination, symlinks=True)
+    except OSError as exc:
+        raise WorkspaceError(f"cannot write the snapshot at {destination}: {exc}") from exc
     return destination
 
 

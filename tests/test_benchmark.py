@@ -177,3 +177,95 @@ def test_write_lands_benchmark_json(iteration):
     path = benchmark.write(iteration, benchmark.aggregate(iteration))
     assert path == iteration / "benchmark.json"
     assert json.loads(path.read_text(encoding="utf-8"))["baseline"] == "without_skill"
+
+
+def accounted_for(iteration, result):
+    """Every eval-* entry on disk is either scored or named as incomplete."""
+    on_disk = {p.name for p in iteration.glob("eval-*")}
+    return len(result["cases"]) + len(result["cases_incomplete"]) == len(on_disk)
+
+
+def test_cases_comparing_different_arms_are_not_averaged_together(iteration):
+    build_two_cases(iteration)
+    lone = iteration / "eval-3"
+    write_run(lone, "run-1", 4, 0)
+    write_manifest(lone, "lone-arm", {"run-1": "with_skill"})
+
+    result = benchmark.aggregate(iteration)
+    assert result["cases_incomplete"] == ["eval-3"]
+    assert "lone-arm" not in result["cases"]
+    assert result["run_summary"]["with_skill"]["pass_rate"]["n"] == 2
+    assert result["run_summary"]["without_skill"]["pass_rate"]["n"] == 2
+    assert accounted_for(iteration, result)
+
+
+def test_a_metric_missing_from_one_arm_yields_no_delta_for_it(iteration):
+    case1 = iteration / "eval-1"
+    write_run(case1, "run-1", 2, 0, duration_ms=1000, tokens=100)
+    write_run(case1, "run-2", 1, 1, duration_ms=9000, tokens=900)
+    write_manifest(case1, "one", {"run-1": "with_skill", "run-2": "without_skill"})
+    case2 = iteration / "eval-2"
+    write_run(case2, "run-1", 2, 0, duration_ms=1000, tokens=100)
+    write_run(case2, "run-2", 1, 1)
+    write_manifest(case2, "two", {"run-1": "with_skill", "run-2": "without_skill"})
+
+    summary = benchmark.aggregate(iteration)["run_summary"]
+    assert summary["with_skill"]["time_seconds"]["n"] == 2
+    assert summary["without_skill"]["time_seconds"]["n"] == 1
+    assert "time_seconds" not in summary["delta"]
+    assert summary["delta"]["pass_rate"] == 0.5
+
+
+@pytest.mark.parametrize("payload", ["5", "null", '{"assertion_results": null}', '"text"'])
+def test_a_grading_of_the_wrong_shape_costs_one_case_not_the_iteration(iteration, payload):
+    build_two_cases(iteration)
+    (iteration / "eval-1" / "run-1" / "grading.json").write_text(payload, encoding="utf-8")
+    result = benchmark.aggregate(iteration)
+    assert result["cases_incomplete"] == ["eval-1"]
+    assert "edge-case" in result["cases"]
+    assert accounted_for(iteration, result)
+
+
+def test_a_run_directory_the_manifest_never_named_makes_the_case_incomplete(iteration):
+    build_two_cases(iteration)
+    write_run(iteration / "eval-1", "run-3", 4, 0)
+    result = benchmark.aggregate(iteration)
+    assert result["cases_incomplete"] == ["eval-1"]
+    assert accounted_for(iteration, result)
+
+
+def test_a_slug_that_collides_with_a_disambiguated_slug_still_survives(iteration):
+    for case_id, slug in ((5, "bar"), (7, "bar (eval-9)"), (9, "bar")):
+        case = iteration / f"eval-{case_id}"
+        write_run(case, "run-1", 1, 0)
+        write_manifest(case, slug, {"run-1": "with_skill"})
+    result = benchmark.aggregate(iteration)
+    assert len(result["cases"]) == 3
+    assert accounted_for(iteration, result)
+
+
+def test_a_manifest_slug_that_is_not_a_string_falls_back_to_the_directory(iteration):
+    case = iteration / "eval-1"
+    write_run(case, "run-1", 1, 0)
+    (case / "manifest.json").write_text(
+        json.dumps({"slug": ["not", "a", "string"], "run-1": "with_skill"}), encoding="utf-8"
+    )
+    assert list(benchmark.aggregate(iteration)["cases"]) == ["eval-1"]
+
+
+def test_a_manifest_key_that_is_not_a_run_is_ignored(iteration):
+    case = iteration / "eval-1"
+    write_run(case, "run-1", 1, 0)
+    (case / "manifest.json").write_text(
+        json.dumps({"run-1": "with_skill", "slug": "without_skill"}), encoding="utf-8"
+    )
+    cases = benchmark.aggregate(iteration)["cases"]
+    assert [list(runs) for runs in cases.values()] == [["with_skill"]]
+
+
+def test_a_file_named_like_a_case_is_named_not_ignored(iteration):
+    build_two_cases(iteration)
+    (iteration / "eval-9").write_text("stray\n", encoding="utf-8")
+    result = benchmark.aggregate(iteration)
+    assert "eval-9" in result["cases_incomplete"]
+    assert accounted_for(iteration, result)

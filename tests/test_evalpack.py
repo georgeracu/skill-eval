@@ -107,3 +107,30 @@ def test_case_by_id_finds_and_refuses():
     assert evalpack.case_by_id(loaded, 3)["prompt"] == "do the thing"
     with pytest.raises(evalpack.EvalPackError, match="case id 9"):
         evalpack.case_by_id(loaded, 9)
+
+
+def test_multi_line_assertions_are_refused():
+    case = minimal_case(assertions={"must_include": ["line one\nline two"]})
+    with pytest.raises(evalpack.EvalPackError, match="spans lines"):
+        evalpack.validate(pack(case))
+
+
+@pytest.mark.parametrize("bad", ["evals/evals.json", "evals", "evals/results/iteration-1.md"])
+def test_files_may_not_name_the_pack(bad):
+    with pytest.raises(evalpack.EvalPackError, match="inside the pack"):
+        evalpack.validate(pack(minimal_case(files=[bad])))
+
+
+def test_the_conventional_fixture_location_is_still_allowed():
+    evalpack.validate(pack(minimal_case(files=["evals/files/example-formatter"])))
+
+
+@pytest.mark.parametrize("bad", [".", "./."])
+def test_a_path_naming_nothing_is_refused(bad):
+    with pytest.raises(evalpack.EvalPackError, match="names nothing"):
+        evalpack.validate(pack(minimal_case(files=[bad])))
+
+
+def test_a_null_byte_is_refused_before_it_reaches_the_filesystem():
+    with pytest.raises(evalpack.EvalPackError, match="null byte"):
+        evalpack.validate(pack(minimal_case(files=["a\x00b"])))

@@ -25,5 +25,11 @@ All notable changes to this project are documented here. The format follows
 - The staged skill copy excludes the target's `evals/` directory. The pack holds
   every assertion string and the expected output, so staging it would hand the
   with-skill arm the answer key.
-- Output collection ignores symlinks, so a run cannot have a file outside its
-  working directory graded as its own output.
+- Output collection takes only files a run genuinely produced: not a symlink, not a
+  replaced `outputs/` directory, and not a hardlink, none of which the run wrote.
+- Staging drops any link that resolves outside the tree it was copied from, strips
+  only the bundle's top-level `evals/`, and normalises timestamps so the current
+  skill cannot be told from its snapshot by mtime.
+- A delta is reported only between two statistics drawn from the same number of
+  runs, and every stat block carries its `n`.
+- A prohibition is never recorded as passed on a file the grader could not read.

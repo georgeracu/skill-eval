@@ -112,19 +112,44 @@ def test_an_input_symlinked_out_of_the_skill_is_refused(tmp_path):
         workspace.build_sandbox(files_root, ["note.md"])
 
 
-def test_a_symlink_nested_in_an_input_directory_is_not_dereferenced(tmp_path):
+def test_a_symlink_nested_in_an_input_directory_is_dropped(tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "secret.txt").write_text("credentials\n", encoding="utf-8")
     files_root = tmp_path / "skill"
     (files_root / "inputs").mkdir(parents=True)
     (files_root / "inputs" / "link.txt").symlink_to(outside / "secret.txt")
+    (files_root / "inputs" / "kept.md").write_text("fine\n", encoding="utf-8")
 
     sandbox = workspace.build_sandbox(files_root, ["inputs"])
     try:
-        assert (sandbox.cwd / "inputs" / "link.txt").is_symlink()
+        assert not (sandbox.cwd / "inputs" / "link.txt").exists()
+        assert (sandbox.cwd / "inputs" / "kept.md").is_file()
     finally:
         workspace.teardown(sandbox)
+
+
+def test_a_relative_link_within_an_input_directory_survives(tmp_path):
+    files_root = tmp_path / "skill"
+    (files_root / "inputs").mkdir(parents=True)
+    (files_root / "inputs" / "real.md").write_text("content\n", encoding="utf-8")
+    (files_root / "inputs" / "alias.md").symlink_to("real.md")
+
+    sandbox = workspace.build_sandbox(files_root, ["inputs"])
+    try:
+        alias = sandbox.cwd / "inputs" / "alias.md"
+        assert alias.is_symlink()
+        assert alias.read_text(encoding="utf-8") == "content\n"
+    finally:
+        workspace.teardown(sandbox)
+
+
+def test_an_input_inside_the_pack_is_refused(tmp_path):
+    files_root = tmp_path / "skill"
+    (files_root / "evals").mkdir(parents=True)
+    (files_root / "evals" / "evals.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(workspace.WorkspaceError, match="inside the pack"):
+        workspace.build_sandbox(files_root, ["evals/evals.json"])
 
 
 def test_staged_skill_sits_outside_the_working_directory(tmp_path):
@@ -162,10 +187,54 @@ def test_staging_a_bundle_without_a_name_is_refused(tmp_path):
         workspace.build_sandbox(skill_bundle=make_bundle(tmp_path))
 
 
+def test_a_link_in_the_bundle_cannot_smuggle_the_pack_back_in(tmp_path):
+    bundle = make_bundle(tmp_path)
+    (bundle / "docs").mkdir()
+    (bundle / "docs" / "reference.json").symlink_to(bundle / "evals" / "evals.json")
+
+    sandbox = workspace.build_sandbox(skill_bundle=bundle, skill_name="example-formatter")
+    try:
+        assert not (sandbox.skill_dir / "docs" / "reference.json").exists()
+        assert "the answer key" not in _all_text(sandbox.root)
+    finally:
+        workspace.teardown(sandbox)
+
+
+def test_only_the_top_level_pack_is_stripped_from_the_bundle(tmp_path):
+    bundle = make_bundle(tmp_path)
+    (bundle / "reference" / "evals").mkdir(parents=True)
+    (bundle / "reference" / "evals" / "guide.md").write_text("how to\n", encoding="utf-8")
+    (bundle / "lib").mkdir()
+    (bundle / "lib" / "evals").write_text("a file, not the pack\n", encoding="utf-8")
+
+    sandbox = workspace.build_sandbox(skill_bundle=bundle, skill_name="example-formatter")
+    try:
+        assert (sandbox.skill_dir / "reference" / "evals" / "guide.md").is_file()
+        assert (sandbox.skill_dir / "lib" / "evals").is_file()
+        assert not (sandbox.skill_dir / "evals").exists()
+    finally:
+        workspace.teardown(sandbox)
+
+
+def test_the_staged_bundle_carries_one_timestamp(tmp_path):
+    bundle = make_bundle(tmp_path)
+    (bundle / "recent.md").write_text("edited just now\n", encoding="utf-8")
+    import os
+    os.utime(bundle / "SKILL.md", (1000, 1000))
+
+    sandbox = workspace.build_sandbox(skill_bundle=bundle, skill_name="example-formatter")
+    try:
+        times = {p.stat().st_mtime for p in sandbox.skill_dir.rglob("*")}
+        assert times == {workspace.STAGED_MTIME}
+    finally:
+        workspace.teardown(sandbox)
+
+
 def _all_text(root):
+    """Follows links deliberately: a live link to the pack is the leak, not a decoy."""
     parts = []
     for path in root.rglob("*"):
-        if path.is_file() and not path.is_symlink():
+        if path.is_file():
             parts.append(path.read_text(encoding="utf-8", errors="ignore"))
     return "\n".join(parts)
 
@@ -183,15 +252,36 @@ def test_collect_outputs_copies_produced_files(tmp_path):
         workspace.teardown(sandbox)
 
 
-def test_collect_outputs_does_not_follow_a_link_a_run_planted(tmp_path):
-    elsewhere = tmp_path / "elsewhere.md"
+def plant(sandbox, elsewhere, kind):
+    outputs = sandbox.cwd / "outputs"
+    if kind == "symlinked file":
+        (outputs / "answer.md").symlink_to(elsewhere)
+    elif kind == "symlinked subdirectory":
+        (outputs / "sub").symlink_to(elsewhere.parent, target_is_directory=True)
+    elif kind == "replaced outputs directory":
+        outputs.rmdir()
+        outputs.symlink_to(elsewhere.parent, target_is_directory=True)
+    elif kind == "hardlink":
+        import os
+        os.link(elsewhere, outputs / "answer.md")
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["symlinked file", "symlinked subdirectory", "replaced outputs directory", "hardlink"],
+)
+def test_collect_outputs_grades_no_file_a_run_only_borrowed(tmp_path, kind):
+    elsewhere = tmp_path / "elsewhere" / "someone-elses-work.md"
+    elsewhere.parent.mkdir()
     elsewhere.write_text("the answer key\n", encoding="utf-8")
+
     sandbox = workspace.build_sandbox()
     try:
-        (sandbox.cwd / "outputs" / "answer.md").symlink_to(elsewhere)
+        plant(sandbox, elsewhere, kind)
         run_dir = tmp_path / "run-1"
         workspace.collect_outputs(sandbox, run_dir)
-        assert not (run_dir / "outputs" / "answer.md").exists()
+        collected = [p for p in (run_dir / "outputs").rglob("*") if p.is_file()]
+        assert collected == [], f"{kind} leaked {collected}"
     finally:
         workspace.teardown(sandbox)
 
@@ -235,10 +325,13 @@ def test_an_empty_arm_assignment_is_refused(tmp_path):
         workspace.write_manifest(case, "happy-path", {})
 
 
-def test_a_half_written_grading_file_does_not_count_as_graded(tmp_path):
+@pytest.mark.parametrize(
+    "payload", ["{ truncated", "5", "null", '{"assertion_results": null}', '{"other": []}']
+)
+def test_a_file_that_is_not_a_grading_does_not_count_as_graded(tmp_path, payload):
     case = tmp_path / "eval-1"
     graded(case, "run-1")
-    (case / "run-1" / "grading.json").write_text("{ truncated", encoding="utf-8")
+    (case / "run-1" / "grading.json").write_text(payload, encoding="utf-8")
     with pytest.raises(workspace.WorkspaceError, match="run-1 not graded"):
         workspace.write_manifest(case, "happy-path", {"run-1": "with_skill"})
 

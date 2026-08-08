@@ -93,6 +93,7 @@ def test_a_valid_pack_is_counted(skill):
     write_pack(skill, valid_pack(cases=3))
     result = preflight.run(skill)
     assert result.pack_present
+    assert result.pack_valid
     assert result.pack_cases == 3
     assert result.pack_error is None
 
@@ -101,6 +102,7 @@ def test_a_malformed_pack_is_reported_not_raised(skill):
     write_pack(skill, {"skill_name": "example-formatter", "evals": []})
     result = preflight.run(skill)
     assert result.pack_present
+    assert not result.pack_valid
     assert result.pack_cases is None
     assert "non-empty list" in result.pack_error
 
@@ -115,3 +117,8 @@ def test_the_result_serialises_to_json(skill):
     assert json.loads(json.dumps(preflight.run(skill).as_dict()))["skill_name"] == (
         "example-formatter"
     )
+
+
+def test_a_skill_directory_under_home_is_accepted(skill, monkeypatch):
+    monkeypatch.setenv("HOME", str(skill.parent.parent))
+    assert preflight.resolve_skill(skill) == skill.resolve()

@@ -83,10 +83,36 @@ def test_scoped_must_include_requires_hit_in_outputs(run_dir):
     assert not grade.grade_case(case, run_dir)["assertion_results"][0]["passed"]
 
 
-def test_binary_output_files_are_skipped(run_dir):
-    (run_dir / "outputs" / "blob.bin").write_bytes(b"\xff\xfe\x00Release notes")
-    grading = grade.grade_case({"assertions": {"must_not_include": ["nowhere"]}}, run_dir)
-    assert grading["assertion_results"][0]["passed"]
+def test_undecodable_bytes_are_searched_rather_than_skipped(run_dir):
+    (run_dir / "outputs" / "blob.bin").write_bytes(b"\xff\xfe\x00FORBIDDEN")
+    grading = grade.grade_case({"assertions": {"must_not_include": ["FORBIDDEN"]}}, run_dir)
+    result = grading["assertion_results"][0]
+    assert not result["passed"]
+    assert "blob.bin" in result["evidence"]
+
+
+def test_a_prohibition_does_not_pass_on_a_file_that_could_not_be_read(run_dir):
+    unreadable = run_dir / "outputs" / "locked.md"
+    unreadable.write_text("FORBIDDEN\n", encoding="utf-8")
+    unreadable.chmod(0o000)
+    try:
+        grading = grade.grade_case({"assertions": {"must_not_include": ["FORBIDDEN"]}}, run_dir)
+        result = grading["assertion_results"][0]
+        assert not result["passed"]
+        assert "cannot establish absence" in result["evidence"]
+    finally:
+        unreadable.chmod(0o600)
+
+
+def test_an_unreadable_file_is_named_when_a_requirement_misses(run_dir):
+    unreadable = run_dir / "outputs" / "locked.md"
+    unreadable.write_text("something\n", encoding="utf-8")
+    unreadable.chmod(0o000)
+    try:
+        grading = grade.grade_case({"assertions": {"must_include": ["Changelog"]}}, run_dir)
+        assert "unreadable: outputs/locked.md" in grading["assertion_results"][0]["evidence"]
+    finally:
+        unreadable.chmod(0o600)
 
 
 def test_write_grading_lands_beside_the_run(run_dir):

@@ -3,14 +3,14 @@ from skill_eval import report
 BENCHMARK = {
     "run_summary": {
         "with_skill": {
-            "pass_rate": {"mean": 0.8, "stddev": 0.2},
-            "time_seconds": {"mean": 45.0, "stddev": 5.0},
-            "tokens": {"mean": 4500, "stddev": 500},
+            "pass_rate": {"mean": 0.8, "stddev": 0.2, "n": 2},
+            "time_seconds": {"mean": 45.0, "stddev": 5.0, "n": 2},
+            "tokens": {"mean": 4500, "stddev": 500, "n": 2},
         },
         "without_skill": {
-            "pass_rate": {"mean": 0.4, "stddev": 0.0},
+            "pass_rate": {"mean": 0.4, "stddev": 0.0, "n": 2},
             "time_seconds": None,
-            "tokens": {"mean": 2500, "stddev": 500},
+            "tokens": {"mean": 2500, "stddev": 500, "n": 2},
         },
         "delta": {"pass_rate": 0.4, "tokens": 2000},
     },
@@ -47,8 +47,8 @@ def test_a_missing_provenance_block_is_stated_not_omitted():
 def test_summary_and_delta_render():
     text = report.render(BENCHMARK, "iteration-1")
     assert "# Eval results — iteration-1" in text
-    assert "| with_skill | 0.8 (±0.2) | 45.0 (±5.0) | 4500 (±500) |" in text
-    assert "| without_skill | 0.4 (±0.0) | — | 2500 (±500) |" in text
+    assert "| with_skill | 0.8 (±0.2, n=2) | 45.0 (±5.0, n=2) | 4500 (±500, n=2) |" in text
+    assert "| without_skill | 0.4 (±0.0, n=2) | — | 2500 (±500, n=2) |" in text
     assert "**Delta (with_skill − without_skill):** pass_rate +0.4000, tokens +2,000" in text
 
 
@@ -78,3 +78,18 @@ def test_a_large_token_delta_stays_readable():
     benchmark = {**BENCHMARK, "run_summary": {
         **BENCHMARK["run_summary"], "delta": {"tokens": 1234567.0}}}
     assert "tokens +1,234,567" in report.render(benchmark, "iteration-1")
+
+
+def test_an_unknown_delta_metric_still_renders():
+    benchmark = {**BENCHMARK, "run_summary": {
+        **BENCHMARK["run_summary"], "delta": {"cost_usd": 0.25}}}
+    assert "cost_usd +0.2500" in report.render(benchmark, "iteration-1")
+
+
+def test_every_metric_has_a_delta_format():
+    assert set(benchmark_metrics()) <= set(report.DELTA_FORMAT)
+
+
+def benchmark_metrics():
+    from skill_eval.benchmark import METRICS
+    return METRICS

@@ -2,13 +2,17 @@
 
 Checks must_include / must_not_include strings and expected_files against the
 files a run produced, and writes grading.json with file:line evidence. Matching
-is case-insensitive: assertions describe content, and runs legitimately vary
-capitalisation (headings, sentence starts). An assertion entry is either a bare
-string, searched in the transcript and outputs, or {"text": ..., "scope":
-"outputs"}, searched in produced files only -- use the scoped form when a
-transcript would naturally quote the forbidden "before" state in prose. Anything
-the script cannot verify (expected_output, subjective assertions) is listed
-under "unverified" for the blind judge.
+is case-insensitive and within one line: assertions describe content, and runs
+legitimately vary capitalisation. An assertion entry is either a bare string,
+searched in the transcript and outputs, or {"text": ..., "scope": "outputs"},
+searched in produced files only -- use the scoped form when a transcript would
+naturally quote the forbidden "before" state in prose. Anything the script cannot
+verify (expected_output, subjective assertions) is listed under "unverified" for
+the blind judge.
+
+A prohibition is never passed on a file the grader could not read. Absence has to
+be established, not assumed, or a run emitting bytes the grader skips would clear
+every must_not_include for free.
 """
 
 import json
@@ -29,17 +33,24 @@ def searchable_files(run_dir: Path, scope: str = "all") -> list[Path]:
 
 
 def find_string(needle: str, files: list[Path], run_dir: Path) -> dict | None:
+    return search(needle, files, run_dir)[0]
+
+
+def search(needle: str, files: list[Path], run_dir: Path) -> tuple[dict | None, list[str]]:
+    """Return the first hit and the files that could not be read."""
     lowered = needle.lower()
+    unreadable = []
     for path in files:
         try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
+            text = path.read_bytes().decode("utf-8", errors="replace")
+        except OSError:
+            unreadable.append(str(path.relative_to(run_dir)))
             continue
         for lineno, line in enumerate(text.splitlines(), start=1):
             if lowered in line.lower():
                 rel = path.relative_to(run_dir)
-                return {"file": str(rel), "line": lineno, "text": line.strip()[:200]}
-    return None
+                return {"file": str(rel), "line": lineno, "text": line.strip()[:200]}, unreadable
+    return None, unreadable
 
 
 def assertion_entry(entry) -> tuple[str, str]:
@@ -59,26 +70,27 @@ def grade_case(case: dict, run_dir: Path) -> dict:
     for entry in assertions.get("must_include", []):
         needle, scope = assertion_entry(entry)
         files = files_by_scope[scope]
-        hit = find_string(needle, files, run_dir)
+        hit, unreadable = search(needle, files, run_dir)
         results.append({
             "text": f"Output includes: {needle}",
             "passed": hit is not None,
             "evidence": (
                 f"{hit['file']}:{hit['line']}: {hit['text']}" if hit
-                else f"not found in {len(files)} searched file(s)"
+                else _miss(files, unreadable)
             ),
         })
 
     for entry in assertions.get("must_not_include", []):
         needle, scope = assertion_entry(entry)
         files = files_by_scope[scope]
-        hit = find_string(needle, files, run_dir)
+        hit, unreadable = search(needle, files, run_dir)
         results.append({
             "text": f"Output does not include: {needle}",
-            "passed": hit is None,
+            "passed": hit is None and not unreadable,
             "evidence": (
-                f"absent from {len(files)} searched file(s)" if hit is None
-                else f"{hit['file']}:{hit['line']}: {hit['text']}"
+                f"{hit['file']}:{hit['line']}: {hit['text']}" if hit
+                else f"absent from {len(files)} searched file(s)" if not unreadable
+                else f"cannot establish absence, unreadable: {', '.join(unreadable)}"
             ),
         })
 
@@ -105,6 +117,11 @@ def grade_case(case: dict, run_dir: Path) -> dict:
             "pass_rate": round(passed / total, 4) if total else None,
         },
     }
+
+
+def _miss(files: list[Path], unreadable: list[str]) -> str:
+    found = f"not found in {len(files)} searched file(s)"
+    return f"{found}; unreadable: {', '.join(unreadable)}" if unreadable else found
 
 
 def write_grading(run_dir: Path, grading: dict) -> Path:
