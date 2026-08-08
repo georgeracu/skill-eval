@@ -1,11 +1,11 @@
-"""Command line surface. iterate, feedback, and doctor arrive with the runner."""
+"""Command line surface. iterate and feedback arrive with the judge."""
 
 import argparse
 import json
 import sys
 from pathlib import Path
 
-from . import SkillEvalError, __version__, evalpack, preflight, workspace
+from . import SkillEvalError, __version__, adapters, evalpack, preflight, workspace
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,6 +29,14 @@ def build_parser() -> argparse.ArgumentParser:
     snap.add_argument("--skill", dest="skill_path", required=True, type=Path)
     snap.set_defaults(handler=_snapshot)
 
+    health = commands.add_parser("doctor", help="check the runtime the runs will go through")
+    health.add_argument("--adapter", default=adapters.DEFAULT_ADAPTER)
+    health.add_argument(
+        "--model",
+        help="also spend one very small run on this model to confirm the response shape",
+    )
+    health.set_defaults(handler=_doctor)
+
     return parser
 
 
@@ -49,6 +57,12 @@ def _snapshot(args: argparse.Namespace) -> int:
     destination = workspace.snapshot(Path(result.skill_path), Path(result.workspace))
     print(f"snapshot written to {destination}")
     return 0
+
+
+def _doctor(args: argparse.Namespace) -> int:
+    health = adapters.get(args.adapter).check(model=args.model)
+    print(json.dumps(health.as_dict(), indent=2))
+    return 0 if health.ok else 1
 
 
 def main(argv: list[str] | None = None) -> int:

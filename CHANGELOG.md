@@ -33,3 +33,18 @@ All notable changes to this project are documented here. The format follows
 - A delta is reported only between two statistics drawn from the same number of
   runs, and every stat block carries its `n`.
 - A prohibition is never recorded as passed on a file the grader could not read.
+- Adapters: the `Adapter` protocol with `RunSpec`, `RunResult` and `Health`, a registry,
+  a fake runtime for testing the loop with no tokens, and Claude Code via `claude -p`.
+- `skill-eval doctor`, which reports the binary, version, authentication and — given a
+  model — whether the fields the harness reads are still in the response. It reads whether
+  the runtime is logged in and nothing about who as, because doctor output gets pasted
+  into issues.
+- The environment a run receives is allowlisted rather than inherited, so a case cannot
+  reach the caller's tokens and cloud credentials.
+- `runner.execute`, which stages a sandbox, spawns one run and always leaves
+  `transcript.md`, `outputs/` and `timing.json` behind. A run that times out, exits
+  non-zero or is denied a tool is written down as failed rather than raised past the case.
+- Every prompt carries the same closing instruction naming `./outputs/`, and files left
+  outside it are recorded as `stray_files` rather than silently uncollected.
+- The staged bundle reaches the run through `--plugin-dir`, verified by a capture pair;
+  see `docs/phase-2-findings.md`.

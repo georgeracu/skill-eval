@@ -25,6 +25,8 @@ ITERATION_PREFIX = "iteration-"
 CASE_PREFIX = "eval-"
 RUN_PREFIX = "run-"
 SNAPSHOT_DIR = "skill-snapshot"
+BUNDLE_ROOT = "skill"
+BUNDLE_COLLECTION = "skills"
 MANIFEST = "manifest.json"
 GRADING = "grading.json"
 JUDGE_GRADING = "judge_grading.json"
@@ -107,6 +109,8 @@ class Sandbox:
     root: Path
     cwd: Path
     skill_dir: Path | None
+    skill_root: Path | None = None
+    staged: tuple[str, ...] = ()
 
 
 def build_sandbox(
@@ -125,6 +129,10 @@ def build_sandbox(
     ``skill_name`` is required alongside a bundle and is the name the staged copy
     takes, because the bundle's own directory name gives the arm away: an old-skill
     run would otherwise be staged under ``skill-snapshot``.
+
+    The bundle lands one level down, at ``skill/skills/<name>``, so ``skill/`` is a
+    collection root an adapter can put its own manifest in without writing anything
+    into the skill being measured.
     """
     if skill_bundle is not None and not skill_name:
         raise WorkspaceError("staging a skill bundle needs an arm-independent skill_name")
@@ -133,19 +141,25 @@ def build_sandbox(
     cwd = root / "sandbox"
     (cwd / "outputs").mkdir(parents=True)
 
+    staged = []
     for relative in files:
         if files_root is None:
             raise WorkspaceError("case declares input files but no root to copy them from")
         _stage_input(files_root, relative, cwd)
+        staged.append(Path(relative).name)
 
-    skill_dir = None
+    skill_dir = skill_root = None
     if skill_bundle is not None:
-        skill_dir = root / "skill" / skill_name
+        skill_root = root / BUNDLE_ROOT
+        skill_dir = skill_root / BUNDLE_COLLECTION / skill_name
+        skill_dir.parent.mkdir(parents=True)
         shutil.copytree(skill_bundle, skill_dir, symlinks=True, ignore=_ignore_pack(skill_bundle))
         _prune_escaping_links(skill_dir, skill_dir)
         _normalise_times(skill_dir)
 
-    return Sandbox(root=root, cwd=cwd, skill_dir=skill_dir)
+    return Sandbox(
+        root=root, cwd=cwd, skill_dir=skill_dir, skill_root=skill_root, staged=tuple(staged)
+    )
 
 
 def _stage_input(files_root: Path, relative: str, cwd: Path) -> None:
@@ -242,6 +256,18 @@ def collect_outputs(sandbox: Sandbox, run_dir: Path) -> Path:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
     return destination
+
+
+def stray_files(sandbox: Sandbox) -> list[str]:
+    """Name what a run left outside ``outputs/``.
+
+    Only ``outputs/`` is collected and graded, so a run that writes beside it has
+    produced nothing as far as the benchmark can see. That is a real result, but it
+    is not the same result as a run that produced nothing at all, and the two are
+    indistinguishable unless the difference is written down.
+    """
+    known = {"outputs", *sandbox.staged}
+    return sorted(path.name for path in sandbox.cwd.iterdir() if path.name not in known)
 
 
 def teardown(sandbox: Sandbox) -> None:

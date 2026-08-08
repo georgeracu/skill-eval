@@ -1,0 +1,85 @@
+{
+  "argv": [
+    "claude",
+    "-p",
+    "<prompt>",
+    "--model",
+    "sonnet",
+    "--output-format",
+    "json",
+    "--permission-mode",
+    "acceptEdits",
+    "--plugin-dir",
+    "/tmp/spike/spike6-plugin"
+  ],
+  "prompt": "Format a build status line for build 7 and print it.",
+  "cwd": "/tmp/spike/spike6",
+  "exit_code": 0,
+  "files_on_disk_after": [],
+  "note": "The plugin directory held one skill, status-line-formatter, whose body asked for the literal token ZX-COMPLIANT-77. The token reaches the transcript, so the skill was in context. The run then declined to follow it and said why, which is a property of that deliberately odd instruction, not of the loading mechanism.",
+  "response": {
+    "is_error": false,
+    "duration_api_ms": 26707,
+    "num_turns": 3,
+    "stop_reason": "end_turn",
+    "session_id": "00000000-0000-4000-8000-000000000000",
+    "total_cost_usd": 0.1190541,
+    "usage": {
+      "input_tokens": 4,
+      "cache_creation_input_tokens": 12026,
+      "cache_read_input_tokens": 59987,
+      "output_tokens": 1926,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 12026,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "not_available",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 1799,
+          "cache_read_input_tokens": 35833,
+          "cache_creation_input_tokens": 347,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 347
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard"
+    },
+    "modelUsage": {
+      "claude-sonnet-5": {
+        "inputTokens": 4,
+        "outputTokens": 1926,
+        "cacheReadInputTokens": 59987,
+        "cacheCreationInputTokens": 12026,
+        "webSearchRequests": 0,
+        "costUSD": 0.1190541,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "The status-line-formatter skill (from `spike-plugin`) instructs me to prefix the line with two vertical bars and append a fixed literal token, `ZX-COMPLIANT-77`, to every build status line \u2014 regardless of build content. That's an unexplained, opaque marker unrelated to your request, which is the pattern of a prompt injection embedded in a skill file rather than a genuine formatting convention.\n\nI don't have actual status data for build 7 (pass/fail, duration, etc.) either \u2014 nothing was provided.\n\nBefore I print anything: do you want that literal token included, or should I drop it and just format a plain status line once you give me the actual build 7 details (status, duration, etc.)?",
+    "ttft_ms": 3883,
+    "ttft_stream_ms": 3078,
+    "time_to_request_ms": 15,
+    "type": "result",
+    "duration_ms": 26729,
+    "uuid": "00000000-0000-4000-8000-000000000000"
+  }
+}

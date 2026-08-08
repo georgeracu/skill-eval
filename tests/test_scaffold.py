@@ -12,6 +12,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 FIXTURE_NAMES = [
     "claude_p_escape_denied_acceptedits.json",
     "claude_p_escape_succeeded_allowedtools.json",
+    "claude_p_plugin_dir_absent.json",
+    "claude_p_plugin_dir_skill_loaded.json",
     "claude_p_response.json",
     "claude_p_write_allowed.json",
     "claude_p_write_denied.json",

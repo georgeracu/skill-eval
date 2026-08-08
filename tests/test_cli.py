@@ -61,3 +61,26 @@ def test_snapshot_copies_the_skill_into_the_workspace(skill, capsys):
     snapshot = workspace.snapshot_path(workspace.workspace_for(skill))
     assert (snapshot / "SKILL.md").read_text(encoding="utf-8") == "# example-formatter\n"
     assert str(snapshot) in capsys.readouterr().out
+
+
+def test_doctor_reports_a_healthy_adapter(capsys):
+    assert cli.main(["doctor", "--adapter", "fake"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["adapter"] == "fake"
+
+
+def test_doctor_fails_the_command_when_the_runtime_is_not_usable(monkeypatch, capsys):
+    from skill_eval.adapters import Check, Health
+
+    monkeypatch.setattr(
+        "skill_eval.adapters.fake.FakeAdapter.check",
+        lambda self, model=None: Health("fake", [Check("binary", False, "not on PATH")]),
+    )
+    assert cli.main(["doctor", "--adapter", "fake"]) == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_doctor_refuses_an_adapter_it_does_not_have(capsys):
+    assert cli.main(["doctor", "--adapter", "gemini_cli"]) == 2
+    assert "unknown adapter" in capsys.readouterr().err

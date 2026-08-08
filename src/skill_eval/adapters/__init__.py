@@ -1,1 +1,153 @@
-"""Per-runtime adapters. Populated in phase 2."""
+"""Runtime adapters.
+
+The harness reaches a model runtime only through this protocol, which is what keeps
+everything above it -- staging, grading, blinding, aggregation -- free of any one
+CLI's conventions. A second runtime is then an adapter rather than a rewrite, and
+that portability is the half of this project worth owning.
+
+Environment is allowlisted rather than inherited. A spawned run otherwise starts
+with the caller's GitHub token, cloud credentials and everything else in the shell,
+none of which an eval case has any business reaching.
+"""
+
+import importlib
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+from .. import SkillEvalError
+
+DEFAULT_ADAPTER = "claude_code"
+DEFAULT_TIMEOUT = 900.0
+
+ADAPTERS = {
+    "fake": "skill_eval.adapters.fake:FakeAdapter",
+    "claude_code": "skill_eval.adapters.claude_code:ClaudeCodeAdapter",
+}
+
+BASE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ")
+"""The minimum a process needs to start. Everything else an adapter must ask for."""
+
+
+class AdapterError(SkillEvalError):
+    """The runtime cannot be reached or is configured in a way the harness refuses."""
+
+
+def allowlisted_env(
+    names: tuple[str, ...] = (),
+    prefixes: tuple[str, ...] = (),
+    source: dict[str, str] | None = None,
+) -> dict[str, str]:
+    environ = os.environ if source is None else source
+    return {
+        key: value
+        for key, value in environ.items()
+        if key in BASE_ENV or key in names or key.startswith(prefixes or ())
+    }
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    """One invocation. ``skill_dir`` is the staged bundle, ``skill_root`` the
+    directory it was staged into, which is where a runtime-specific manifest can be
+    written without touching the bundle itself."""
+
+    prompt: str
+    cwd: Path
+    model: str
+    timeout_seconds: float = DEFAULT_TIMEOUT
+    skill_dir: Path | None = None
+    skill_root: Path | None = None
+
+    def __post_init__(self) -> None:
+        if not self.model:
+            raise AdapterError(
+                "RunSpec needs an explicit model; a run that inherits the ambient one "
+                "makes the runner model an environment artefact and the benchmark "
+                "impossible to reproduce"
+            )
+
+
+@dataclass(frozen=True)
+class RunResult:
+    """What came back. ``failure`` set means the run is not scoreable, whether it
+    timed out, exited non-zero, or completed while being denied a tool it needed."""
+
+    text: str = ""
+    duration_ms: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    model: str | None = None
+    model_canonical: str | None = None
+    cost_usd: float | None = None
+    permission_denials: list = field(default_factory=list)
+    exit_code: int = 0
+    failure: str | None = None
+    raw: dict = field(default_factory=dict)
+
+    @property
+    def ok(self) -> bool:
+        return self.failure is None
+
+    @property
+    def total_tokens(self) -> int:
+        return self.input_tokens + self.output_tokens
+
+    def timing(self) -> dict:
+        """The per-run record. Carries the failure so an aggregate cannot read a
+        timed-out run as a run that simply scored nothing."""
+        return {
+            "duration_ms": self.duration_ms,
+            "total_tokens": self.total_tokens,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cost_usd": self.cost_usd,
+            "model": self.model,
+            "model_canonical": self.model_canonical,
+            "permission_denials": len(self.permission_denials),
+            "failure": self.failure,
+        }
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    ok: bool
+    detail: str
+
+
+@dataclass(frozen=True)
+class Health:
+    adapter: str
+    checks: list[Check]
+
+    @property
+    def ok(self) -> bool:
+        return all(check.ok for check in self.checks)
+
+    def as_dict(self) -> dict:
+        return {
+            "adapter": self.adapter,
+            "ok": self.ok,
+            "checks": [
+                {"name": check.name, "ok": check.ok, "detail": check.detail}
+                for check in self.checks
+            ],
+        }
+
+
+class Adapter(Protocol):
+    name: str
+
+    def check(self) -> Health: ...
+
+    def run(self, spec: RunSpec) -> RunResult: ...
+
+
+def get(name: str, **kwargs) -> Adapter:
+    if name not in ADAPTERS:
+        known = ", ".join(sorted(ADAPTERS))
+        raise AdapterError(f"unknown adapter {name!r}; known adapters are {known}")
+    module_name, attribute = ADAPTERS[name].split(":")
+    return getattr(importlib.import_module(module_name), attribute)(**kwargs)
