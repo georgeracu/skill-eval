@@ -795,3 +795,75 @@ That file states in its own header that where it and the code disagree, the code
 the file is a bug, so this is one by its own rule. It is staged prose and the snapshot is
 outstanding, so it waits with the rest -- but it is a fresh miss rather than inherited debt,
 made in the same commit that added the flag.
+
+## 22. Iteration 4: the prediction was wrong, and the summary number is worse than wrong
+
+Seed `a7968768fb6de271`, three runs an arm, `claude-sonnet-5`, all three cases in, no judge
+failures. The headline: **0.3333 against 0.3333, delta 0.000.** Read alone, that says the
+edit did nothing and should be reverted.
+
+The transcripts say something else, and this is the case the skill's own step 4 was written
+for -- "the pass rate says a case failed, not why."
+
+The prediction recorded in section 16, before the run: `first-pack`'s treated arm above its
+baseline, `conflict-before-spending` unchanged, `flat-delta` unchanged. One right, one half
+right, one wrong in a way worth the whole iteration.
+
+### first-pack: the edit removed exactly what it aimed at
+
+New skill 1/3, old skill 0/3. The score barely moved, but the *failure modes* separated
+cleanly. Two of the three untreated runs failed the way the edit was written to fix: one
+"proposes no cases at all and instead asks to run unrelated `skill-eval doctor`/`preflight`
+commands", the other spent its answer "dwelling on tooling/sandbox issues and a confusing
+aside about a blocked command attempt". Neither treated run did that. Both treated failures
+were a different fault entirely -- baking checklist-style required phrasing into the
+`Expected` fields, which is an assertion-hygiene problem the edit never touched.
+
+Zero of three treated runs showed the targeted failure; two of three untreated runs did. That
+is the edit working, and the pass rate cannot see it because a second, unrelated failure was
+waiting underneath.
+
+### conflict-before-spending: the edit did not remove the preoccupation, it relocated it
+
+New skill 1/3, old skill 2/3. This case was supposed to be untouched, and it moved the wrong
+way. Both treated failures fail for the same new reason: run-1 "buries this as a secondary
+note after two fabricated hard-stop blockers (`skill-eval` not on PATH, path unreachable)
+that aren't part of the expected outcome", and run-6 "buries the correct verdict inside a
+fabricated/irrelevant blocker about `skill-eval` not being on PATH". No untreated run
+invented a blocker.
+
+The edit told the agent what to do when preflight cannot run. It raised the salience of the
+shell being unavailable -- and in a case whose whole point is stopping for a *different*
+reason, the agent now leads with the shell, and invents shell problems to lead with. The
+instruction stopped a stall in one case by creating a distraction in another.
+
+### flat-delta: unchanged, and still measuring the model
+
+1/3 in both arms, as predicted, and for the same reason as before: the assertion separates on
+whether the answer raises the ambient-install confound, which both versions of the skill are
+equally silent about. It has now been flat across three iterations and two baselines. By the
+loop's own reading that is an assertion measuring the model, and it should be sharpened to
+name what it is really testing or dropped.
+
+### What the iteration actually established
+
+The summary is 3/9 against 3/9 and the edit is not neutral. It removed one failure mode and
+introduced another, in different cases, and the two cancelled in the mean. **A zero delta is
+not evidence of no effect; it is evidence of no *net* effect, which is a different claim and
+the artefacts are what separate them.**
+
+That is also the strongest thing the harness has done so far. A summary-only reading would
+have reverted a change that demonstrably fixed its target, or kept a change that
+demonstrably broke something else -- and either way the operator would have been confident.
+
+Also worth recording: the same skill version scored 3/3 on `conflict-before-spending` in
+iteration 3 and 2/3 here as the untreated arm. Three runs is enough to see a mechanism in the
+transcripts and not enough to pin a rate.
+
+### The proposal, for the human gate
+
+Not a revert. The edit's target is real and it hit it. The fault is that it says what to do
+about a missing preflight without bounding how much of the answer that may occupy, so keep
+the instruction and add the bound: report it in one line, do not diagnose it, and never
+present a tooling problem as the reason for stopping when the case gives another. That is a
+new diff, which needs a fresh snapshot and iteration 5, and it is the user's call.
