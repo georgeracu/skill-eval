@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -56,3 +57,13 @@ def test_response_is_a_result_envelope(name):
         "is_error",
     ):
         assert field in response, f"{name} is missing response.{field}"
+
+
+@pytest.mark.parametrize("name", FIXTURE_NAMES)
+def test_capture_leaks_no_local_environment(name):
+    """Captures come from a real machine; the only paths that may survive are the neutral ones."""
+    raw = (FIXTURES / name).read_text()
+    for marker in ("/Users/", "/home/", "/private/", "CloudStorage", "OneDrive", "Vault"):
+        assert marker not in raw, f"{name} leaks {marker}"
+    for match in re.findall(r'"(/[^"]*)"', raw):
+        assert match.startswith("/tmp/spike"), f"{name} leaks the absolute path {match}"
