@@ -680,3 +680,40 @@ None of it is fixed here for the reason section 17 gives: the snapshot exists so
 measures one edit, and every one of these files is staged into a run. They go in as one
 commit after iteration 4, together with the `SKILL.md:100` error section 17 named. Recorded
 here so the list survives the wait.
+
+## 19. Step 5: CI, and the guard that was narrower than its reputation
+
+The workflow is two jobs: `ruff check` once, and the suite across Python 3.10 to 3.13. The
+matrix is not a guess. All four interpreters were run locally before the workflow claimed
+them, and then once more in a clean virtualenv installed from `pip install -e ".[dev]"` with
+the `claude` binary removed from `PATH`, which is the shape a runner actually has. 445 passed
+on every one. Writing a support claim into CI without running it is the same class of error
+as a docstring that states an invariant the code does not hold.
+
+CI cannot spend. Three things have to fail before it could: `pyproject`'s `addopts` deselects
+the `calibration` marker, the calibration test fails rather than skips when no model is named,
+and no test anywhere spawns the real binary -- the adapter tests read recorded captures and
+everything else runs the fake. The last of those was checked rather than assumed, by running
+the suite with `claude` off `PATH`.
+
+The step also turned up a gap the step 4 review had walked past. Its leak sweep came back
+clean, and my own note recorded the repository as having "a guard that fails on any absolute
+path". Two guards existed and neither was that. `test_scaffold.py` read the seven recorded
+captures. `test_plugin.py` read a list called `PUBLISHED`, which is glob-based and wider than
+I had assumed -- the skill prose, `docs/*.md`, all of `src`, the fixtures, the README -- but
+still a list, and forty of the seventy-nine tracked files sat outside it. Among them:
+`skills/skill-eval/evals/results/iteration-1.md` and its two siblings, which are written by
+the harness out of real runs in real sandboxes and are the single most likely file in the
+tree to carry a path from this machine. Also the eval inputs, `bin/skill-eval`, and every
+test.
+
+The new guard takes `git ls-files` instead, on the grounds that what ships is what git
+publishes and a list is the wrong shape for this failure: the file that leaks is the one
+nobody remembered to add. It caught two things immediately, both of them this document --
+the paragraph above originally quoted a home directory path as an example, and both guards
+refused it. That is the guard working on its author inside an hour of being written.
+
+One marker stayed off the list on purpose: the employer name. It belongs there by every
+other argument, and putting it there would write it into the tree the guard exists to keep
+it out of. That check stays manual, and the automated absence of any home directory path is
+what keeps it small enough to do by eye.

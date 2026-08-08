@@ -1,5 +1,7 @@
 # skill-eval-agent
 
+[![checks](https://github.com/bareword/skill-eval-agent/actions/workflows/checks.yml/badge.svg)](https://github.com/bareword/skill-eval-agent/actions/workflows/checks.yml)
+
 An eval-driven improvement loop for agent skills. For each case in a skill's eval
 pack it spawns the same task twice in isolated sandboxes — once with the skill
 staged in, once without — grades both mechanically, has a blind judge grade what a

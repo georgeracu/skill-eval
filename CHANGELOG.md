@@ -342,3 +342,15 @@ All notable changes to this project are documented here. The format follows
   text a second call to be the only verdict that came back. `NoVerdict` now names the case
   that is retried, and the injection test pins the call count, which is how this got past
   it the first time.
+
+- CI: `ruff check` once and the suite on Python 3.10 through 3.13, against recorded
+  responses and the fake adapter. Nothing in it reaches a model -- the one test that spends
+  is deselected by its marker and fails rather than guesses if it is ever selected without a
+  model named -- and the whole matrix was run locally on all four interpreters, and once in
+  a clean environment with the `claude` binary off `PATH`, before the workflow claimed them.
+- A guard over every file git would publish, not just the seven recorded captures and the
+  list of published ones: no home directory path, and no marker naming the machine this was
+  written on, anywhere in the tracked tree. A list is the wrong shape for this failure --
+  forty of seventy-nine tracked files sat outside the old one, including the three results
+  files the harness writes out of real runs in real sandboxes, which is the likeliest place
+  in the tree for a path to land.
