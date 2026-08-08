@@ -55,6 +55,23 @@ why every results file carries a provenance block naming all three.
 **Claude Code only at v1.** A second runtime is an adapter, not a rewrite, but no
 second adapter exists yet.
 
+## Checking the instrument
+
+`fixtures/` holds a skill and its stripped twin: `example-formatter` carries four
+formatting conventions, `example-formatter-bare` carries the same eval pack, the same
+inputs and none of the conventions. Pointed at the first, the harness should report a
+clearly positive delta; pointed at the second, close to nothing. A flat delta on the
+first means the harness is wrong rather than the skill, and everything it has measured
+is unreadable. It spends real model calls, so it is run deliberately rather than as
+part of the suite:
+
+```
+SKILL_EVAL_CALIBRATION_MODEL=<model> python -m pytest -m calibration -s
+```
+
+The model is named rather than inherited, and the choice matters: a model that declines
+to load a skill produces a flat benchmark that looks exactly like a worthless skill.
+
 ## Licence
 
 MIT. See `LICENSE`.

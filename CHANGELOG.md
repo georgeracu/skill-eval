@@ -180,3 +180,11 @@ All notable changes to this project are documented here. The format follows
   model carrying the skill under evaluation.
 - README carries the install and a pointer to the operator prose, having said the documentation
   would arrive with the plugin that this release is.
+- The calibration pair: `fixtures/example-formatter` and its stripped twin, carrying the
+  same eval pack, the same inputs and the same trigger description, with four formatting
+  conventions present in one body and absent from the other. `pytest -m calibration`
+  measures both against the real runtime and asserts that the delta is positive for the
+  skill and smaller for the twin, so a harness that reports the presence of a bundle
+  rather than the content of one fails rather than publishes. It is deselected by
+  default, it refuses to run without an explicit model rather than skipping green, and
+  it runs on a copy so the fixtures keep no results.

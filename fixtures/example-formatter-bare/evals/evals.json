@@ -1,0 +1,102 @@
+{
+  "skill_name": "example-formatter-bare",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "heading-levels-and-wrapping",
+      "prompt": "Tidy up release-notes.md - the headings jump straight from # to ### and the prose lines run long.",
+      "expected_output": "The answer should normalise the heading hierarchy so nothing skips a level, wrap the prose without touching the code fence, and report each change against a filename and a line number.",
+      "files": [
+        "evals/files/release-notes.md"
+      ],
+      "expected_files": [
+        "release-notes.md"
+      ],
+      "assertions": {
+        "must_include": [
+          "release-notes.md:",
+          "80",
+          {
+            "text": "## Version 2.4.0",
+            "scope": "outputs"
+          },
+          {
+            "text": "sync-client --verify --full",
+            "scope": "outputs"
+          }
+        ],
+        "must_not_include": [
+          {
+            "text": "### Version 2.4.0",
+            "scope": "outputs"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "slug": "frontmatter-tags",
+      "prompt": "My note note-with-tags.md has tags: [\"gtd\", \"projects\"] in the frontmatter - fix the tags format.",
+      "expected_output": "The answer should rewrite the inline tag array as a YAML block list and leave the rest of the frontmatter as it was.",
+      "files": [
+        "evals/files/note-with-tags.md"
+      ],
+      "expected_files": [
+        "note-with-tags.md"
+      ],
+      "assertions": {
+        "must_include": [
+          {
+            "text": "- gtd",
+            "scope": "outputs"
+          },
+          {
+            "text": "- projects",
+            "scope": "outputs"
+          },
+          {
+            "text": "title: Weekly review checklist",
+            "scope": "outputs"
+          }
+        ],
+        "must_not_include": [
+          {
+            "text": "[\"gtd\"",
+            "scope": "outputs"
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "slug": "table-left-alone",
+      "prompt": "Format comparison-table.md, and leave the comparison table exactly as it is.",
+      "expected_output": "The answer should apply the heading and wrapping rules to the prose while copying the table through character for character.",
+      "files": [
+        "evals/files/comparison-table.md"
+      ],
+      "expected_files": [
+        "comparison-table.md"
+      ],
+      "assertions": {
+        "must_include": [
+          "comparison-table.md:",
+          {
+            "text": "| Batch exporter | 41 min | 2.1 GB | no |",
+            "scope": "outputs"
+          },
+          {
+            "text": "## Throughput",
+            "scope": "outputs"
+          }
+        ],
+        "must_not_include": [
+          {
+            "text": "#### Throughput",
+            "scope": "outputs"
+          }
+        ]
+      }
+    }
+  ]
+}

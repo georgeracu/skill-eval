@@ -36,6 +36,8 @@ PUBLISHED = [
     ENTRY_POINT,
     *(ROOT / "docs").glob("*.md"),
     *(ROOT / "src").rglob("*.py"),
+    *(ROOT / "fixtures").rglob("*.md"),
+    *(ROOT / "fixtures").rglob("*.json"),
 ]
 
 REQUIRED_FLAGS = {
