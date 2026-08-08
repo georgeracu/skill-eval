@@ -17,9 +17,11 @@ is right and this file is a bug.
 
 `iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--bare`,
 `--judge-model`, `--timeout <seconds>` and `--seed`. `--bare` runs both arms with no
-user-level context reaching them, which is the way out of an ambient skill conflict; it needs
-an API key, because bare mode never reads OAuth or the keychain, and the provenance block
-records `sandbox` as bare, because those numbers are not comparable with an inherited run's. `--runs` is how many times each arm
+user-level context reaching them, which removes an ambient skill conflict rather than
+resolving it: it needs an API key, because bare mode never reads OAuth or the keychain, and
+the provenance block records `sandbox` as bare, because those numbers are not comparable
+with an inherited run's. Clearing the install is the answer to a conflict; this is a
+different measurement offered as one. `--runs` is how many times each arm
 runs each case, default 1; above one an arm's score for a case is pooled over its runs,
 each repetition is judged against its own counterpart, and the iteration costs that many
 times the tokens. `--model` is required: a run that inherits the ambient
