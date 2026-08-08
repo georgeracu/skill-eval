@@ -5,9 +5,10 @@ and judge (judge_grading.json) results with timing.json, computes per-configurat
 statistics and the with-skill delta.
 
 A case is read through its manifest.json, which maps configuration-blind run
-directories to their arm. The manifest is written last, so a case without one
-did not finish: it is named under "cases_incomplete" and left out of the
-statistics rather than counted as a run that scored nothing.
+directories to their arm. The manifest is written last, so a case without one did
+not finish. Nothing is quietly dropped: a case the harness will not count is named
+under "cases_incomplete", because a case missing from both lists reads as a case
+that was never authored.
 """
 
 import json
@@ -20,10 +21,19 @@ CONFIGS = ("with_skill", "without_skill", "old_skill")
 METRICS = ("pass_rate", "time_seconds", "tokens")
 
 
-def load_json(path: Path) -> dict | None:
+UNREADABLE = object()
+"""A file that exists but cannot be parsed. Distinct from absent, because an
+unreadable grading file would otherwise drop its assertions and quietly rescore
+the run rather than marking the case unfinished."""
+
+
+def load_json(path: Path) -> dict | None | object:
     if not path.is_file():
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return UNREADABLE
 
 
 def case_runs(case_dir: Path, manifest: dict) -> dict[str, Path]:
@@ -35,21 +45,24 @@ def case_runs(case_dir: Path, manifest: dict) -> dict[str, Path]:
 
 
 def collect_run(run_dir: Path) -> dict | None:
-    mechanical = load_json(run_dir / "grading.json")
-    judge = load_json(run_dir / "judge_grading.json")
-    if mechanical is None and judge is None:
+    gradings = [load_json(run_dir / name) for name in (workspace.GRADING, workspace.JUDGE_GRADING)]
+    if any(grading is UNREADABLE for grading in gradings):
         return None
     results = []
-    for grading in (mechanical, judge):
+    for grading in gradings:
         if grading:
             results.extend(grading.get("assertion_results", []))
+    if not results:
+        return None
     passed = sum(1 for r in results if r.get("passed"))
-    timing = load_json(run_dir / "timing.json") or {}
+    timing = load_json(run_dir / workspace.TIMING)
+    if not isinstance(timing, dict):
+        timing = {}
     return {
         "passed": passed,
         "failed": len(results) - passed,
         "total": len(results),
-        "pass_rate": round(passed / len(results), 4) if results else None,
+        "pass_rate": round(passed / len(results), 4),
         "duration_ms": timing.get("duration_ms"),
         "total_tokens": timing.get("total_tokens"),
     }
@@ -69,20 +82,25 @@ def aggregate(iteration_dir: Path) -> dict:
     cases: dict[str, dict] = {}
     incomplete: list[str] = []
 
-    for case_dir in workspace.case_dirs(iteration_dir):
+    numbered = workspace.case_dirs(iteration_dir)
+    for case_dir in numbered:
         manifest = load_json(workspace.manifest_path(case_dir))
-        if manifest is None:
+        if not isinstance(manifest, dict):
             incomplete.append(case_dir.name)
             continue
-        runs = {}
-        for config, run_dir in case_runs(case_dir, manifest).items():
-            run = collect_run(run_dir)
-            if run:
-                runs[config] = run
-        if runs:
-            cases[manifest.get("slug", case_dir.name)] = runs
-        else:
+        declared = case_runs(case_dir, manifest)
+        runs = {config: collect_run(path) for config, path in declared.items()}
+        if not declared or any(run is None for run in runs.values()):
             incomplete.append(case_dir.name)
+            continue
+        cases[_unique(cases, manifest.get("slug", case_dir.name), case_dir)] = runs
+
+    claimed = {path.name for path in numbered}
+    incomplete += sorted(
+        path.name
+        for path in iteration_dir.glob(f"{workspace.CASE_PREFIX}*")
+        if path.is_dir() and path.name not in claimed
+    )
 
     configs_present = [c for c in CONFIGS if any(c in runs for runs in cases.values())]
     run_summary = {}
@@ -112,6 +130,11 @@ def aggregate(iteration_dir: Path) -> dict:
         "baseline": baseline,
         "cases_incomplete": incomplete,
     }
+
+
+def _unique(cases: dict, slug: str, case_dir: Path) -> str:
+    """Two cases may carry the same operator-written slug; neither may overwrite the other."""
+    return slug if slug not in cases else f"{slug} ({case_dir.name})"
 
 
 def write(iteration_dir: Path, benchmark: dict) -> Path:

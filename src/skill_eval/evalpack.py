@@ -5,7 +5,7 @@ with the offending case named rather than half-run.
 """
 
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from . import SkillEvalError
 
@@ -110,7 +110,10 @@ def _validate_paths(values: object, where: str, field: str) -> None:
         if not isinstance(value, str) or not value.strip():
             raise EvalPackError(f"{where}: {field} entries must be non-empty strings")
         parts = PurePosixPath(value)
-        if parts.is_absolute() or ".." in parts.parts:
+        windows = PureWindowsPath(value)
+        if parts.is_absolute() or ".." in parts.parts or windows.is_absolute() or windows.drive:
             raise EvalPackError(
                 f"{where}: {field} entry {value!r} must stay inside the skill directory"
             )
+        if "\\" in value:
+            raise EvalPackError(f"{where}: {field} entry {value!r} must use / as the separator")

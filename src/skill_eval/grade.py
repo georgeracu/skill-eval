@@ -14,7 +14,7 @@ under "unverified" for the blind judge.
 import json
 from pathlib import Path
 
-GRADING = "grading.json"
+from .workspace import GRADING
 
 
 def searchable_files(run_dir: Path, scope: str = "all") -> list[Path]:

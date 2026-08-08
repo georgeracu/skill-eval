@@ -86,9 +86,19 @@ def test_unknown_assertion_group_is_refused():
         evalpack.validate(pack(case))
 
 
-@pytest.mark.parametrize("bad", ["/etc/passwd", "../../secrets", "evals/../../x"])
-def test_input_paths_may_not_escape_the_skill_directory(bad):
+BAD_PATHS = ["/etc/passwd", "../../secrets", "evals/../../x", "C:/Windows/x", "~/secret/../.."]
+
+
+@pytest.mark.parametrize("field", ["files", "expected_files"])
+@pytest.mark.parametrize("bad", BAD_PATHS)
+def test_input_paths_may_not_escape_the_skill_directory(field, bad):
     with pytest.raises(evalpack.EvalPackError, match="stay inside"):
+        evalpack.validate(pack(minimal_case(**{field: [bad]})))
+
+
+@pytest.mark.parametrize("bad", ["..\\..\\etc\\passwd", "sub\\note.md"])
+def test_backslash_separated_paths_are_refused(bad):
+    with pytest.raises(evalpack.EvalPackError, match="must use / as the separator"):
         evalpack.validate(pack(minimal_case(files=[bad])))
 
 

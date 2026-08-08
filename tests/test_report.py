@@ -49,7 +49,7 @@ def test_summary_and_delta_render():
     assert "# Eval results — iteration-1" in text
     assert "| with_skill | 0.8 (±0.2) | 45.0 (±5.0) | 4500 (±500) |" in text
     assert "| without_skill | 0.4 (±0.0) | — | 2500 (±500) |" in text
-    assert "**Delta (with_skill − without_skill):** pass_rate +0.4, tokens +2000" in text
+    assert "**Delta (with_skill − without_skill):** pass_rate +0.4000, tokens +2,000" in text
 
 
 def test_per_case_rows_render():
@@ -72,3 +72,9 @@ def test_write_creates_parent_directories(tmp_path):
     out = tmp_path / "evals" / "results" / "iteration-1.md"
     report.write(BENCHMARK, "iteration-1", out)
     assert out.read_text(encoding="utf-8").startswith("# Eval results — iteration-1")
+
+
+def test_a_large_token_delta_stays_readable():
+    benchmark = {**BENCHMARK, "run_summary": {
+        **BENCHMARK["run_summary"], "delta": {"tokens": 1234567.0}}}
+    assert "tokens +1,234,567" in report.render(benchmark, "iteration-1")

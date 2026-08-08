@@ -108,9 +108,54 @@ def test_case_without_a_manifest_is_incomplete_not_a_zero(iteration):
 def test_missing_timing_leaves_time_stats_none(iteration):
     case = iteration / "eval-1"
     write_run(case, "run-1", 1, 0)
-    write_manifest(case, "happy-path", {"run-1": "with_skill"})
+    write_run(case, "run-2", 1, 0)
+    write_manifest(case, "happy-path", {"run-1": "with_skill", "run-2": "without_skill"})
     summary = benchmark.aggregate(iteration)["run_summary"]
     assert summary["with_skill"]["time_seconds"] is None
+
+
+def test_a_case_missing_one_of_its_declared_arms_is_incomplete(iteration):
+    build_two_cases(iteration)
+    half = iteration / "eval-3"
+    write_run(half, "run-1", 4, 0)
+    write_manifest(half, "half-run", {"run-1": "with_skill", "run-2": "without_skill"})
+    result = benchmark.aggregate(iteration)
+    assert result["cases_incomplete"] == ["eval-3"]
+    assert "half-run" not in result["cases"]
+    assert result["run_summary"]["with_skill"]["pass_rate"]["mean"] == 0.8
+
+
+def test_a_run_with_no_assertions_does_not_count_as_a_run(iteration):
+    case = iteration / "eval-1"
+    write_run(case, "run-1", 0, 0, duration_ms=800, tokens=12)
+    write_run(case, "run-2", 2, 2, duration_ms=40000, tokens=4000)
+    write_manifest(case, "happy-path", {"run-1": "with_skill", "run-2": "without_skill"})
+    result = benchmark.aggregate(iteration)
+    assert result["cases_incomplete"] == ["eval-1"]
+    assert result["cases"] == {}
+
+
+def test_a_corrupt_file_costs_one_case_not_the_iteration(iteration):
+    build_two_cases(iteration)
+    (iteration / "eval-1" / "run-1" / "grading.json").write_text("{ truncated", encoding="utf-8")
+    result = benchmark.aggregate(iteration)
+    assert result["cases_incomplete"] == ["eval-1"]
+    assert "edge-case" in result["cases"]
+
+
+def test_a_case_directory_the_harness_does_not_recognise_is_still_named(iteration):
+    build_two_cases(iteration)
+    (iteration / "eval-1-retry").mkdir()
+    assert benchmark.aggregate(iteration)["cases_incomplete"] == ["eval-1-retry"]
+
+
+def test_two_cases_sharing_a_slug_both_survive(iteration):
+    for case_id in (1, 2):
+        case = iteration / f"eval-{case_id}"
+        write_run(case, "run-1", 1, 0)
+        write_manifest(case, "same", {"run-1": "with_skill"})
+    cases = benchmark.aggregate(iteration)["cases"]
+    assert sorted(cases) == ["same", "same (eval-2)"]
 
 
 def test_cases_are_ordered_numerically(iteration):

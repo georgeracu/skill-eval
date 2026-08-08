@@ -20,3 +20,10 @@ All notable changes to this project are documented here. The format follows
   the harness rather than asserted in prose.
 - Aggregation names cases that never completed under `cases_incomplete` and leaves
   them out of the statistics, rather than scoring them as runs that passed nothing.
+  A case is complete only when every arm its manifest declares produced assertions,
+  so a half-finished case cannot contribute a one-armed delta.
+- The staged skill copy excludes the target's `evals/` directory. The pack holds
+  every assertion string and the expected output, so staging it would hand the
+  with-skill arm the answer key.
+- Output collection ignores symlinks, so a run cannot have a file outside its
+  working directory graded as its own output.

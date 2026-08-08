@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .benchmark import METRICS
 
+DELTA_FORMAT = {"pass_rate": "+.4f", "time_seconds": "+.2f", "tokens": "+,.0f"}
+
 PROVENANCE_ORDER = (
     "harness_version",
     "adapter",
@@ -68,7 +70,7 @@ def _summary(benchmark: dict) -> list[str]:
     delta = summary.get("delta")
     if delta:
         lines += ["", f"**Delta (with_skill − {baseline}):** " + ", ".join(
-            f"{metric} {value:+g}" for metric, value in delta.items())]
+            f"{metric} {value:{DELTA_FORMAT[metric]}}" for metric, value in delta.items())]
     return lines + [""]
 
 
