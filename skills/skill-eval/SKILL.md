@@ -47,10 +47,13 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
    `doctor --model <model>` also spends one very small run to confirm the response shape;
    do that before step 3 rather than here, since `cases only` mode promises to spend nothing.
 
-   **If you cannot run these, say so and go on to step 2.** Preflight reports facts about
-   where the work will happen; step 2 needs the target skill and nothing else. Stopping to
-   ask for a shell you have not got strands a request you could have answered — and step 3
-   is where it actually matters, because that is the step that spends.
+   **If you cannot run these, say so in one line and go on to step 2.** Preflight reports
+   facts about where the work will happen; step 2 needs the target skill and nothing else.
+   Stopping to ask for a shell you have not got strands a request you could have answered —
+   and step 3 is where it actually matters, because that is the step that spends. One line
+   is the whole of it: do not diagnose the tooling, do not list what you tried, and never
+   offer a tooling problem as your reason for stopping when the input in front of you
+   supplies a better one.
 
    Report the facts: the resolved path, the workspace, the next iteration number, and
    whether a pack exists. If `ambient_skill_conflict` is true, a skill of the same name is

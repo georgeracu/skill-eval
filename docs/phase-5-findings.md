@@ -903,3 +903,29 @@ A process note, recorded because it cost real work. Midway through this batch I 
 correction in the file with it. The break was in the working tree and so were the fixes.
 Copy the file aside and restore from the copy; `git checkout` on a dirty file is a
 destructive operation wearing the clothes of an undo.
+
+## 24. The revised diff, and one change at a time
+
+Snapshot taken before the edit and verified byte-identical to the tree, so iteration 5
+compares the bound against the unbounded instruction and nothing else. The prose batch in
+section 23 is on both sides of that comparison, which is what makes it a clean one.
+
+The edit adds a limit rather than replacing the instruction, because iteration 4 established
+that the instruction works. Two of three untreated `first-pack` runs failed by asking for a
+shell instead of proposing cases and no treated run did; that is the target, and it was hit.
+What it lacked was a bound on how much of an answer the missing preflight may occupy, which
+is how two of three treated `conflict-before-spending` runs came to invent blockers about the
+binary not being on `PATH` and bury the real reason for stopping underneath them. So: one
+line, no diagnosis of the tooling, no list of what was tried, and never a tooling problem as
+the reason for stopping when the input supplies one of its own.
+
+`flat-delta` is deliberately not touched in the same iteration. It has been flat across three
+iterations and two baselines and by the loop's own reading its assertion measures the model,
+which makes it a fair candidate for sharpening -- and sharpening it now would put two changes
+into one measurement, which is the mistake iteration 4 spent eighteen runs teaching. It also
+costs comparability with every iteration recorded so far, so it wants its own decision rather
+than a free ride on this one.
+
+Prediction, written before spending: `conflict-before-spending` recovers toward its untreated
+3/3, `first-pack` holds its treated arm's advantage over the snapshot, `flat-delta` unchanged.
+A `conflict-before-spending` that does not recover means the fault was not the narration.

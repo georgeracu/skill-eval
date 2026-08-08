@@ -384,3 +384,11 @@ All notable changes to this project are documented here. The format follows
   `compose_prompt`. That reproduction calls itself verbatim and a model reads it instead of
   the source, and it had been wrong since the retry was added -- the drift the rest of this
   entry is fixing had no way of being noticed.
+
+- The step 1 instruction gains a bound. Iteration 4 showed it removing the failure it aimed
+  at -- no treated run stalled asking for a shell, two of three untreated ones did -- while
+  creating another in the case it was not aimed at, where two of three treated runs invented
+  hard-stop blockers about the binary not being on `PATH` and buried the answer under them.
+  It said what to do about a missing preflight without saying how much of an answer that may
+  occupy: one line, no diagnosis, and never a tooling problem as the reason for stopping when
+  the input supplies one.

@@ -22,6 +22,11 @@ nothing else; carry the unchecked conditions into step 3, which is the step that
 the step where they matter. A request for case authoring that ends in a request for a shell
 has answered nothing.
 
+Report it in one line and no further. The shell being unavailable is a fact about your own
+tools rather than a finding about the skill, an answer that leads with it has buried whatever
+it was asked for, and a tooling problem is never the reason to stop when the input supplies
+one of its own.
+
 `preflight` resolves the target through symlinks to the physical directory, confirms
 `SKILL.md` at its root, creates `<skill-name>-workspace/` beside it and marks it
 git-ignored, and
