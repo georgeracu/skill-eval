@@ -29,7 +29,9 @@ from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
 
 LABELS = ("A", "B")
 ATTEMPTS = 2
-"""How many times one judging call is made when its reply cannot be read."""
+"""The cap on calls for one judging, counting the first. Two, not more: a reply that
+cannot be read twice running is a judging that is not going to work, and every extra
+call is paid for out of the same budget as the runs it grades."""
 JUDGE_GRADING = workspace.JUDGE_GRADING
 
 
@@ -59,6 +61,16 @@ REDACTED = "[marker redacted]"
 
 class JudgeError(SkillEvalError):
     """The judge did not return a verdict the harness can read."""
+
+
+class NoVerdict(JudgeError):
+    """The reply carried nothing a verdict could be read out of.
+
+    Held apart from a reply carrying several, because only this one is asked again. A
+    reply with two verdicts in it is what a judge quoting an attempt's own verdict-shaped
+    JSON looks like, and asking again hands that same attempt text a second chance to be
+    the only verdict in the reply -- which is the whole of what the fencing is for.
+    """
 
 
 @dataclass(frozen=True)
@@ -179,7 +191,7 @@ def parse_verdicts(text: str) -> dict[str, Verdict]:
         if verdicts is not None and verdicts not in found:
             found.append(verdicts)
     if not found:
-        raise JudgeError("the judge did not return a verdict this harness can read")
+        raise NoVerdict("the judge did not return a verdict this harness can read")
     if len(found) > 1:
         raise JudgeError(f"the reply carries {len(found)} different verdicts")
     return {
@@ -212,6 +224,10 @@ def judge_case(
     case -- a first-pass pack has no mechanical assertions, so a case with no verdict
     has nothing scored at all -- and three of nine calls came back unreadable the
     first time this was measured against a real model.
+
+    A reply carrying several verdicts is not asked again, and the narrowness is the
+    reason: that reply is the fencing working, and a second call would give the attempt
+    that supplied one of them another go at being the only verdict in the reply.
     """
     if set(order) != set(run_dirs):
         raise JudgeError("the label order and the runs to judge do not describe the same runs")
@@ -241,7 +257,7 @@ def judge_case(
             by_label = parse_verdicts(result.text)
         except JudgeError as exc:
             calls.append(_call(result, str(exc)))
-            if remaining:
+            if remaining and isinstance(exc, NoVerdict):
                 continue
             _record(record_path, calls, str(exc))
             return Judgement(order, {}, model=result.model, failure=str(exc))

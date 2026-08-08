@@ -335,3 +335,10 @@ All notable changes to this project are documented here. The format follows
   cannot be measured, and pre-approving a tool to change that removes its path check.
   Neither human gate is optional, because a loop that wrote its own cases and applied its
   own diffs would be tuning a skill against assertions nobody had read.
+
+- The judge retry is asked again only when the reply held no verdict at all. It shipped
+  catching every unreadable reply, and a reply carrying two verdicts is unreadable for the
+  opposite reason -- that one is the fencing working, and re-asking handed the same attempt
+  text a second call to be the only verdict that came back. `NoVerdict` now names the case
+  that is retried, and the injection test pins the call count, which is how this got past
+  it the first time.

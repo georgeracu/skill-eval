@@ -34,22 +34,27 @@ through. Read the third: three cases, three runs an arm, `claude-sonnet-5` on bo
 | `flat-delta` | 1/3 | 1/3 |
 | `conflict-before-spending` | 3/3 | 0/3 |
 
-Pass rate 0.556 against 0.111. The baseline was also slower and dearer, 81s and 270k
-tokens against 34s and 191k, because a run with no procedure to follow spends turns
-working out what to do.
+Pass rate 0.556 against 0.111. The baseline also came out slower and dearer on average,
+81s and 270k tokens against 34s and 191k, which fits a run with no procedure to follow
+spending turns working out what to do — but at three runs a case the spread on those two
+columns is nearly as wide as the gap, so read them as a direction and not as a
+measurement. The results file carries the standard deviations; this table does not.
 
 Those are three different readings and the flat one counts as much as the other two.
 `conflict-before-spending` is the skill earning its place: shown a preflight report naming
-the same skill installed for the user, every skill run stopped before spending and
-explained that the baseline would be measured against itself, and no baseline run did,
-though each of them mentioned the conflict in passing. `flat-delta` passes once in either
-arm, which by the loop's own reading means the assertion is measuring the model rather
-than the skill and wants sharpening or dropping. `first-pack` is where the loop found
-something in the skill: two of its three skill runs asked for a shell they had not been
-given and proposed no cases at all, so the diff it came back with — now in `SKILL.md`
-step 1 — says to report the missing preflight and go on to the step that needs only the
-target skill. That edit is not itself measured yet; `--baseline snapshot` against the
-version it replaced is what would test it.
+the same skill installed for the user, every skill run stopped and explained that the
+baseline would be measured against itself, and no baseline run did, though each of them
+did mention the conflict in passing. What separates the arms is knowing what the conflict
+costs, not noticing it — and since no run in either arm had a shell to start an iteration
+with, what is compared is what each said it would do rather than what it did.
+
+`flat-delta` passes once in either arm, which by the loop's own reading means the
+assertion is measuring the model rather than the skill and wants sharpening or dropping.
+`first-pack` is where the loop found something in the skill: two of its three skill runs
+asked for a shell they had not been given and proposed no cases at all, so the diff it
+came back with — now in `SKILL.md` step 1 — says to report the missing preflight and go
+on to the step that needs only the target skill. That edit is not itself measured yet;
+`--baseline snapshot` against the version it replaced is what would test it.
 
 ## What the numbers are and are not
 
@@ -66,20 +71,23 @@ working directory it cannot write above, but it can always reach the internet, a
 could read the wider filesystem were a shell ever opened to it. Cases must not touch live
 external state; that remains a rule about how cases are written.
 
-**A run cannot execute a shell command**, so the part of a skill that consists of running
-one cannot be measured. `acceptEdits` approves file edits inside the sandbox and nothing
-else, and pre-approving a tool by name is not the fix: naming a tool in `--allowedTools`
-removes its path check, which was measured once as a `Write` leaving its working
-directory. Cases have to end in something a run can produce with the tools it has, which
-is why `skill-eval`'s own first case asks for an eval pack to be drafted rather than for
-an iteration to be run.
-
 **The runtime's own configuration is not isolated.** Runs inherit the operator's
 home directory, so user-level skills, settings, hooks and instruction files reach
 both arms. Both arms equally, so the delta survives — unless the skill under
 evaluation is also installed for the user, in which case the baseline has it too and
 the harness reports no effect for a skill that works. `skill-eval preflight` reports
 that condition; `--bare` removes the ambient context but needs an API key.
+
+**A run gets no shell unless the operator's own settings give it one**, so the part of a
+skill that consists of running something is not measured, only the judgement around it.
+`acceptEdits` approves file edits inside the sandbox and nothing else, and pre-approving
+a tool by name is not the fix: naming a tool in `--allowedTools` removes its path check,
+which was measured once as a `Write` leaving its working directory. The qualifier is the
+previous limit read forwards — a `permissions.allow` entry in the operator's own settings
+reaches both arms, and neither `preflight` nor `doctor` reads those files to tell you
+which it is. Either way, cases have to end in something a run can produce with the tools
+it turns out to have, which is why `skill-eval`'s own first case asks for an eval pack to
+be drafted rather than for an iteration to be run.
 
 **Blindness against the operator is procedural.** The harness does not record which
 run held which arm until every verdict is written, and no path, prompt or artefact

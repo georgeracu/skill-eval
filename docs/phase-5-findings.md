@@ -629,3 +629,54 @@ flag that fixes the sample size. It is not fixed here because the snapshot taken
 section 16 exists so that iteration 4 can measure one edit, and editing `SKILL.md` again
 before that run would leave two changes and no way to attribute the difference between
 them. It goes in after iteration 4, or the snapshot is retaken.
+
+## 18. The review of step 4 found the retry retrying the wrong thing
+
+The retry added in section 14 was written to a narrow rule, stated twice in its own
+docstring and once in its commit message: re-ask only when no verdict could be read, never
+because of what a verdict said. It did not implement that rule. `parse_verdicts` raises
+`JudgeError` for two reasons -- no verdict in the reply, and more than one distinct verdict
+in the reply -- and the retry caught the base class.
+
+The second reason is the anti-injection defence. A judge that quotes an attempt's own
+verdict-shaped JSON before dismissing it produces two verdicts in one reply, and the module
+refuses that reply rather than picking one by position, because picking by position lets
+the attempt choose. Catching it in the retry turned a hard refusal into a second call with
+the same attempt text, and a second reply carrying only the injected block parses cleanly,
+so the harness would record verdicts whose reasoning is the attempted string. One shot at a
+refusal became two shots at being the only verdict in the reply.
+
+Two things let it ship. The docstring described the rule rather than the code, and prose
+that states an invariant is not the invariant. And the existing injection test used an
+adapter that replies with the same text every call, so it still went green: the second call
+produced the same two-verdict reply, the judgement still failed, and nothing asserted how
+many calls had been made. The test proved the refusal and not the refusal's cost.
+
+Fixed by giving the retried case its own exception, `NoVerdict`, and retrying on that
+alone. The injection test now pins the call count, and a new test drives the actual attack:
+a first reply that quotes the attempt, a second that concedes to it, and an assertion that
+the second call is never made. Both new assertions fail against the previous code, checked
+by reverting the one-line guard and re-running.
+
+The general lesson, and it is the second time on this branch: a test that exercises a
+defence has to exercise what the defence costs, not only that it fired. The blindness
+regression in section 12 shipped green for the same reason -- every blindness test ran at
+one run per arm, where the filename it broke never varies.
+
+### Left for after iteration 4
+
+The same review found the skill's own prose has drifted from the harness in four more
+places, all of them consequences of `--runs`. `SKILL.md:169` still defines done as every
+case running once per arm; `SKILL.md:172` tells the operator that a case in `judge_failures`
+has no `judge_grading.json`, which at three runs an arm is true of one pair and false of the
+others; `WORKFLOW.md:93` describes two sandboxes and one judging per case; and `REFERENCE.md`
+publishes the judge prompt as verbatim while missing the two sentences section 14 added to
+it, alongside a `judge-1.json` comment that now describes the file it replaced. `WORKFLOW.md`
+also tells the operator to re-run a judge-failed case, which `iterate.complete()` refuses
+because a judge failure leaves every run graded -- the only route is deleting the case
+directory, which nothing says.
+
+None of it is fixed here for the reason section 17 gives: the snapshot exists so iteration 4
+measures one edit, and every one of these files is staged into a run. They go in as one
+commit after iteration 4, together with the `SKILL.md:100` error section 17 named. Recorded
+here so the list survives the wait.
