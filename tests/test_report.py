@@ -1,4 +1,6 @@
-from skill_eval import report
+import pytest
+
+from skill_eval import SkillEvalError, report
 
 BENCHMARK = {
     "run_summary": {
@@ -93,3 +95,35 @@ def test_every_metric_has_a_delta_format():
 def benchmark_metrics():
     from skill_eval.benchmark import METRICS
     return METRICS
+
+
+def test_results_go_to_the_one_path_the_harness_may_write_in_the_target(tmp_path):
+    skill = tmp_path / "example-formatter"
+    skill.mkdir()
+
+    path = report.write_results(skill, "iteration-2", BENCHMARK)
+
+    assert path == skill / "evals" / "results" / "iteration-2.md"
+    assert path.read_text(encoding="utf-8").startswith("# Eval results")
+
+
+def test_the_writer_refuses_a_results_directory_that_leaves_the_skill(tmp_path):
+    """The target is someone's source tree; a link out of it makes the harness the
+    thing that wrote to wherever it points."""
+    skill = tmp_path / "example-formatter"
+    (skill / "evals").mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (skill / "evals" / "results").symlink_to(elsewhere)
+
+    with pytest.raises(SkillEvalError, match="does not stay inside"):
+        report.write_results(skill, "iteration-1", BENCHMARK)
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_the_writer_refuses_an_iteration_name_that_climbs_out(tmp_path):
+    skill = tmp_path / "example-formatter"
+    skill.mkdir()
+
+    with pytest.raises(SkillEvalError, match="not an iteration name"):
+        report.write_results(skill, "../../escaped", BENCHMARK)

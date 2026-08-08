@@ -84,3 +84,82 @@ def test_doctor_fails_the_command_when_the_runtime_is_not_usable(monkeypatch, ca
 def test_doctor_refuses_an_adapter_it_does_not_have(capsys):
     assert cli.main(["doctor", "--adapter", "gemini_cli"]) == 2
     assert "unknown adapter" in capsys.readouterr().err
+
+
+def test_iterate_runs_the_pack_and_prints_where_it_put_things(tmp_path, monkeypatch, capsys):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "test-model"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+
+    assert printed["iteration"] == "iteration-1"
+    assert printed["results"].endswith("evals/results/iteration-1.md")
+    assert printed["run_summary"]["delta"]["pass_rate"] > 0
+    assert printed["cases_degraded"] == []
+
+
+def test_iterate_will_not_run_without_being_told_the_model(skill, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["iterate", "--skill", str(skill)])
+    assert "--model" in capsys.readouterr().err
+
+
+def test_iterate_warns_when_the_skill_is_installed_for_the_user(tmp_path, monkeypatch, capsys):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+    monkeypatch.setattr("skill_eval.preflight.ambient_conflict", lambda name: True)
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "m"]) == 0
+    assert "installed for this user" in capsys.readouterr().err
+
+
+def test_feedback_records_the_notes_verbatim(tmp_path, monkeypatch, capsys):
+    import io
+
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    space = workspace.workspace_for(skill)
+    workspace.iteration_dir(space, 1).mkdir(parents=True)
+    notes = "case 1: the assertion is broken, not the skill.\ncase 2:   leave it.\n"
+    monkeypatch.setattr("sys.stdin", io.StringIO(notes))
+
+    assert cli.main(["feedback", "--skill", str(skill), "--iteration", "1"]) == 0
+    written = json.loads((workspace.iteration_dir(space, 1) / "feedback.json").read_text())
+
+    assert written["notes"] == notes
+    assert written["iteration"] == "iteration-1"
+    assert "feedback.json" in capsys.readouterr().out
+
+
+def test_feedback_refuses_an_iteration_that_does_not_exist(tmp_path, monkeypatch, capsys):
+    import io
+
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    workspace.workspace_for(skill).mkdir(exist_ok=True)
+    monkeypatch.setattr("sys.stdin", io.StringIO("some notes"))
+
+    assert cli.main(["feedback", "--skill", str(skill), "--iteration", "4"]) == 2
+    assert "no such iteration" in capsys.readouterr().err
+
+
+def test_feedback_refuses_to_write_nothing(tmp_path, monkeypatch, capsys):
+    import io
+
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    space = workspace.workspace_for(skill)
+    workspace.iteration_dir(space, 1).mkdir(parents=True)
+    monkeypatch.setattr("sys.stdin", io.StringIO("   \n"))
+
+    assert cli.main(["feedback", "--skill", str(skill), "--iteration", "1"]) == 2
+    assert "refusing to write an empty feedback file" in capsys.readouterr().err
+    assert not (workspace.iteration_dir(space, 1) / "feedback.json").exists()

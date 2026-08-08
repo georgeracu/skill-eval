@@ -1,0 +1,121 @@
+"""What the number is worth, recorded beside the number."""
+
+import json
+
+import harness
+from skill_eval import __version__, iterate, provenance, report, workspace
+
+
+def make_iteration(tmp_path, adapter=None):
+    skill = harness.make_skill(tmp_path)
+    space = workspace.workspace_for(skill)
+    space.mkdir()
+    return iterate.run_iteration(
+        skill=skill,
+        workspace_dir=space,
+        pack=harness.PACK,
+        adapter=adapter or harness.Loop(),
+        model="test-model",
+        judge_model="judge-model",
+        seed="fixed",
+    )
+
+
+def test_the_block_records_the_run_rather_than_the_flag(tmp_path):
+    outcome = make_iteration(tmp_path)
+    block = outcome.benchmark["provenance"]
+
+    assert block["harness_version"] == __version__
+    assert block["adapter"] == "fake"
+    assert block["runtime_version"] == "fake"
+    assert block["runner_model"] == ["test-model"]
+    assert block["judge_model"] == ["judge-model"]
+    assert block["judge_model_requested"] == "judge-model"
+    assert block["runner_model_requested"] == "test-model"
+    assert block["sandbox"] == "tmpdir, no runtime"
+    assert block["network_isolated"] is False
+    assert block["seed"] == "fixed"
+    assert block["cases_total"] == 3
+    assert block["cases_included"] == 3
+    assert block["cases_degraded"] == []
+
+
+def test_the_models_are_read_back_from_the_runs(tmp_path):
+    outcome = make_iteration(tmp_path)
+    resolved, canonical = provenance.observed_models(outcome.iteration_dir)
+
+    assert resolved == ["test-model"]
+    assert canonical == ["test-model"]
+
+
+def test_a_run_that_billed_a_different_model_than_it_was_asked_for_is_named(tmp_path):
+    """The flag says one thing and the runtime resolves another; two iterations on
+    different context windows otherwise carry identical provenance."""
+
+    class Rebinding(harness.Loop):
+        def run(self, spec):
+            from dataclasses import replace
+
+            result = super().run(spec)
+            return replace(result, model="something-else[1m]", model_canonical="something-else")
+
+    outcome = make_iteration(tmp_path, adapter=Rebinding())
+
+    assert outcome.benchmark["provenance"]["runner_model"] == ["something-else[1m]"]
+    assert outcome.benchmark["provenance"]["runner_model_canonical"] == ["something-else"]
+
+
+def test_an_adapter_that_cannot_report_its_version_says_unknown(tmp_path):
+    class Mute(harness.Loop):
+        def version(self):
+            raise OSError("no binary")
+
+    outcome = make_iteration(tmp_path, adapter=Mute())
+
+    assert outcome.benchmark["provenance"]["runtime_version"] == "unknown"
+
+
+def test_the_block_is_printed_above_the_numbers(tmp_path):
+    outcome = make_iteration(tmp_path)
+    rendered = outcome.results_path.read_text(encoding="utf-8")
+
+    assert rendered.index("## Provenance") < rendered.index("## Summary")
+    assert "| network_isolated | false |" in rendered
+    assert "| judge_model | judge-model |" in rendered
+    assert rendered.index("| judge_model |") < rendered.index("| seed |")
+
+
+def test_a_judge_that_never_ran_is_not_recorded_as_having_judged(tmp_path):
+    """The requested model stands on its own; nothing pretends it produced a verdict."""
+
+    class Mumbling(harness.Loop):
+        def judge(self, spec):
+            from skill_eval.adapters import RunResult
+
+            return RunResult(text="no", model="judge-model")
+
+    outcome = make_iteration(tmp_path, adapter=Mumbling())
+    block = outcome.benchmark["provenance"]
+
+    assert block["judge_model"] == []
+    assert block["judge_model_requested"] == "judge-model"
+
+
+def test_the_benchmark_on_disk_carries_the_block(tmp_path):
+    outcome = make_iteration(tmp_path)
+    written = json.loads((outcome.iteration_dir / "benchmark.json").read_text())
+
+    assert written["provenance"]["adapter"] == "fake"
+
+
+def test_provenance_survives_an_iteration_where_every_run_failed(tmp_path):
+    from skill_eval.adapters.fake import Canned
+
+    replies = {prompt: Canned(mode="timeout") for prompt in harness.canned()}
+    outcome = make_iteration(tmp_path, adapter=harness.Loop(responses=replies))
+    block = outcome.benchmark["provenance"]
+
+    assert block["cases_included"] == 0
+    assert len(block["cases_degraded"]) == 3
+    assert block["runner_model"] == ["test-model"]
+    assert report.render(outcome.benchmark, "iteration-1")

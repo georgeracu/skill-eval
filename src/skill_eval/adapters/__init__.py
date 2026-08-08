@@ -169,6 +169,13 @@ class Health:
 class Adapter(Protocol):
     name: str
 
+    sandbox: str
+    """How this runtime is confined, named as a mechanism rather than as a claim.
+    It goes into the provenance block, where a reader has to be able to tell what
+    the number was measured under."""
+
+    def version(self) -> str | None: ...
+
     def check(self, model: str | None = None) -> Health: ...
 
     def run(self, spec: RunSpec) -> RunResult: ...

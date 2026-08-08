@@ -89,10 +89,17 @@ AMBIENT = (
 
 class ClaudeCodeAdapter:
     name = "claude_code"
+    sandbox = f"tmpdir + {PERMISSION_MODE}"
 
     def __init__(self, binary: str = BINARY, bare: bool = False):
         self.binary = binary
         self.bare = bare
+
+    def version(self) -> str | None:
+        completed = self._capture([self.binary, "--version"], timeout=30)
+        if completed is None or completed.returncode != 0:
+            return None
+        return completed.stdout.strip() or None
 
     def argv(self, spec: RunSpec) -> list[str]:
         argv = [
@@ -201,10 +208,10 @@ class ClaudeCodeAdapter:
         return Check("binary", True, _tilde(found))
 
     def _version_check(self) -> Check:
-        completed = self._capture([self.binary, "--version"], timeout=30)
-        if completed is None or completed.returncode != 0:
+        found = self.version()
+        if found is None:
             return Check("version", False, "could not read the version")
-        return Check("version", True, completed.stdout.strip())
+        return Check("version", True, found)
 
     def _auth_check(self) -> Check:
         """Reads whether the CLI is authenticated and nothing about who as.

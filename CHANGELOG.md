@@ -73,3 +73,33 @@ All notable changes to this project are documented here. The format follows
   is installed for the user — the case where the baseline arm has the skill too and the
   harness compares the skill with itself. `doctor --bare` checks the isolated mode, which
   removes all of it but needs an API key.
+- The blind judge: two attempts labelled A and B, ordered by a generator independent of
+  the one that assigned the arms, so a judge's positional bias falls on both arms equally
+  rather than on the skill.
+- The judge is shown the files an attempt produced as well as its answer, verbatim. A
+  headless transcript is one sentence about having written a file, so a judge given only
+  transcripts would grade two identical strings; see `docs/phase-3-findings.md`.
+- A verdict the harness cannot read is a failed judgement, not a failed run. Coercing an
+  unparseable reply to `passed: false` would score the run on the judge's formatting, and
+  the arm carrying a skill writes the longer answer.
+- `skill-eval iterate`, which runs every case in both arms, grades, judges and publishes in
+  one call. Intermediate state is the only thing the operator could observe, and there is
+  nothing to observe if it never exists.
+- A case whose runs are already on disk is skipped rather than re-run, so a partial
+  iteration resumes; both generators are still drawn for it, so the recorded seed
+  reproduces the draws either way.
+- A case with a failed run is degraded: it is named in `provenance.cases_degraded`, left out
+  of the aggregate, and not judged, since the tokens would buy a verdict on a run that
+  did not happen.
+- `skill-eval feedback`, which records the user's notes on an iteration verbatim.
+- The harness's only write path into the target skill is `evals/results/`, enforced by
+  resolving the path rather than by convention — including the case where that directory
+  is a link out of the skill.
+- The provenance block records what ran rather than what was asked for: `runner_model` and
+  `judge_model` are read back from the runs and the verdicts, with the requested aliases
+  beside them, and the seed is recorded so an iteration's draws can be reproduced.
+- Blindness invariants are held as tests: no configuration label reaches a prompt, a
+  sandbox path or any artefact a run produced; the prompt is the case prompt plus one fixed
+  sentence and nothing else; the manifest is absent from the tree at every adapter call for
+  the case being measured; and the judge's label is independent of the arm across a
+  thousand seeded draws.

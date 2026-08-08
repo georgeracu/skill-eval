@@ -33,10 +33,14 @@ class Canned:
 
 class FakeAdapter:
     name = "fake"
+    sandbox = "tmpdir, no runtime"
 
     def __init__(self, responses: dict[str, Canned] | None = None):
         self.responses = dict(responses or {})
         self.calls: list[RunSpec] = []
+
+    def version(self) -> str:
+        return "fake"
 
     def check(self, model: str | None = None) -> Health:
         return Health(

@@ -69,6 +69,14 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
         raise EvalPackError(f"{where}: duplicate id")
     seen.add(case_id)
 
+    slug = case.get("slug")
+    if slug is not None:
+        if not isinstance(slug, str) or not slug.strip():
+            raise EvalPackError(f"{where}: slug must be a non-empty string when present")
+        if "\n" in slug or "|" in slug:
+            raise EvalPackError(f"{where}: slug is a table cell and a manifest key, so it "
+                                "cannot contain a newline or a pipe")
+
     for field in ("prompt", "expected_output"):
         value = case.get(field)
         if not isinstance(value, str) or not value.strip():

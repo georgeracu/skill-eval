@@ -1,11 +1,21 @@
-"""Command line surface. iterate and feedback arrive with the judge."""
+"""Command line surface: five verbs and a health check."""
 
 import argparse
 import json
 import sys
 from pathlib import Path
 
-from . import SkillEvalError, __version__, adapters, evalpack, preflight, workspace
+from . import (
+    SkillEvalError,
+    __version__,
+    adapters,
+    evalpack,
+    iterate,
+    preflight,
+    workspace,
+)
+
+FEEDBACK = "feedback.json"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,11 +33,34 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("skill_path", type=Path)
     check.set_defaults(handler=_validate)
 
+    loop = commands.add_parser(
+        "iterate", help="run every case in both arms, grade, judge, and publish the numbers"
+    )
+    loop.add_argument("--skill", dest="skill_path", required=True, type=Path)
+    loop.add_argument("--iteration", type=int, help="default: the next unused number")
+    loop.add_argument("--baseline", choices=iterate.BASELINES, default="none")
+    loop.add_argument("--adapter", default=adapters.DEFAULT_ADAPTER)
+    loop.add_argument(
+        "--model",
+        required=True,
+        help="the model both arms run on; required, because a run that inherits the "
+        "ambient one cannot be reproduced",
+    )
+    loop.add_argument("--judge-model", dest="judge_model", help="default: --model")
+    loop.add_argument("--timeout", type=float, default=adapters.DEFAULT_TIMEOUT)
+    loop.add_argument("--seed", help="reproduce an earlier iteration's arm and label draws")
+    loop.set_defaults(handler=_iterate)
+
     snap = commands.add_parser(
         "snapshot", help="copy the skill into its workspace as the next iteration's baseline"
     )
     snap.add_argument("--skill", dest="skill_path", required=True, type=Path)
     snap.set_defaults(handler=_snapshot)
+
+    note = commands.add_parser("feedback", help="record the user's notes on an iteration verbatim")
+    note.add_argument("--skill", dest="skill_path", required=True, type=Path)
+    note.add_argument("--iteration", type=int, required=True)
+    note.set_defaults(handler=_feedback)
 
     health = commands.add_parser("doctor", help="check the runtime the runs will go through")
     health.add_argument("--adapter", default=adapters.DEFAULT_ADAPTER)
@@ -58,10 +91,64 @@ def _validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _iterate(args: argparse.Namespace) -> int:
+    flight = preflight.run(args.skill_path)
+    if flight.ambient_skill_conflict:
+        print(
+            f"warning: a skill named {flight.skill_name} is installed for this user, so the "
+            "baseline arm has it too and the delta will read as no effect",
+            file=sys.stderr,
+        )
+    pack = evalpack.load(evalpack.pack_path(Path(flight.skill_path)))
+    outcome = iterate.run_iteration(
+        skill=Path(flight.skill_path),
+        workspace_dir=Path(flight.workspace),
+        pack=pack,
+        adapter=adapters.get(args.adapter),
+        model=args.model,
+        judge_model=args.judge_model,
+        iteration=args.iteration,
+        baseline=args.baseline,
+        seed=args.seed,
+        timeout_seconds=args.timeout,
+    )
+    print(json.dumps({
+        "iteration": outcome.iteration_dir.name,
+        "results": str(outcome.results_path),
+        "benchmark": str(outcome.iteration_dir / "benchmark.json"),
+        "run_summary": outcome.benchmark["run_summary"],
+        "cases_degraded": outcome.degraded,
+        "judge_failures": outcome.judge_failures,
+        "cases_skipped": outcome.skipped,
+    }, indent=2))
+    return 0
+
+
 def _snapshot(args: argparse.Namespace) -> int:
     result = preflight.run(args.skill_path)
     destination = workspace.snapshot(Path(result.skill_path), Path(result.workspace))
     print(f"snapshot written to {destination}")
+    return 0
+
+
+def _feedback(args: argparse.Namespace) -> int:
+    """Write the user's notes down as they were written.
+
+    Verbatim rather than parsed: the notes are the one input to the loop that the
+    harness has no schema for, and summarising them here would put the harness's
+    reading of the iteration where the user's belongs.
+    """
+    result = preflight.run(args.skill_path)
+    iteration_dir = workspace.iteration_dir(Path(result.workspace), args.iteration)
+    if not iteration_dir.is_dir():
+        raise SkillEvalError(f"no such iteration: {iteration_dir}")
+    notes = sys.stdin.read()
+    if not notes.strip():
+        raise SkillEvalError("no notes on stdin; refusing to write an empty feedback file")
+    path = iteration_dir / FEEDBACK
+    payload = {"iteration": iteration_dir.name, "notes": notes}
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(f"feedback written to {path}")
     return 0
 
 

@@ -134,3 +134,19 @@ def test_a_path_naming_nothing_is_refused(bad):
 def test_a_null_byte_is_refused_before_it_reaches_the_filesystem():
     with pytest.raises(evalpack.EvalPackError, match="null byte"):
         evalpack.validate(pack(minimal_case(files=["a\x00b"])))
+
+
+def test_a_case_may_name_itself(tmp_path):
+    pack = {"skill_name": "s", "evals": [
+        {"id": 1, "slug": "release-note", "prompt": "p", "expected_output": "e"}
+    ]}
+    evalpack.validate(pack)
+
+
+def test_a_slug_that_would_break_the_manifest_or_the_table_is_refused(tmp_path):
+    for slug in ("", "   ", "two\nlines", "a|b"):
+        pack = {"skill_name": "s", "evals": [
+            {"id": 1, "slug": slug, "prompt": "p", "expected_output": "e"}
+        ]}
+        with pytest.raises(evalpack.EvalPackError, match="slug"):
+            evalpack.validate(pack)

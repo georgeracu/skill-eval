@@ -1,6 +1,7 @@
 import pytest
 
 from skill_eval.adapters import (
+    ADAPTERS,
     BASE_ENV,
     AdapterError,
     Health,
@@ -153,3 +154,16 @@ def test_a_timed_out_run_reports_no_duration_rather_than_the_timeout(tmp_path):
     result = adapter.run(spec(tmp_path, timeout_seconds=900))
     assert result.duration_ms == 0, "the timeout is a setting, not a measurement"
     assert result.total_tokens == 0
+
+
+def test_every_adapter_names_how_it_confines_a_run():
+    """It goes into the provenance block, where a reader has to be able to tell what
+    the number was measured under."""
+    for name in ADAPTERS:
+        adapter = get(name)
+        assert isinstance(adapter.sandbox, str) and adapter.sandbox
+        assert callable(adapter.version)
+
+
+def test_the_fake_reports_a_version_that_is_not_a_runtime():
+    assert get("fake").version() == "fake"

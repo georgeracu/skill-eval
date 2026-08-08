@@ -7,7 +7,10 @@ between two people.
 
 from pathlib import Path
 
+from . import SkillEvalError
 from .benchmark import METRICS
+
+RESULTS_DIR = Path("evals") / "results"
 
 DEFAULT_FORMAT = "+.4f"
 DELTA_FORMAT = {"pass_rate": "+.4f", "time_seconds": "+.2f", "tokens": "+,.0f"}
@@ -18,12 +21,16 @@ PROVENANCE_ORDER = (
     "runtime_version",
     "runner_model",
     "runner_model_canonical",
+    "runner_model_requested",
     "judge_model",
+    "judge_model_requested",
     "sandbox",
     "network_isolated",
+    "seed",
     "cases_total",
     "cases_included",
     "cases_degraded",
+    "judge_failures",
 )
 
 
@@ -40,6 +47,30 @@ def write(benchmark: dict, iteration_name: str, out_path: Path) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(render(benchmark, iteration_name), encoding="utf-8")
     return out_path
+
+
+def results_path(skill: Path, iteration_name: str) -> Path:
+    return skill / RESULTS_DIR / f"{iteration_name}.md"
+
+
+def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
+    """The harness's only write path into the target skill.
+
+    Everything else the harness produces lands in the sibling workspace. The target
+    is someone's source tree and the proposed change to it is a human action at a
+    gate, so the writer resolves the path and refuses anything that is not a file
+    directly under ``evals/results/`` -- including the case where that directory is
+    a link out of the skill entirely.
+    """
+    allowed = (skill / RESULTS_DIR).resolve()
+    if not allowed.is_relative_to(skill.resolve()):
+        raise SkillEvalError(f"{RESULTS_DIR} does not stay inside {skill}; refusing to write")
+    path = results_path(skill, iteration_name)
+    if path.parent.exists() and path.resolve().parent != allowed:
+        raise SkillEvalError(f"refusing to write outside {allowed}")
+    if path.name != f"{iteration_name}.md" or "/" in iteration_name:
+        raise SkillEvalError(f"{iteration_name!r} is not an iteration name")
+    return write(benchmark, iteration_name, path)
 
 
 def _provenance(provenance: dict | None) -> list[str]:
