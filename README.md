@@ -22,6 +22,35 @@ The operator prose lives in [`skills/skill-eval/`](skills/skill-eval/): `SKILL.m
 loop and the gates, `WORKFLOW.md` for the procedure, `REFERENCE.md` for the artefact schemas
 and the prompts as the harness sends them, `BEST_PRACTICES.md` for assertion hygiene.
 
+## The tool on itself
+
+`skills/skill-eval/evals/` is `skill-eval`'s own eval pack, and
+[`evals/results/`](skills/skill-eval/evals/results/) holds every iteration it has been put
+through. Read the third: three cases, three runs an arm, `claude-sonnet-5` on both sides.
+
+| Case | with_skill | without_skill |
+| --- | --- | --- |
+| `first-pack` | 1/3 | 0/3 |
+| `flat-delta` | 1/3 | 1/3 |
+| `conflict-before-spending` | 3/3 | 0/3 |
+
+Pass rate 0.556 against 0.111. The baseline was also slower and dearer, 81s and 270k
+tokens against 34s and 191k, because a run with no procedure to follow spends turns
+working out what to do.
+
+Those are three different readings and the flat one counts as much as the other two.
+`conflict-before-spending` is the skill earning its place: shown a preflight report naming
+the same skill installed for the user, every skill run stopped before spending and
+explained that the baseline would be measured against itself, and no baseline run did,
+though each of them mentioned the conflict in passing. `flat-delta` passes once in either
+arm, which by the loop's own reading means the assertion is measuring the model rather
+than the skill and wants sharpening or dropping. `first-pack` is where the loop found
+something in the skill: two of its three skill runs asked for a shell they had not been
+given and proposed no cases at all, so the diff it came back with — now in `SKILL.md`
+step 1 — says to report the missing preflight and go on to the step that needs only the
+target skill. That edit is not itself measured yet; `--baseline snapshot` against the
+version it replaced is what would test it.
+
 ## What the numbers are and are not
 
 The limits below are the part worth reading, because they decide what the numbers mean.
@@ -33,9 +62,17 @@ more turns. That is a real cost — a skill that doubles the turn count is expen
 but it is the cost of the behaviour the skill produced, not the cost of the skill.
 
 **The sandbox bounds writes, not reads and not the network.** Each run gets a fresh
-working directory it cannot write above. It can read the wider filesystem if granted
-a shell, and it can always reach the internet. Cases must not touch live external
-state; that remains a rule about how cases are written.
+working directory it cannot write above, but it can always reach the internet, and it
+could read the wider filesystem were a shell ever opened to it. Cases must not touch live
+external state; that remains a rule about how cases are written.
+
+**A run cannot execute a shell command**, so the part of a skill that consists of running
+one cannot be measured. `acceptEdits` approves file edits inside the sandbox and nothing
+else, and pre-approving a tool by name is not the fix: naming a tool in `--allowedTools`
+removes its path check, which was measured once as a `Write` leaving its working
+directory. Cases have to end in something a run can produce with the tools it has, which
+is why `skill-eval`'s own first case asks for an eval pack to be drafted rather than for
+an iteration to be run.
 
 **The runtime's own configuration is not isolated.** Runs inherit the operator's
 home directory, so user-level skills, settings, hooks and instruction files reach
@@ -51,6 +88,11 @@ are arm-correlated by construction, and the recorded seed determines the assignm
 
 **Numbers are not comparable across adapters, models or runtime versions**, which is
 why every results file carries a provenance block naming all three.
+
+**Neither gate is optional.** The cases are proposed and signed off before anything is
+written, and the improvement diff is proposed and applied by a human. A loop that wrote
+its own cases would be marking its own homework, and one that applied its own diffs would
+be tuning a skill against a handful of assertions nobody had read.
 
 **Claude Code only at v1.** A second runtime is an adapter, not a rewrite, but no
 second adapter exists yet.

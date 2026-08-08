@@ -327,3 +327,11 @@ All notable changes to this project are documented here. The format follows
   less than an invalid measurement that looks fine. `Preflight` carries
   `ambient_skill_installs`, naming every path the skill was found at, and `iterate`
   prints them with the warning.
+
+- The README carries the worked example the phase is named for: the third iteration of
+  `skill-eval` on itself, read case by case, including the case that came out flat and the
+  case whose skill runs failed by asking for a shell. Two limits joined the list. A run
+  cannot execute a shell command, so the part of a skill that consists of running one
+  cannot be measured, and pre-approving a tool to change that removes its path check.
+  Neither human gate is optional, because a loop that wrote its own cases and applied its
+  own diffs would be tuning a skill against assertions nobody had read.

@@ -594,3 +594,38 @@ above 1/3, `conflict-before-spending` unchanged at 3/3, and `flat-delta` unchang
 nothing here touches how a flat delta is read. A change that moved the other two cases
 would be a sign the edit did something other than what it says.
 
+## 17. Step 4: the limits section, and the example that makes it readable
+
+The plan asked the README for four things -- what it does, install, the worked example of
+the tool evaluating itself, and an explicit limits section. Three were already there. The
+missing one was the example, and writing it turned out to be the useful part, because the
+limits list is abstract until a reader can see the numbers those limits apply to.
+
+The example is `iteration-3` read case by case rather than as a summary line. All three
+cases are in it, including `flat-delta`, which passed once in either arm. Publishing only
+the two cases where the skill won would be publishing a result rather than an instrument,
+and the loop's own reading of a both-arms pass -- the assertion is measuring the model --
+is one of the four patterns `SKILL.md` tells an operator to look for. It belongs in the
+example for the same reason it belongs in the skill.
+
+Two limits were missing from the list and are now in it.
+
+A run cannot execute a shell command. `acceptEdits` approves file edits inside the sandbox
+and nothing else, and the fix that suggests itself -- naming the tool in `--allowedTools`
+-- removes that tool's path check, which phase 0 measured as a `Write` leaving its working
+directory. The consequence is a real bound on what the harness can see: the part of a
+skill that consists of running something cannot be measured, only the judgement around it.
+`skill-eval`'s own first case is written to its `cases only` mode for exactly that reason,
+and saying so in the README is cheaper than letting an operator discover it by writing a
+case that cannot pass in either arm.
+
+Neither gate is optional. This was in the plan's list and had never been written down
+outside `SKILL.md`, where it reads as procedure rather than as a property of the tool.
+
+One thing was left alone deliberately. `SKILL.md` step 5 still says "each arm runs a case
+exactly once, so the `stddev` in the summary is the spread between cases", which `--runs`
+made false in section 11. It is a real error and it misleads an operator away from the
+flag that fixes the sample size. It is not fixed here because the snapshot taken in
+section 16 exists so that iteration 4 can measure one edit, and editing `SKILL.md` again
+before that run would leave two changes and no way to attribute the difference between
+them. It goes in after iteration 4, or the snapshot is retaken.
