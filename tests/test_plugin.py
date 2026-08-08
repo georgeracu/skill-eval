@@ -219,3 +219,25 @@ def test_the_reference_reproduces_the_judge_instructions_the_harness_actually_se
     assert instructions(composed) == instructions(block.group(1)), (
         "REFERENCE.md's judging instructions are not the ones compose_prompt sends"
     )
+
+
+def test_the_reference_reproduces_the_runner_prompt_the_harness_actually_sends():
+    """The companion to the judge-prompt test, for the same reason. REFERENCE.md prints the
+    runner prompt and says it is the whole of it, and a model reads that rather than
+    `runner.py`. One static string is unlikely to drift on its own, but the file's claim is
+    that nothing else is appended, and that claim breaks the moment anything is.
+    """
+    from skill_eval import runner
+
+    block = re.search(
+        r"### Runner.*?```text\n(.*?)\n```", (SKILL_DIR / "REFERENCE.md").read_text(), re.S
+    )
+    assert block, "REFERENCE.md no longer prints the runner prompt at all"
+
+    printed = [line for line in block.group(1).splitlines() if line.strip()]
+    assert printed[0] == "<prompt from evals.json, verbatim>", (
+        "the reproduction no longer marks where the case prompt goes"
+    )
+    assert printed[1:] == [runner.OUTPUT_INSTRUCTION], (
+        "REFERENCE.md's runner prompt is not what runner.py appends"
+    )
