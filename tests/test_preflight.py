@@ -139,16 +139,67 @@ def test_a_skill_directory_under_home_is_accepted(skill, monkeypatch):
     assert preflight.resolve_skill(skill) == skill.resolve()
 
 
+def fake_home(monkeypatch, home):
+    home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    return home
+
+
+def install_plugin(home, name, skills):
+    """Write the manifest a plugin install leaves behind, and its skills."""
+    root = home / "plugins" / name / "1.0.0"
+    for skill_name in skills:
+        (root / "skills" / skill_name).mkdir(parents=True)
+    manifest = home / ".claude" / "plugins" / "installed_plugins.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    existing = json.loads(manifest.read_text()) if manifest.is_file() else {"plugins": {}}
+    existing["plugins"][name] = [{"scope": "user", "installPath": str(root)}]
+    manifest.write_text(json.dumps(existing), encoding="utf-8")
+    return root / "skills" / skills[0]
+
+
 def test_an_installed_skill_of_the_same_name_is_flagged(skill, monkeypatch, tmp_path):
     """Runs inherit the operator's home, so the baseline arm would have the skill too
     and the harness would compare the skill with itself."""
-    home = tmp_path / "home"
+    home = fake_home(monkeypatch, tmp_path / "home")
     (home / ".claude" / "skills" / skill.name).mkdir(parents=True)
-    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
 
-    assert preflight.run(skill).ambient_skill_conflict is True
+    flight = preflight.run(skill)
+    assert flight.ambient_skill_conflict is True
+    assert flight.ambient_skill_installs == [str(home / ".claude" / "skills" / skill.name)]
+
+
+def test_a_skill_installed_as_a_plugin_is_flagged_too(skill, monkeypatch, tmp_path):
+    """A plugin's skills reach a run exactly as a user-level skill does, and live
+    nowhere near ~/.claude/skills, so looking only there misses the conflict."""
+    home = fake_home(monkeypatch, tmp_path / "home")
+    installed = install_plugin(home, "toolkit", [skill.name])
+
+    flight = preflight.run(skill)
+    assert flight.ambient_skill_conflict is True
+    assert flight.ambient_skill_installs == [str(installed)]
+
+
+def test_a_plugin_carrying_other_skills_is_not_a_conflict(skill, monkeypatch, tmp_path):
+    home = fake_home(monkeypatch, tmp_path / "home")
+    install_plugin(home, "toolkit", ["something-else"])
+
+    assert preflight.run(skill).ambient_skill_conflict is False
+
+
+def test_a_manifest_that_cannot_be_read_is_not_a_conflict(skill, monkeypatch, tmp_path):
+    """The manifest is someone else's file: a shape the harness does not expect is a
+    reason to report nothing, not to fail the run that was asked for."""
+    home = fake_home(monkeypatch, tmp_path / "home")
+    manifest = home / ".claude" / "plugins" / "installed_plugins.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("[]", encoding="utf-8")
+
+    assert preflight.run(skill).ambient_skill_conflict is False
 
 
 def test_nothing_installed_is_not_a_conflict(skill, monkeypatch, tmp_path):
-    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "empty-home"))
-    assert preflight.run(skill).ambient_skill_conflict is False
+    fake_home(monkeypatch, tmp_path / "empty-home")
+    flight = preflight.run(skill)
+    assert flight.ambient_skill_conflict is False
+    assert flight.ambient_skill_installs == []

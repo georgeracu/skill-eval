@@ -112,10 +112,13 @@ def test_iterate_warns_when_the_skill_is_installed_for_the_user(tmp_path, monkey
 
     skill = harness.make_skill(tmp_path)
     monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
-    monkeypatch.setattr("skill_eval.preflight.ambient_conflict", lambda name: True)
+    installed = tmp_path / "elsewhere" / "skills" / "demo"
+    monkeypatch.setattr("skill_eval.preflight.ambient_installs", lambda name: [installed])
 
     assert cli.main(["iterate", "--skill", str(skill), "--model", "m"]) == 0
-    assert "installed for this user" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "installed for this user" in err
+    assert str(installed) in err
 
 
 def test_feedback_records_the_notes_verbatim(tmp_path, monkeypatch, capsys):

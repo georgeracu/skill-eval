@@ -25,7 +25,9 @@ back to the user before going on:
 - `pack_present` and `pack_cases` — whether this is a first iteration or a continuation;
 - `next_iteration` — the number this run will take unless the user names one;
 - `ambient_skill_conflict` — `true` means a skill of the target's name is installed for this
-  user. Runs inherit the operator's home directory, so that skill reaches the baseline arm
+  user, either under `~/.claude/skills` or inside an installed plugin, and
+  `ambient_skill_installs` names each place it was found. Runs inherit the operator's home
+  directory, so that skill reaches the baseline arm
   too, the harness ends up comparing the skill with itself, and the flat result it reports
   is indistinguishable from a worthless skill. Stop and tell the user. `doctor` names what
   is currently reaching a run; `doctor --bare` checks the isolated mode, which removes all of

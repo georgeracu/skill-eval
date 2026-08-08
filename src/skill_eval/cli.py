@@ -94,9 +94,10 @@ def _validate(args: argparse.Namespace) -> int:
 def _iterate(args: argparse.Namespace) -> int:
     flight = preflight.run(args.skill_path)
     if flight.ambient_skill_conflict:
+        where = "; ".join(flight.ambient_skill_installs)
         print(
             f"warning: a skill named {flight.skill_name} is installed for this user, so the "
-            "baseline arm has it too and the delta will read as no effect",
+            f"baseline arm has it too and the delta will read as no effect: {where}",
             file=sys.stderr,
         )
     pack = evalpack.load(evalpack.pack_path(Path(flight.skill_path)))

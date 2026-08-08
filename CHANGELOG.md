@@ -227,3 +227,12 @@ All notable changes to this project are documented here. The format follows
   cases at one run per arm move the mean by about a ninth when a single case goes two
   assertions differently, and the skill's own delta varied by a tenth across three runs of
   an unchanged fixture.
+- `preflight` sees a skill installed as part of a plugin. The ambient-conflict check
+  looked only in `~/.claude/skills/<name>`, so the guard against "the skill under
+  evaluation is in front of the baseline arm too" was blind to the way skills are
+  actually shipped -- including `skill-eval` itself. It now also reads
+  `~/.claude/plugins/installed_plugins.json` and looks under the `skills/` directory of
+  every installed plugin, ignoring scope on the grounds that a dismissable warning costs
+  less than an invalid measurement that looks fine. `Preflight` carries
+  `ambient_skill_installs`, naming every path the skill was found at, and `iterate`
+  prints them with the warning.

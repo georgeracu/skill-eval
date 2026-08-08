@@ -48,8 +48,9 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
 
    Report the facts: the resolved path, the workspace, the next iteration number, and
    whether a pack exists. If `ambient_skill_conflict` is true, a skill of the same name is
-   installed for this user, so it reaches the baseline arm too and the delta will read as no
-   effect — say so and stop for the user rather than spending tokens on a flat result.
+   installed for this user — at user level or inside a plugin, with `ambient_skill_installs`
+   naming where — so it reaches the baseline arm too and the delta will read as no
+   effect. Say so and stop for the user rather than spending tokens on a flat result.
 
 2. **Eval pack — gate.** With no pack, read the target skill in full and draft two or three
    cases with `id`, `prompt` and `expected_output` only: happy path, edge case, workflow

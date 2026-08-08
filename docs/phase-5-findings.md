@@ -163,11 +163,44 @@ measure, the model already does.
 
 ## 6. Still open
 
-- `preflight.ambient_conflict` looks in `~/.claude/skills/<name>` only. A skill installed
-  as a plugin lives elsewhere and is not seen, so the warning that exists to catch "the
-  baseline arm has the skill too" will not fire for the plugin case -- including
-  `skill-eval` itself, which is how step 3 has to be run.
+- ~~`preflight.ambient_conflict` looks in `~/.claude/skills/<name>` only.~~ Closed before
+  step 3; see section 7.
 - The judge's calls carry no cost or token record. `judge_grading.json` holds the verdicts
   and `judged_by` and nothing else, so an iteration's real price is not recoverable from
   its artefacts, and the cost column understates it by every judging call made.
 
+## 7. The ambient check could not see a plugin
+
+Found while planning step 3, which asks the harness to evaluate itself: `skill-eval` is
+distributed as a plugin, so the very first thing step 3 does would have tripped the
+condition the check exists to catch, and the check would have said nothing.
+
+`ambient_conflict` looked in one place, `~/.claude/skills/<name>`. A plugin's skills reach
+a run the same way a user-level skill does and live nowhere near it -- on this machine,
+under `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/skills/`. So the guard
+against "the baseline arm has the skill too, and the flat delta you are about to read is
+the skill compared with itself" was blind to the way skills are actually shipped.
+
+Three things decided the fix.
+
+**The manifest is the record, not the directory tree.** `~/.claude/plugins/cache` holds
+versions that were installed once and superseded -- two copies of the same plugin at
+different versions sat there on this machine -- and `~/.claude/plugins/marketplaces` holds
+a checkout of every plugin in the catalogue, installed or not. Walking either would report
+conflicts against skills that reach nothing. `installed_plugins.json` records what is
+installed and where, so the check reads that and appends `skills/` to each `installPath`.
+
+**Scope is not read, deliberately.** A plugin record carries `scope` and, for project
+scope, a `projectPath`; only a project containing the run's directory actually loads. The
+check ignores this and flags every installed plugin carrying the name. The asymmetry
+justifies it: a false positive costs the operator a warning they can dismiss, and a false
+negative costs the entire measurement while producing a number that looks fine.
+
+**The warning had to say where.** `ambient_skill_conflict` as a bare boolean tells an
+operator that something is wrong and nothing about what to do. `Preflight` now also
+carries `ambient_skill_installs`, every path the name was found at, and `iterate` prints
+them with the warning.
+
+The tests that matter here are the negative ones: a plugin that carries other skills is
+not a conflict, and a manifest whose shape the harness does not expect reports nothing
+rather than failing the run that was asked for.

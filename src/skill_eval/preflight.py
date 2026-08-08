@@ -1,5 +1,6 @@
 """Resolve a target skill, its workspace, and the state of its eval pack."""
 
+import json
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -24,6 +25,7 @@ class Preflight:
     pack_error: str | None
     snapshot_present: bool
     ambient_skill_conflict: bool
+    ambient_skill_installs: list[str]
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -41,17 +43,45 @@ def resolve_skill(target: Path) -> Path:
 
 
 INSTALLED_SKILLS = Path(".claude") / "skills"
+INSTALLED_PLUGINS = Path(".claude") / "plugins" / "installed_plugins.json"
 
 
-def ambient_conflict(skill_name: str) -> bool:
-    """Whether a skill of this name is installed for the user.
+def plugin_skill_roots() -> list[Path]:
+    """The skills directory of every plugin installed for this user.
+
+    The manifest is the only record of what is actually installed: the plugin cache
+    keeps versions that were installed once and superseded, and the marketplace
+    checkout holds plugins that were never installed at all. Scope is not read --
+    a project-scoped plugin still reaches a run whose directory sits under that
+    project, and a warning the operator can dismiss costs less than a measurement
+    that was invalid and said nothing.
+    """
+    try:
+        manifest = json.loads((Path.home() / INSTALLED_PLUGINS).read_text())
+    except (OSError, ValueError):
+        return []
+    plugins = manifest.get("plugins") if isinstance(manifest, dict) else None
+    roots = []
+    for records in (plugins or {}).values():
+        for record in records if isinstance(records, list) else []:
+            install = record.get("installPath") if isinstance(record, dict) else None
+            if install:
+                roots.append(Path(install) / "skills")
+    return roots
+
+
+def ambient_installs(skill_name: str) -> list[Path]:
+    """Everywhere a skill of this name is installed for the user.
 
     Runs inherit the operator's home, so an installed skill of the same name is in
     front of both arms and the baseline is no longer a baseline: the harness ends up
     comparing the skill with itself and reporting no effect, which is exactly what a
-    worthless skill looks like.
+    worthless skill looks like. A skill installed as part of a plugin does this too,
+    and lives nowhere near ``~/.claude/skills``.
     """
-    return (Path.home() / INSTALLED_SKILLS / skill_name).exists()
+    candidates = [Path.home() / INSTALLED_SKILLS, *plugin_skill_roots()]
+    found = [root / skill_name for root in candidates]
+    return [path for path in found if path.exists()]
 
 
 def run(target: Path) -> Preflight:
@@ -69,6 +99,7 @@ def run(target: Path) -> Preflight:
         raise PreflightError(f"workspace is not writable: {space}")
     workspace.ignore_self(space)
 
+    installs = ambient_installs(skill.name)
     path = evalpack.pack_path(skill)
     cases = None
     error = None
@@ -89,5 +120,6 @@ def run(target: Path) -> Preflight:
         pack_cases=cases,
         pack_error=error,
         snapshot_present=workspace.snapshot_path(space).is_dir(),
-        ambient_skill_conflict=ambient_conflict(skill.name),
+        ambient_skill_conflict=bool(installs),
+        ambient_skill_installs=[str(path) for path in installs],
     )

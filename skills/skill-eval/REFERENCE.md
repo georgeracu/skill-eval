@@ -357,4 +357,9 @@ included, and a run whose working directory was a sandbox wrote into its parent.
 It is not a container. There is no network isolation, a run granted `Bash` can read the wider
 filesystem, and `HOME` is inherited, so the operator's own skills, settings and instruction
 files reach every run. They reach both arms equally — except when the skill under evaluation
-is itself installed for the user, which `preflight` reports as `ambient_skill_conflict`.
+is itself installed for the user, which `preflight` reports as `ambient_skill_conflict`,
+listing each install in `ambient_skill_installs`. It looks under `~/.claude/skills/<name>`
+and under the `skills/` directory of every plugin recorded in
+`~/.claude/plugins/installed_plugins.json`, since a plugin's skills reach a run the same way
+and live nowhere near the first path. A plugin installed for a different project still counts:
+a warning costs the operator a moment, and a missed conflict costs the whole measurement.

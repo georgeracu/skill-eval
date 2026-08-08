@@ -61,7 +61,8 @@ Apply these when proposing a skill diff.
   with no effect. The same case scored 0.33 against 0.33 on a small model and 1.00 against
   0.33 on a larger one. Check `provenance.runner_model` before concluding anything from a
   flat result, and check `preflight`'s `ambient_skill_conflict` — a skill installed for the
-  user reaches the baseline arm too, and the harness is then comparing the skill with itself.
+  user, plugins included, reaches the baseline arm too, and the harness is then comparing the
+  skill with itself.
 - **Reading the `stddev` as run-to-run variance.** There is none to read: each arm runs each
   case exactly once, so `n` counts cases and the spread is between cases — which the case
   mix is deliberately built to make large. One flaky run moves a whole case's contribution,
