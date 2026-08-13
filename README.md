@@ -102,6 +102,20 @@ are arm-correlated by construction, and the recorded seed determines the assignm
 **Numbers are not comparable across adapters, models or runtime versions**, which is
 why every results file carries a provenance block naming all three.
 
+**Only the `claude_code` adapter is calibrated.** A `pi` adapter exists and works —
+it stages the skill by naming it in the treated arm's prompt, since pi's own `--skill`
+flag was measured adding nothing, and it runs with pi's context files, extensions, prompt
+templates and skill discovery all switched off, which is stricter isolation than
+`claude_code` manages without an API key. What it has not done is pass the calibration.
+Against a local `qwen3.6:35b`, two runs of the fixture pair returned deltas of +0.161 and
++0.196 on a skill whose effect has to clear +0.20. The reason is resolution rather than
+staging: the baseline arm carries no skill in either run and cannot have been touched by
+anything between them, yet its score moved by 0.095, which is half the size of the gate.
+The two gates that test the staging mechanism passed both times, at separations of 0.360
+and 0.241, so the mechanism measures the content of a skill rather than the presence of
+one. Read a local-runner delta smaller than about 0.1 as noise, and do not compare one
+with a `claude_code` number.
+
 **Neither gate is optional.** The cases are proposed and signed off before anything is
 written, and the improvement diff is proposed and applied by a human. A loop that wrote
 its own cases would be marking its own homework, and one that applied its own diffs would
@@ -124,6 +138,12 @@ calls, so it is run deliberately rather than as part of the suite:
 ```bash
 SKILL_EVAL_CALIBRATION_MODEL=<model> python -m pytest -m calibration -s
 ```
+
+`SKILL_EVAL_CALIBRATION_ADAPTER` points it at a runtime other than the default, and
+`SKILL_EVAL_CALIBRATION_JUDGE_ADAPTER` with `SKILL_EVAL_CALIBRATION_JUDGE_MODEL` hold the
+judge somewhere else while the runner changes, which is what lets a weak runner be graded
+by something good enough to grade it. The adapter is part of the instrument, so a
+calibration that never ran on a runtime licenses nothing about it.
 
 The model is named rather than inherited, and the choice matters: a model that declines
 to load a skill produces a flat benchmark that looks exactly like a worthless skill.

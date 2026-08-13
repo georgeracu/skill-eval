@@ -460,4 +460,11 @@ All notable changes to this project are documented here. The format follows
 - `doctor`'s staging check counts input tokens over the whole run rather than the first
   prompt, so it also moves when the pointer costs a turn to go and read the file. Measured at
   1,323 tokens against a staging line worth a few dozen, which is the read happening.
+- The README says which adapters are calibrated, because only one is. `pi` works and stages
+  correctly -- separations of 0.360 and 0.241 across two fixture runs say the harness reads
+  the content of a skill rather than the presence of one -- but on a local `qwen3.6:35b` the
+  effect-size gate came back +0.161 and +0.196 against a bar of +0.20. The blocker is
+  resolution: the baseline arm holds no skill and nothing between the runs could touch it,
+  yet it moved 0.095, half the width of the gate. Local-runner deltas under about 0.1 are
+  noise, and the threshold stays where it is.
 

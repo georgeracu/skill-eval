@@ -1159,3 +1159,36 @@ across turns and the run spends an extra turn going to read the file. The larger
 read actually happening, which is better evidence than prompt size -- but the check had been
 described as arithmetic on the prompt, so the description was wrong even though the check was
 right. The wording now says what it counts.
+
+## 31. The local runner is not certifiable at three runs, and the reason is arithmetic
+
+Two calibration runs on pi with `qwen3.6:35b`, the second after fixing a real defect the
+first exposed, returned +0.161 and +0.196 against a gate of +0.20. The temptation is to read
+the second as nearly passing and move the bar four thousandths. The numbers say something
+else, and the column that says it is the one that cannot have changed.
+
+The `without_skill` arm has no skill staged. Nothing done between the two runs -- the fixture
+edit, the added save step -- can reach it. Its score on the full half still moved from 0.616
+to 0.521, and per case from 12/21 to 13/21, 10/18 to 11/18, and 13/18 to 6/18. That is 0.095
+of movement in a quantity that was held constant, against a threshold of 0.20. Two
+measurements of the same thing landing on either side of a bar that is only twice the noise
+is not an effect being weighed.
+
+So the pairing fails on resolution rather than on staging, and the distinction matters because
+the two gates that test staging passed both times: the twin earned nothing (-0.199, then
+-0.045) and separation cleared its bar twice (0.360, then 0.241). Prompt staging measures the
+content of a skill and not the presence of one. That was the open question and it is answered.
+
+A prediction of mine was also wrong and is worth leaving on the record. I forecast the fixture
+fix would take the full half from +0.161 to about +0.44, because two cases were already at
+21/21 and 18/18 and the third was losing on a saved file rather than on the conventions. It
+moved to +0.196. The save instruction did what it was supposed to -- no run now finishes
+without writing the file -- but `frontmatter-tags` went from inverted to failing in both arms,
+7/18 against 6/18, which is the loop's own broken-or-over-hard pattern rather than a fixed
+case. Fixing the mechanism I had diagnosed did not fix the case, and I had predicted a number
+from one cause when there were two.
+
+The decision recorded: `claude_code` gets calibrated, `pi` ships uncertified with its noise
+floor written into the README, and `MINIMUM_DELTA` is untouched. Missing by 0.004 is precisely
+the circumstance the threshold's own docstring warns about, and lowering it here would encode
+one model's noise as the harness's standard.
