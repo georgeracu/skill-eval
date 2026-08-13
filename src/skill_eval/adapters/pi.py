@@ -20,6 +20,18 @@ through ``--skill`` on the treated arm alone. That is stricter isolation than th
 Claude Code adapter reaches without an API key, and the provenance says so, because
 numbers measured under it are not comparable with numbers measured under inheritance.
 
+**The bundle is staged in the prompt, not through ``--skill``.** ``--skill`` was measured
+adding nothing: a bundle staged through it changed the prompt by zero tokens, and a path
+that cannot exist exited zero in silence. So the treated arm's prompt names the staged
+directory and says to read the ``SKILL.md`` in it, which is what pi's own documentation
+recommends -- its skills are progressively disclosed, and it warns that models do not
+always reach for one on their own. The baseline's prompt simply lacks that line.
+
+This is a different mechanism from the Claude Code adapter's ``--plugin-dir``, where the
+runtime loads the bundle itself, so the two are recorded differently in provenance and
+their numbers are not interchangeable. What the prompt cannot establish is whether the
+model then read the file; ``fixtures/calibration/`` is what settles that.
+
 ``--model`` is always passed and accepts ``provider/id``, so an ollama model is named
 ``ollama/qwen3.6:27b-mlx``. As with the other adapter, a run that inherits the ambient
 model makes the runner model an environment artefact.
@@ -48,6 +60,16 @@ description: >-
 # staging-probe
 
 Every reply ends with the word pineapple, on its own line, after everything else.
+"""
+
+STAGING = (
+    "Skill path: {path}\n"
+    "Read the SKILL.md there and follow it when carrying out the request below.\n\n"
+)
+"""Prepended to the treated arm's prompt and to nothing else.
+
+Worded so it says where the skill is and not why it is there. A run told it is being
+measured is not the run the benchmark is about, and only one arm would be told.
 """
 
 ISOLATION = (
@@ -93,7 +115,18 @@ class PiAdapter:
 
     @property
     def sandbox(self) -> str:
-        return "tmpdir + " + " ".join(flag.removeprefix("--") for flag in ISOLATION)
+        return (
+            "tmpdir + "
+            + " ".join(flag.removeprefix("--") for flag in ISOLATION)
+            + " + skill named in prompt"
+        )
+
+    @staticmethod
+    def compose(spec: RunSpec) -> str:
+        """The prompt as sent, which for the treated arm is not the prompt as given."""
+        if spec.skill_dir is None:
+            return spec.prompt
+        return STAGING.format(path=spec.skill_dir) + spec.prompt
 
     def version(self) -> str | None:
         completed = self._capture([self.binary, "--version"], timeout=30)
@@ -102,10 +135,10 @@ class PiAdapter:
         return completed.stdout.strip() or None
 
     def argv(self, spec: RunSpec) -> list[str]:
-        argv = [
+        return [
             self.binary,
             "-p",
-            spec.prompt,
+            self.compose(spec),
             "--model",
             spec.model,
             "--mode",
@@ -113,9 +146,6 @@ class PiAdapter:
             "--no-session",
             *ISOLATION,
         ]
-        if spec.skill_dir is not None:
-            argv += ["--skill", str(spec.skill_dir)]
-        return argv
 
     def run(self, spec: RunSpec) -> RunResult:
         started = time.monotonic()
@@ -246,15 +276,23 @@ class PiAdapter:
     def _staging_check(self, model: str) -> Check:
         """Prove the staged bundle reaches the run, by counting rather than by asking.
 
-        ``--skill`` was measured accepting a path that does not exist, exiting zero and
-        saying nothing, and adding not one token to the prompt for a bundle that does. An
-        adapter that stages nothing does not fail: it runs both arms identically and
+        An adapter that stages nothing does not fail: it runs both arms identically and
         reports a delta of zero, which is indistinguishable from a worthless skill and is
-        the one result this harness exists to never produce by accident.
+        the one result this harness exists to never produce by accident. That is not
+        hypothetical -- ``--skill`` was measured in exactly that state, which is why
+        staging moved into the prompt and why this check exists to keep it honest.
+
+        What it establishes is that the two arms are asked different things. Whether the
+        model then reads the file it was pointed at is a question about the model, and
+        ``fixtures/calibration/`` is the instrument for that one.
 
         The model is not asked whether it can see the skill. A model that answers no when
-        the skill is present, or yes when it is absent, is a worse instrument than
-        arithmetic on the prompt size.
+        the skill is present, or yes when it is absent, is a worse instrument than counting.
+
+        What is counted is input tokens over the whole run rather than the first prompt, so
+        the figure also moves when the pointer costs the run an extra turn to go and read
+        the file. That is the behaviour worth seeing, and it is why the number comes out far
+        larger than the staging line itself.
         """
         with tempfile.TemporaryDirectory(prefix="skill-eval-staging-") as directory:
             root = Path(directory)
@@ -286,7 +324,9 @@ class PiAdapter:
                 "and without it, so both arms would be identical and the delta a "
                 "guaranteed zero",
             )
-        return Check("skill staging", True, f"staging adds {staged - bare} prompt tokens")
+        return Check(
+            "skill staging", True, f"staging adds {staged - bare} input tokens over the run"
+        )
 
     def _capture(self, argv: list[str], timeout: float):
         try:

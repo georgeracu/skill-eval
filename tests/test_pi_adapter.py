@@ -119,17 +119,41 @@ def test_every_run_turns_off_everything_pi_would_otherwise_discover(tmp_path):
     assert "--no-session" in argv
 
 
-def test_the_staged_bundle_reaches_the_treated_arm_and_only_it(tmp_path):
+def test_the_bundle_is_staged_in_the_prompt_because_the_flag_stages_nothing(tmp_path):
+    """Measured on pi 0.84.1: a bundle passed through `--skill` changed the prompt by zero
+    tokens, and `--skill /nonexistent` exited zero in silence. pi's skills are
+    progressively disclosed and its own docs warn models do not always reach for one, so
+    the treated arm is told where the skill is and to read it."""
+    bundle = tmp_path / "skills" / "target"
+    bundle.mkdir(parents=True)
+    adapter = PiAdapter()
+
+    treated = adapter.compose(
+        RunSpec(prompt="the case", cwd=tmp_path, model="ollama/x", skill_dir=bundle)
+    )
+    baseline = adapter.compose(RunSpec(prompt="the case", cwd=tmp_path, model="ollama/x"))
+
+    assert str(bundle) in treated
+    assert "SKILL.md" in treated
+    assert treated.endswith("the case")
+    assert baseline == "the case"
+    assert "--skill" not in adapter.argv(
+        RunSpec(prompt="the case", cwd=tmp_path, model="ollama/x", skill_dir=bundle)
+    )
+
+
+def test_the_staging_line_never_tells_the_run_it_is_being_measured(tmp_path):
+    """Only one arm carries the line, so anything it says about evaluation is said to one
+    arm alone, and a run that knows it is watched is not the run the benchmark is about."""
     bundle = tmp_path / "skills" / "target"
     bundle.mkdir(parents=True)
 
-    treated = PiAdapter().argv(
-        RunSpec(prompt="p", cwd=tmp_path, model="ollama/x", skill_dir=bundle)
-    )
-    baseline = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+    staged = PiAdapter().compose(
+        RunSpec(prompt="the case", cwd=tmp_path, model="ollama/x", skill_dir=bundle)
+    ).lower()
 
-    assert treated[treated.index("--skill") + 1] == str(bundle)
-    assert "--skill" not in baseline
+    for word in ("eval", "benchmark", "measur", "baseline", "arm", "compar", "with_skill"):
+        assert word not in staged.replace(str(bundle).lower(), "")
 
 
 def test_the_sandbox_string_names_the_flags_it_claims():

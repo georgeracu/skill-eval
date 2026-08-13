@@ -450,4 +450,14 @@ All notable changes to this project are documented here. The format follows
   for a real bundle and exits zero for a path that does not exist. An adapter that stages
   nothing does not fail -- it runs both arms identically and reports a delta of zero, which
   reads exactly like a worthless skill.
+- The pi adapter stages the bundle by naming it in the treated arm's prompt, not through
+  `--skill`. On pi 0.84.1 a bundle passed through the flag changed the prompt by zero tokens
+  and a path that cannot exist exited zero in silence, while pi's skills are progressively
+  disclosed and its own documentation warns that models do not always reach for one. The
+  prompt says where the skill is and to read it, and says nothing about why. That is a
+  different mechanism from `--plugin-dir`, so provenance records it and the two adapters'
+  numbers are not interchangeable.
+- `doctor`'s staging check counts input tokens over the whole run rather than the first
+  prompt, so it also moves when the pointer costs a turn to go and read the file. Measured at
+  1,323 tokens against a staging line worth a few dozen, which is the read happening.
 

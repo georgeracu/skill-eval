@@ -1129,3 +1129,33 @@ size; equal counts fail the check and exit non-zero. It reports 936 tokens eithe
 the truth, and a truthful refusal is worth more than eighteen runs of a number that cannot mean
 anything. The check would have caught this before any compute was spent, which is the argument
 for it being in `doctor` rather than in a comment.
+
+## 30. The correction: pi had already been driven this way, and not through `--skill`
+
+Section 29 recorded that `--skill` stages nothing and left the mechanism unresolved. It also
+recorded, wrongly, that pi had never been used to run these evals elsewhere. It had. The
+evidence was a shell script three directories down a worktree, and it was missed twice over --
+once by truncating a file listing at forty lines, and once by narrowing a follow-up search to
+Markdown, YAML and JSON, which excluded the `.sh` file that held the answer. Both were my
+shortcuts, and the second was taken *after* the first had already produced a wrong conclusion.
+
+The mechanism is prompt staging. The treated arm's prompt carries a line naming the staged
+directory and telling the model to read the `SKILL.md` in it; the baseline's prompt lacks that
+line and is otherwise identical. `--skill` is not involved. This is also what the upstream
+guidance does -- its example runner prompt carries `- Skill path: /path/to/csv-analyzer` -- and
+what pi's own documentation recommends, since its skills are progressively disclosed and it
+warns that models do not always reach for one unprompted.
+
+Reading the existing stream parser against the adapter's was worth the trip on its own. Three
+choices agree: fold usage across `message_end` events, take only `type == "text"` content so
+thinking and tool calls never reach the grader, and measure duration as wall clock outside the
+stream. The adapter is stricter in two places and both are deliberate -- usage is filtered to
+assistant messages so a tool result cannot double-count, and input is split from output, which
+is what makes the token column readable as turns rather than as one number.
+
+One number then corrected a claim of mine. With staging in the prompt, `doctor` reports 1,323
+extra input tokens where the staging line is worth a few dozen, because the check sums input
+across turns and the run spends an extra turn going to read the file. The larger figure is the
+read actually happening, which is better evidence than prompt size -- but the check had been
+described as arithmetic on the prompt, so the description was wrong even though the check was
+right. The wording now says what it counts.
