@@ -436,4 +436,18 @@ All notable changes to this project are documented here. The format follows
   case reports no effect however good the skill is. Found on the first real target, where the
   operator's instruction file carried the skill's sharpest rule almost word for word and the
   case came back level at 2/2.
+- A `pi` adapter, the second runtime the protocol was written for. `--mode json` is an event
+  stream, so the reply and the usage are folded across turns, and every run passes
+  `--no-context-files --no-skills --no-extensions --no-prompt-templates` because pi discovers
+  far more ambient context than Claude Code: a six-word probe drew 8,562 input tokens and 997
+  once isolated. That is stricter than `claude_code` manages without an API key, so it removes
+  the floor rather than reporting it, and the sandbox string names the flags it claims.
+- `--judge-adapter` lets the judge run on a runtime other than the runner's, and provenance
+  records which one graded. A model cheap enough to run every case need not be good enough to
+  grade one, and holding the judge fixed is what makes two runners comparable.
+- `doctor` proves the staged bundle reaches the run, by staging a probe skill and comparing
+  prompt size with it and without it. Found immediately: pi 0.84.1's `--skill` adds zero tokens
+  for a real bundle and exits zero for a path that does not exist. An adapter that stages
+  nothing does not fail -- it runs both arms identically and reports a delta of zero, which
+  reads exactly like a worthless skill.
 

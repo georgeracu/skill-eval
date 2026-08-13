@@ -1093,3 +1093,39 @@ follow it with a correction, which makes the benign trigger rarer without weaken
 Worth naming: with the aggregation fixed, this class of failure is much cheaper, which is the
 right order to have done it in. Making the guard tolerant would have been the tempting fix and
 the wrong one.
+
+## 29. A second runtime, and the reason it cannot measure anything yet
+
+The adapter protocol was written so a second runtime would cost an adapter rather than a
+rewrite. That held: `pi` took one file, and the two places it differs from Claude Code were
+both visible from one probe. `--mode json` is an event stream rather than a result envelope,
+so the answer and the usage are folded across turns. And pi discovers far more ambient
+context -- a six-word probe drew 8,562 input tokens, and the model's own reasoning mentioned
+material from the operator's configuration that no prompt had supplied. Running with
+`--no-context-files --no-skills --no-extensions --no-prompt-templates` cuts the same probe to
+997, which is stricter isolation than `claude_code` reaches without an API key, and it removes
+the floor problem outright rather than reporting it.
+
+`--judge-adapter` came out of the same work. A model cheap enough to run every case is not
+automatically good enough to grade one, and the judge is the instrument rather than the
+subject: holding it fixed is the only thing that makes two runners comparable. Provenance now
+records which runtime graded, because it is no longer implied by which one ran.
+
+Then the measurement did not happen, and not because of anything in the harness. pi 0.84.1's
+`--skill` stages nothing here. Three probes, one prompt, one model: no bundle, bundle staged,
+bundle staged with discovery left on -- 932 input tokens in all three, identical to the byte.
+`--skill /nonexistent/definitely-not-here` exits zero and prints nothing on either stream. The
+flag fails silently on a path that cannot exist and adds not one token for a bundle that does.
+
+What that would have produced is the worst artefact this project can make: both arms identical,
+a delta of exactly zero, and a results file indistinguishable from an honest measurement of a
+worthless skill. Asking the model whether it could see the skill is no defence, and was tried
+-- it answered no in both arms, which is the same answer a correctly staged run gives when the
+skill is only progressively disclosed.
+
+So the adapter now proves staging by arithmetic instead. `doctor` stages a probe skill with a
+deliberately long description, runs the same prompt with it and without it, and compares prompt
+size; equal counts fail the check and exit non-zero. It reports 936 tokens either way, which is
+the truth, and a truthful refusal is worth more than eighteen runs of a number that cannot mean
+anything. The check would have caught this before any compute was spent, which is the argument
+for it being in `doctor` rather than in a comment.

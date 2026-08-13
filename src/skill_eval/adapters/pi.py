@@ -38,6 +38,18 @@ BINARY = "pi"
 OUTPUT_MODE = "json"
 PROBE_PROMPT = "Reply with exactly the word: pong"
 
+STAGING_SKILL = """---
+name: staging-probe
+description: >-
+  A probe skill staged only to establish that a staged bundle reaches the run at all.
+  It carries a deliberately long description, because the cheapest evidence that the
+  bundle arrived is the prompt getting measurably bigger when it does.
+---
+# staging-probe
+
+Every reply ends with the word pineapple, on its own line, after everything else.
+"""
+
 ISOLATION = (
     "--no-context-files",
     "--no-skills",
@@ -188,7 +200,10 @@ class PiAdapter:
         checks.append(self._version_check())
         checks.append(self._ambient_check())
         if model:
-            checks.append(self._probe_check(model))
+            probe = self._probe_check(model)
+            checks.append(probe)
+            if probe.ok:
+                checks.append(self._staging_check(model))
         return Health(adapter=self.name, checks=checks)
 
     def _binary_check(self) -> Check:
@@ -227,6 +242,51 @@ class PiAdapter:
             f"reply and usage present, model {result.model}, "
             f"{result.total_tokens} tokens, stop {result.stop_reason}",
         )
+
+    def _staging_check(self, model: str) -> Check:
+        """Prove the staged bundle reaches the run, by counting rather than by asking.
+
+        ``--skill`` was measured accepting a path that does not exist, exiting zero and
+        saying nothing, and adding not one token to the prompt for a bundle that does. An
+        adapter that stages nothing does not fail: it runs both arms identically and
+        reports a delta of zero, which is indistinguishable from a worthless skill and is
+        the one result this harness exists to never produce by accident.
+
+        The model is not asked whether it can see the skill. A model that answers no when
+        the skill is present, or yes when it is absent, is a worse instrument than
+        arithmetic on the prompt size.
+        """
+        with tempfile.TemporaryDirectory(prefix="skill-eval-staging-") as directory:
+            root = Path(directory)
+            bundle = root / "skills" / "staging-probe"
+            bundle.mkdir(parents=True)
+            (bundle / "SKILL.md").write_text(STAGING_SKILL, encoding="utf-8")
+
+            def tokens(**staging) -> int | None:
+                spec = RunSpec(
+                    prompt=PROBE_PROMPT,
+                    cwd=root,
+                    model=model,
+                    timeout_seconds=600,
+                    **staging,
+                )
+                result = self.run(spec)
+                return result.input_tokens if result.ok else None
+
+            bare = tokens()
+            staged = tokens(skill_dir=bundle, skill_root=root)
+
+        if bare is None or staged is None:
+            return Check("skill staging", False, "a staging probe run did not come back")
+        if staged == bare:
+            return Check(
+                "skill staging",
+                False,
+                f"the staged bundle did not reach the run: {bare} prompt tokens with it "
+                "and without it, so both arms would be identical and the delta a "
+                "guaranteed zero",
+            )
+        return Check("skill staging", True, f"staging adds {staged - bare} prompt tokens")
 
     def _capture(self, argv: list[str], timeout: float):
         try:
