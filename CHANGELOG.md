@@ -467,4 +467,9 @@ All notable changes to this project are documented here. The format follows
   resolution: the baseline arm holds no skill and nothing between the runs could touch it,
   yet it moved 0.095, half the width of the gate. Local-runner deltas under about 0.1 are
   noise, and the threshold stays where it is.
+- `claude_code` is calibrated. On `claude-sonnet-5` at three runs an arm the fixture pair
+  returned +0.291 for the full half, -0.048 for the stripped twin and 0.339 of separation,
+  clear of all three gates with nothing degraded and nothing unjudged. Recorded with the
+  caveat that `frontmatter-tags` passes in every arm on this model, so the effect rests on the
+  other two cases.
 

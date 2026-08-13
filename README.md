@@ -102,7 +102,15 @@ are arm-correlated by construction, and the recorded seed determines the assignm
 **Numbers are not comparable across adapters, models or runtime versions**, which is
 why every results file carries a provenance block naming all three.
 
-**Only the `claude_code` adapter is calibrated.** A `pi` adapter exists and works —
+**`claude_code` is calibrated.** Pointed at the fixture pair on `claude-sonnet-5` at three
+runs an arm, the skill carrying the conventions scored 1.0 against its baseline's 0.709 for a
+delta of +0.291, the stripped twin came in at -0.048, and the two were separated by 0.339 —
+clear of all three thresholds, with no degraded runs and no failed judgings. One caveat worth
+carrying: of the three cases, `frontmatter-tags` passes in every arm of both halves on this
+model, so it contributes nothing and the effect rests on the other two, at 21/21 against 12/21
+and 18/18 against 10/18.
+
+**No other adapter is calibrated.** A `pi` adapter exists and works —
 it stages the skill by naming it in the treated arm's prompt, since pi's own `--skill`
 flag was measured adding nothing, and it runs with pi's context files, extensions, prompt
 templates and skill discovery all switched off, which is stricter isolation than

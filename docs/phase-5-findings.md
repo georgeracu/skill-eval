@@ -1192,3 +1192,26 @@ The decision recorded: `claude_code` gets calibrated, `pi` ships uncertified wit
 floor written into the README, and `MINIMUM_DELTA` is untouched. Missing by 0.004 is precisely
 the circumstance the threshold's own docstring warns about, and lowering it here would encode
 one model's noise as the harness's standard.
+
+## 32. Certified on Claude Code, and the case that says nothing on either runtime
+
+All three gates cleared on `claude_code` with `claude-sonnet-5`: the full half at +0.291, the
+twin at -0.048, separation at 0.339, no degraded runs and no failed judgings in twenty-seven
+minutes. The harness can see an effect it is known to contain, which is the claim every number
+in this repository has been resting on and had not yet earned.
+
+One figure looked wrong enough to check. The twin's treated arm and the full half's baseline
+both returned 0.709 with an identical standard deviation of 0.2059, which reads like one
+measurement reported twice. The halves ran under different seeds and the per-case numbers are
+18/18, 12/21 and 10/18 in both, so the coincidence is the control working: an empty bundle
+behaves exactly like no bundle. Worth writing down, because the next person to see two
+identical aggregates will suspect the same bug and can stop at the seeds.
+
+The per-case view also settles `frontmatter-tags`, which failed in both arms on the local model
+and which section 31 left open as possibly broken. On Sonnet it passes 18/18 in every arm of
+both halves. It is not broken; it is a floor -- the model does it unaided, so the case measures
+the model rather than the skill and contributes nothing to the delta. The whole +0.291 comes
+from the other two cases. So the fixture is certifying the harness on two live cases and one
+inert one, which is a thinner instrument than three cases implies, and the same case is beyond
+a local 35b entirely. Not fixed here: sharpening it would invalidate the certification just
+recorded, and the certification is what the rest of the work needs.
