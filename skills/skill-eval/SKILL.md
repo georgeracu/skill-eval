@@ -1,12 +1,10 @@
 ---
 name: skill-eval
 description: >-
-  Runs one eval-driven iteration against an agent skill: authors or extends the
-  skill's eval pack, runs every case with and without the skill through the
-  skill-eval harness, grades mechanically and with a blind judge, benchmarks the
-  deltas, and proposes an improvement diff behind a human gate. Use when asked to
-  "evaluate a skill", "run skill evals", "generate an eval pack", "benchmark a
-  skill", or "improve a skill's eval scores".
+  Evaluates an agent skill by measurement: authors the eval pack, runs every case
+  with the skill and without it, grades mechanically and with a blind judge, and
+  proposes an improvement diff behind a human gate. Use when asked to evaluate,
+  benchmark or improve a skill, or to draft its eval cases without running them.
 ---
 # skill-eval
 
@@ -30,10 +28,11 @@ the half that needs a human in it: authoring cases, reading the numbers, proposi
 | Model | Yes | The model both arms run on. Agree it with the user; it goes in the provenance block |
 | `iteration N` | No | Finish an **unfinished** iteration N (default: the next unused number). It does not re-open a published one — see [WORKFLOW.md](WORKFLOW.md#step-3--iterate) |
 | `cases only` | No | Author or extend `evals/evals.json`, then stop without spending tokens on runs |
-| `--runs N` | No | How many times each arm runs each case (default 1). Above one the arm's score is pooled over its runs and the iteration costs N times the tokens |
-| `--baseline snapshot` | No | Compare against the pre-edit snapshot rather than no skill at all. Iteration 1 has no snapshot |
+| `--runs N` | No | Repeats of each arm per case. One run is one attempt, and one flaky attempt moves the mean on its own |
+| `--baseline snapshot` | No | Measures against the previous version rather than against nothing. Iteration 1 has no snapshot |
 
-The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it through Bash.
+The harness is on `PATH` as `skill-eval` while this plugin is enabled; run it through Bash,
+and read `skill-eval <command> --help` for the flags rather than expecting them here.
 
 ## The loop
 
@@ -63,6 +62,15 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
    comparable with an inherited run's, which is why the provenance block records it. Offer
    it as that. Never offer to run anyway and read the delta — a measurement known in
    advance to be uninterpretable is the thing this step exists to prevent.
+
+   Preflight finds a skill of the same *name*. Nothing finds a rule of the same
+   *content*, and a user instruction file teaching what the target teaches reaches both
+   arms just as surely. A case resting on such a rule is a **floor**: the baseline knows
+   the answer already, so the case can report no effect however good the skill is. Read
+   `doctor`'s ambient context line, say which cases you expect to be floors before
+   spending, and say it again when you report, so nobody reads a level case as a skill
+   that failed. Measured on a real target: the operator's own instruction file carried
+   the skill's sharpest rule almost word for word, and that case came back level at 2/2.
 
 2. **Eval pack — gate.** With no pack, read the target skill in full and draft two or three
    cases with `id`, `prompt` and `expected_output` only: happy path, edge case, workflow
@@ -98,7 +106,8 @@ The harness is on `PATH` as `skill-eval` while this plugin is enabled. Run it th
    **stop.**
 
    - Passing in **both** arms → the assertion measures the model, not the skill. Propose
-     removal or a harder replacement.
+     removal or a harder replacement, unless the case is a floor, which measures the
+     operator's context and says nothing about either.
    - Failing in **both** → a broken assertion, an over-hard case, or a real gap. Read the
      transcripts before blaming the skill.
    - **Skill-only** passes → this is the skill's value. Name which instruction earned it.

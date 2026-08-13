@@ -424,4 +424,16 @@ All notable changes to this project are documented here. The format follows
 - The judge is told to send exactly one object and not to follow it with a correction. The
   two-verdicts check is deliberately not relaxed: a reply carrying two verdicts cannot be told
   apart from a judge quoting an attempt's own verdict-shaped JSON, which is what it stops.
+- The description names two branches instead of one branch five times. "Evaluate a skill",
+  "run skill evals", "generate an eval pack", "benchmark a skill" and "improve a skill's eval
+  scores" were one trigger written five ways, and the branch that genuinely differs -- author
+  the cases and spend nothing -- was the one it left out. An always-loaded pointer pays its
+  length on every turn, so the length has to be doing work.
+- The flag table stops restating `--help`. One meaning lived in the CLI, in `REFERENCE.md` and
+  here, and drifted in two of them; what stays is what neither of the other two says.
+- **Floor** names a case whose rule the operator's own instructions already carry. Preflight
+  detects a skill of the same name and nothing detects a rule of the same content, so such a
+  case reports no effect however good the skill is. Found on the first real target, where the
+  operator's instruction file carried the skill's sharpest rule almost word for word and the
+  case came back level at 2/2.
 
