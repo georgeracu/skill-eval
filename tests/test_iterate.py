@@ -369,3 +369,29 @@ def test_the_run_count_is_recorded_beside_the_seed(tmp_path):
     state = json.loads((outcome.iteration_dir / iterate.STATE).read_text())
     assert state == {"seed": "fixed", "runs": 2}
 
+
+def test_the_judge_can_run_on_a_different_runtime_from_the_runs(tmp_path):
+    """Why this exists: a local model cheap enough to run every case is not necessarily
+    good enough to grade one, and the judge is the instrument rather than the subject.
+    Holding it fixed across two runtimes is the only thing that makes them comparable.
+    """
+    runner = harness.Loop()
+    grader = harness.Loop()
+
+    _, _, outcome = run(tmp_path, adapter=runner, judge_adapter=grader)
+
+    assert grader.judge_calls, "no judging reached the judge adapter"
+    assert not runner.judge_calls, "the runner adapter graded too, so the judge moved"
+    assert runner.calls, "no case ran on the runner adapter"
+    assert not grader.calls, "a case ran on the judge adapter"
+    assert outcome.benchmark["provenance"]["judge_adapter"] == grader.name
+
+
+def test_provenance_names_the_grading_runtime_even_when_it_is_the_running_one(tmp_path):
+    """A reader comparing two results files should not have to infer from silence which
+    of them held the judge somewhere else."""
+    _, _, outcome = run(tmp_path)
+    prov = outcome.benchmark["provenance"]
+
+    assert prov["judge_adapter"] == prov["adapter"]
+

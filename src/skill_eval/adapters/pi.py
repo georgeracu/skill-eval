@@ -1,0 +1,323 @@
+"""pi, invoked headless as ``pi -p`` with ``--mode json``.
+
+Two things differ from the Claude Code adapter and both change what the numbers mean.
+
+**The reply is an event stream, not an envelope.** ``--mode json`` emits one JSON
+object per line -- session, turn boundaries, streaming deltas, a ``message_end`` per
+message -- so the answer and the token counts are accumulated rather than read from
+a single result object. Usage arrives per assistant message and is summed across
+turns, which is the same quantity Claude Code reports once at the end.
+
+**Ambient context is removed rather than inherited.** Measured before this adapter
+existed: a six-word probe drew 8,562 input tokens and the model's own reasoning
+mentioned material from the operator's configuration that no prompt had supplied.
+pi discovers context files, extensions, prompt templates and skills, and all of it
+would reach both arms -- which is survivable for a delta and ruinous for reading one,
+since a case whose rule the operator's own instructions already carry can only report
+no effect. So every run passes ``--no-context-files``, ``--no-skills``,
+``--no-extensions`` and ``--no-prompt-templates``, and the staged bundle arrives
+through ``--skill`` on the treated arm alone. That is stricter isolation than the
+Claude Code adapter reaches without an API key, and the provenance says so, because
+numbers measured under it are not comparable with numbers measured under inheritance.
+
+``--model`` is always passed and accepts ``provider/id``, so an ollama model is named
+``ollama/qwen3.6:27b-mlx``. As with the other adapter, a run that inherits the ambient
+model makes the runner model an environment artefact.
+"""
+
+import json
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from . import AdapterError, Check, Health, RunResult, RunSpec, allowlisted_env
+
+BINARY = "pi"
+OUTPUT_MODE = "json"
+PROBE_PROMPT = "Reply with exactly the word: pong"
+
+ISOLATION = (
+    "--no-context-files",
+    "--no-skills",
+    "--no-extensions",
+    "--no-prompt-templates",
+)
+"""Everything pi would otherwise discover and load around the run.
+
+Named as flags rather than described, because this tuple is also what the sandbox
+string reports and a reader has to be able to check one against the other.
+"""
+
+ENV_NAMES = (
+    "USER",
+    "SHELL",
+    "OLLAMA_HOST",
+    "OPENROUTER_API_KEY",
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+)
+"""Named one at a time, and deliberately not by ``PI_*`` prefix.
+
+The prefix carries variables that rebind the model and the provider, which would put
+the runner model back into the environment -- the thing always passing ``--model``
+exists to prevent. Credentials are read from the pi configuration under ``HOME``.
+"""
+
+
+class PiAdapter:
+    name = "pi"
+
+    def __init__(self, binary: str = BINARY):
+        self.binary = binary
+
+    @property
+    def sandbox(self) -> str:
+        return "tmpdir + " + " ".join(flag.removeprefix("--") for flag in ISOLATION)
+
+    def version(self) -> str | None:
+        completed = self._capture([self.binary, "--version"], timeout=30)
+        if completed is None or completed.returncode != 0:
+            return None
+        return completed.stdout.strip() or None
+
+    def argv(self, spec: RunSpec) -> list[str]:
+        argv = [
+            self.binary,
+            "-p",
+            spec.prompt,
+            "--model",
+            spec.model,
+            "--mode",
+            OUTPUT_MODE,
+            "--no-session",
+            *ISOLATION,
+        ]
+        if spec.skill_dir is not None:
+            argv += ["--skill", str(spec.skill_dir)]
+        return argv
+
+    def run(self, spec: RunSpec) -> RunResult:
+        started = time.monotonic()
+        try:
+            completed = subprocess.run(
+                self.argv(spec),
+                cwd=spec.cwd,
+                env=allowlisted_env(ENV_NAMES),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=spec.timeout_seconds,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as expired:
+            return RunResult(
+                diagnostics=_text(expired.stdout),
+                stderr=_text(expired.stderr),
+                duration_ms=int((time.monotonic() - started) * 1000),
+                failure=f"timed out after {spec.timeout_seconds:g}s",
+            )
+        except FileNotFoundError as exc:
+            raise AdapterError(f"{self.binary} is not on PATH; run skill-eval doctor") from exc
+
+        elapsed = int((time.monotonic() - started) * 1000)
+        return self.parse(
+            completed.stdout, completed.returncode, stderr=completed.stderr, duration_ms=elapsed
+        )
+
+    @classmethod
+    def parse(
+        cls, stdout: str, exit_code: int = 0, stderr: str = "", duration_ms: int = 0
+    ) -> RunResult:
+        """Fold the event stream into one result.
+
+        The duration is wall clock measured around the subprocess rather than read out
+        of the stream. The stream timestamps every message, but a run's cost in time is
+        what the operator waited for, which includes model load -- and on a local model
+        that is most of it.
+        """
+        events = _events(stdout)
+        finals = [
+            event.get("message")
+            for event in events
+            if event.get("type") == "message_end"
+            and isinstance(event.get("message"), dict)
+            and event["message"].get("role") == "assistant"
+        ]
+        if not finals:
+            reason = f"exit {exit_code}" if exit_code != 0 else "the stream carried no reply"
+            return RunResult(
+                diagnostics=stdout,
+                stderr=stderr,
+                duration_ms=duration_ms,
+                exit_code=exit_code,
+                failure=reason,
+            )
+
+        answered = [message for message in finals if _answer(message)]
+        last = finals[-1]
+        usage = [message.get("usage") or {} for message in finals]
+        return RunResult(
+            text=_answer(answered[-1]) if answered else "",
+            stderr=stderr,
+            duration_ms=duration_ms,
+            input_tokens=sum(_int(entry.get("input")) for entry in usage),
+            output_tokens=sum(_int(entry.get("output")) for entry in usage),
+            model=last.get("model"),
+            model_canonical=_canonical(last),
+            cost_usd=_cost(usage),
+            exit_code=exit_code,
+            stop_reason=last.get("stopReason"),
+            num_turns=len([event for event in events if event.get("type") == "turn_end"]),
+            failure=_failure(exit_code, answered),
+            raw={"messages": len(finals), "provider": last.get("provider")},
+        )
+
+    def check(self, model: str | None = None) -> Health:
+        checks = [self._binary_check()]
+        if not checks[0].ok:
+            return Health(adapter=self.name, checks=checks)
+        checks.append(self._version_check())
+        checks.append(self._ambient_check())
+        if model:
+            checks.append(self._probe_check(model))
+        return Health(adapter=self.name, checks=checks)
+
+    def _binary_check(self) -> Check:
+        found = shutil.which(self.binary)
+        if found is None:
+            return Check("binary", False, f"{self.binary} is not on PATH")
+        return Check("binary", True, _tilde(found))
+
+    def _version_check(self) -> Check:
+        found = self.version()
+        if found is None:
+            return Check("version", False, "could not read the version")
+        return Check("version", True, found)
+
+    def _ambient_check(self) -> Check:
+        """Always the same answer, and worth a line anyway.
+
+        ``doctor`` is where an operator looks to find out what is reaching a run, and a
+        silent adapter reads as one that has not been asked.
+        """
+        return Check("ambient context", True, f"isolated by {' '.join(ISOLATION)}")
+
+    def _probe_check(self, model: str) -> Check:
+        with tempfile.TemporaryDirectory(prefix="skill-eval-doctor-") as directory:
+            spec = RunSpec(
+                prompt=PROBE_PROMPT, cwd=Path(directory), model=model, timeout_seconds=600
+            )
+            result = self.run(spec)
+        if not result.ok:
+            return Check("structured output", False, result.failure or "probe failed")
+        if not result.total_tokens:
+            return Check("structured output", False, "the stream reported no usage")
+        return Check(
+            "structured output",
+            True,
+            f"reply and usage present, model {result.model}, "
+            f"{result.total_tokens} tokens, stop {result.stop_reason}",
+        )
+
+    def _capture(self, argv: list[str], timeout: float):
+        try:
+            return subprocess.run(
+                argv,
+                env=allowlisted_env(ENV_NAMES),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+
+def _events(stdout: str) -> list[dict]:
+    events = []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            events.append(parsed)
+    return events
+
+
+def _answer(message: dict) -> str:
+    """The text the model addressed to the caller, and nothing else it emitted.
+
+    Thinking blocks and tool calls sit in the same ``content`` list as the answer. A
+    grader reading those would be reading the model's working, and on a model that
+    thinks out loud the working is most of the transcript.
+    """
+    content = message.get("content")
+    if not isinstance(content, list):
+        return ""
+    parts = [
+        item.get("text", "")
+        for item in content
+        if isinstance(item, dict) and item.get("type") == "text"
+    ]
+    return "\n".join(part for part in parts if part).strip()
+
+
+def _failure(exit_code: int, answered: list) -> str | None:
+    if exit_code != 0:
+        return f"exit {exit_code}"
+    if not answered:
+        return "the run ended without addressing the caller"
+    return None
+
+
+def _canonical(message: dict) -> str | None:
+    provider, model = message.get("provider"), message.get("model")
+    return f"{provider}/{model}" if provider and model else model
+
+
+def _cost(usage: list[dict]) -> float | None:
+    """``None`` rather than zero when nothing was billed.
+
+    A local model costs no money and reports none, and a results file claiming a cost
+    of exactly zero reads as a measurement rather than as an absence.
+    """
+    total = 0.0
+    seen = False
+    for entry in usage:
+        cost = entry.get("cost")
+        if isinstance(cost, dict) and isinstance(cost.get("total"), (int, float)):
+            total += float(cost["total"])
+            seen = True
+    return total if seen and total else None
+
+
+def _int(value) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _text(value) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value if isinstance(value, str) else ""
+
+
+def _tilde(path: str) -> str:
+    home = str(Path.home())
+    return f"~{path[len(home):]}" if path.startswith(home) else path

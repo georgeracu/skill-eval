@@ -24,6 +24,7 @@ DEFAULT_TIMEOUT = 900.0
 ADAPTERS = {
     "fake": "skill_eval.adapters.fake:FakeAdapter",
     "claude_code": "skill_eval.adapters.claude_code:ClaudeCodeAdapter",
+    "pi": "skill_eval.adapters.pi:PiAdapter",
 }
 
 BASE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ")

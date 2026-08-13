@@ -1,0 +1,154 @@
+"""The pi adapter, over recorded streams rather than a running model.
+
+The stream shapes here were captured from pi 0.84.1 against a local qwen3.6, then cut
+down to the events the adapter reads.
+"""
+
+import json
+
+from skill_eval.adapters import RunSpec, get
+from skill_eval.adapters.pi import ISOLATION, PiAdapter
+
+
+def stream(*events) -> str:
+    return "".join(json.dumps(event) + "\n" for event in events)
+
+
+def assistant(text=None, thinking=None, tool=None, stop="stop", inp=100, out=20, cost=None):
+    content = []
+    if thinking:
+        content.append({"type": "thinking", "thinking": thinking})
+    if tool:
+        content.append({"type": "toolCall", "id": "c1", "name": tool, "arguments": {}})
+    if text:
+        content.append({"type": "text", "text": text})
+    usage = {"input": inp, "output": out}
+    if cost is not None:
+        usage["cost"] = {"total": cost}
+    return {
+        "type": "message_end",
+        "message": {
+            "role": "assistant",
+            "content": content,
+            "provider": "ollama",
+            "model": "qwen3.6:27b-mlx",
+            "usage": usage,
+            "stopReason": stop,
+        },
+    }
+
+
+def test_the_reply_is_the_text_the_model_addressed_to_the_caller():
+    result = PiAdapter.parse(stream(assistant(text="the answer")))
+
+    assert result.ok
+    assert result.text == "the answer"
+
+
+def test_thinking_and_tool_calls_are_not_the_reply():
+    """A model that thinks out loud puts most of the transcript in blocks the caller was
+    never shown, and a grader reading those grades the working rather than the answer."""
+    result = PiAdapter.parse(
+        stream(
+            assistant(thinking="let me consider", tool="read", stop="toolUse"),
+            assistant(text="the answer"),
+        )
+    )
+
+    assert result.text == "the answer"
+    assert "consider" not in result.text
+
+
+def test_usage_is_summed_across_turns():
+    """Usage arrives per assistant message. Reading only the last one reports the final
+    turn's cost as the run's, which understates every multi-turn run."""
+    result = PiAdapter.parse(
+        stream(
+            assistant(tool="read", stop="toolUse", inp=8000, out=50),
+            assistant(text="done", inp=9000, out=200),
+        )
+    )
+
+    assert result.input_tokens == 17000
+    assert result.output_tokens == 250
+    assert result.total_tokens == 17250
+
+
+def test_a_run_that_never_addressed_the_caller_is_not_scoreable():
+    """It ended on a tool call and said nothing. Scoring it would enter an empty answer
+    into the benchmark as a considered one."""
+    result = PiAdapter.parse(stream(assistant(tool="read", stop="toolUse")))
+
+    assert not result.ok
+    assert result.failure == "the run ended without addressing the caller"
+
+
+def test_an_empty_stream_is_a_failure_and_keeps_the_output_for_diagnosis():
+    result = PiAdapter.parse("not json at all\n", exit_code=1, stderr="boom")
+
+    assert not result.ok
+    assert result.failure == "exit 1"
+    assert result.diagnostics == "not json at all\n"
+    assert result.stderr == "boom"
+
+
+def test_a_local_model_reports_no_cost_rather_than_a_cost_of_zero():
+    """Zero reads as a measurement. A results file should not claim a free run was priced."""
+    assert PiAdapter.parse(stream(assistant(text="hi"))).cost_usd is None
+    assert PiAdapter.parse(stream(assistant(text="hi", cost=0.0))).cost_usd is None
+    assert PiAdapter.parse(stream(assistant(text="hi", cost=0.25))).cost_usd == 0.25
+
+
+def test_the_model_is_recorded_with_its_provider():
+    """`qwen3.6:27b-mlx` alone does not say where it ran, and the same name served by
+    ollama and by a hosted provider is not the same measurement."""
+    result = PiAdapter.parse(stream(assistant(text="hi")))
+
+    assert result.model == "qwen3.6:27b-mlx"
+    assert result.model_canonical == "ollama/qwen3.6:27b-mlx"
+
+
+def test_every_run_turns_off_everything_pi_would_otherwise_discover(tmp_path):
+    """The measured leak: an un-isolated six-word probe drew 8,562 input tokens and the
+    model reasoned about material no prompt had supplied. Ambient context reaches both
+    arms, which survives a delta and ruins the reading of one."""
+    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+
+    for flag in ISOLATION:
+        assert flag in argv
+    assert "--no-session" in argv
+
+
+def test_the_staged_bundle_reaches_the_treated_arm_and_only_it(tmp_path):
+    bundle = tmp_path / "skills" / "target"
+    bundle.mkdir(parents=True)
+
+    treated = PiAdapter().argv(
+        RunSpec(prompt="p", cwd=tmp_path, model="ollama/x", skill_dir=bundle)
+    )
+    baseline = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+
+    assert treated[treated.index("--skill") + 1] == str(bundle)
+    assert "--skill" not in baseline
+
+
+def test_the_sandbox_string_names_the_flags_it_claims():
+    """Provenance is where a reader decides what a number was measured under, so the
+    claim has to be checkable against the argv rather than taken on trust."""
+    sandbox = PiAdapter().sandbox
+
+    for flag in ISOLATION:
+        assert flag.removeprefix("--") in sandbox
+
+
+def test_pi_is_reachable_through_the_registry_and_has_no_bare_mode():
+    """`--bare` is a Claude Code trade: it drops OAuth for an API key. pi isolates by
+    default, so asking for bare mode there is a request the adapter cannot honour."""
+    assert isinstance(get("pi"), PiAdapter)
+
+    try:
+        get("pi", bare=True)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("pi accepted a bare flag it does not implement")

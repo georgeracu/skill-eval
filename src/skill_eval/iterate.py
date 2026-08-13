@@ -168,6 +168,7 @@ def run_iteration(
     pack: dict,
     adapter: Adapter,
     model: str,
+    judge_adapter: Adapter | None = None,
     judge_model: str | None = None,
     iteration: int | None = None,
     baseline: str = "none",
@@ -189,6 +190,10 @@ def run_iteration(
     configs = [TREATMENT, BASELINE_CONFIG[baseline]]
     bundles = {TREATMENT: skill, "old_skill": snapshot, "without_skill": None}
     judge_model = judge_model or model
+    # A runtime good enough to run a case is not automatically good enough to grade one,
+    # and the judge is the instrument rather than the subject: holding it fixed is what
+    # lets two runners be compared at all. Defaults to the runner's own when unnamed.
+    judge_adapter = judge_adapter or adapter
 
     number = iteration if iteration is not None else workspace.next_iteration(workspace_dir)
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
@@ -232,7 +237,7 @@ def run_iteration(
             if any(benchmark.failed(run_dirs[name]) for name in pair):
                 continue
             judgement = judge.judge_case(
-                adapter,
+                judge_adapter,
                 case,
                 {name: run_dirs[name] for name in pair},
                 model=judge_model,
@@ -252,6 +257,7 @@ def run_iteration(
     result["provenance"] = provenance.assemble(
         adapter,
         iteration_dir,
+        judge_adapter=judge_adapter,
         model=model,
         judge_model=judge_model,
         seed=seed,

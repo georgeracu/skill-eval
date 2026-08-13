@@ -63,6 +63,13 @@ def build_parser() -> argparse.ArgumentParser:
         "ambient one cannot be reproduced",
     )
     loop.add_argument("--judge-model", dest="judge_model", help="default: --model")
+    loop.add_argument(
+        "--judge-adapter",
+        dest="judge_adapter",
+        help="the runtime that grades, when it should not be the one that runs "
+        "(default: --adapter). Holding the judge fixed is what makes two runners "
+        "comparable at all",
+    )
     loop.add_argument("--timeout", type=float, default=adapters.DEFAULT_TIMEOUT)
     loop.add_argument("--seed", help="reproduce an earlier iteration's arm and label draws")
     loop.set_defaults(handler=_iterate)
@@ -122,6 +129,7 @@ def _iterate(args: argparse.Namespace) -> int:
         workspace_dir=Path(flight.workspace),
         pack=pack,
         adapter=_adapter(args),
+        judge_adapter=_judge_adapter(args),
         model=args.model,
         judge_model=args.judge_model,
         iteration=args.iteration,
@@ -178,6 +186,16 @@ def _adapter(args: argparse.Namespace):
         return adapters.get(args.adapter, **options)
     except TypeError as exc:
         raise adapters.AdapterError(f"{args.adapter} has no bare mode") from exc
+
+
+def _judge_adapter(args: argparse.Namespace):
+    """``None`` when the judge runs where the runner does, which iterate reads as "the
+    same one". Built without ``--bare``: that flag describes what the measured runs
+    inherit, and the judge is not a measured run."""
+    named = getattr(args, "judge_adapter", None)
+    if not named or named == args.adapter:
+        return None
+    return adapters.get(named)
 
 
 def _doctor(args: argparse.Namespace) -> int:
