@@ -84,11 +84,20 @@ STRIPPED_BODY = """# example-formatter
 
 1. Read the file the request names.
 2. Tidy it up.
-3. Report what you changed.
+3. Save the tidied file to `./outputs/`, keeping its original name.
+4. Report what you changed.
 """
 """Pinned for the same reason, from the other side: conventions can arrive in the twin
 paraphrased, and then the control quietly stops being one while the symptom -- a
-smaller separation -- reads as the skill being weak."""
+smaller separation -- reads as the skill being weak.
+
+Step 3 is in both halves and is not one of the conventions. Without it the full half told
+a run to read, apply and report, and the harness separately told it where to save; a model
+following the skill literally edited in place, reported the change correctly and wrote
+nothing to ``outputs/``, where every assertion looks. Measured: `frontmatter-tags` came
+back 6/18 with the skill against 13/18 without it, on runs whose transcripts show the
+conversion done right. Naming the destination in one half only would have handed that half
+an instruction the twin lacks, which is the delta this gate measures."""
 
 CONVENTIONS = ("80 characters", "block list", "one level", "copied through untouched")
 

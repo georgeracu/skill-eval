@@ -18,4 +18,5 @@ description: Formats and tidies a Markdown document.
 
 1. Read the file the request names.
 2. Apply the conventions in order: headings, then frontmatter, then wrapping.
-3. Report each change on its own line, as `<filename>:<line> - what changed`.
+3. Save the tidied file to `./outputs/`, keeping its original name.
+4. Report each change on its own line, as `<filename>:<line> - what changed`.

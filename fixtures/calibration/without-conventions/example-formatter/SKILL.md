@@ -9,4 +9,5 @@ description: Formats and tidies a Markdown document.
 
 1. Read the file the request names.
 2. Tidy it up.
-3. Report what you changed.
+3. Save the tidied file to `./outputs/`, keeping its original name.
+4. Report what you changed.
