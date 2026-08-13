@@ -42,6 +42,19 @@ HALVES = (FULL, BARE)
 MODEL_ENV = "SKILL_EVAL_CALIBRATION_MODEL"
 OUT_ENV = "SKILL_EVAL_CALIBRATION_OUT"
 RUNS_ENV = "SKILL_EVAL_CALIBRATION_RUNS"
+ADAPTER_ENV = "SKILL_EVAL_CALIBRATION_ADAPTER"
+JUDGE_ADAPTER_ENV = "SKILL_EVAL_CALIBRATION_JUDGE_ADAPTER"
+JUDGE_MODEL_ENV = "SKILL_EVAL_CALIBRATION_JUDGE_MODEL"
+TIMEOUT_ENV = "SKILL_EVAL_CALIBRATION_TIMEOUT"
+"""The adapter is part of the instrument this check exists to certify.
+
+A calibration that only ever ran on the default runtime would license numbers from a
+runtime it never touched. The judge is settable separately and for the opposite reason:
+holding it fixed while the runner changes is what makes two runners comparable, so a
+local runner can be certified against a judge good enough to grade it. The timeout is
+here because a local model is slow enough that the default turns honest slowness into
+a degraded run, which this test reads as a failure.
+"""
 
 RUNS = 3
 """How many times each arm runs each case.
@@ -224,6 +237,7 @@ def test_the_harness_reads_true_on_a_skill_whose_effect_is_known(tmp_path):
 
     runs = int(os.environ.get(RUNS_ENV, "").strip() or RUNS)
     measured = {name: measure(name, tmp_path, model, runs) for name in HALVES}
+    print(f"\ncalibration ran on {_adapter().name}, judged by {_judge().name}")
     record(measured, tmp_path)
     full, bare = measured[FULL], measured[BARE]
 
@@ -268,9 +282,14 @@ def measure(name, tmp_path, model, runs):
         skill=Path(flight.skill_path),
         workspace_dir=Path(flight.workspace),
         pack=evalpack.load(evalpack.pack_path(Path(flight.skill_path))),
-        adapter=adapters.get(adapters.DEFAULT_ADAPTER),
+        adapter=_adapter(),
+        judge_adapter=_judge(),
         model=model,
+        judge_model=os.environ.get(JUDGE_MODEL_ENV, "").strip() or None,
         runs=runs,
+        timeout_seconds=float(
+            os.environ.get(TIMEOUT_ENV, "").strip() or adapters.DEFAULT_TIMEOUT
+        ),
     )
     summary = outcome.benchmark["run_summary"]
     return {
@@ -282,6 +301,17 @@ def measure(name, tmp_path, model, runs):
         "cases_incomplete": outcome.benchmark["cases_incomplete"],
         "provenance": outcome.benchmark["provenance"],
     }
+
+
+def _adapter():
+    return adapters.get(os.environ.get(ADAPTER_ENV, "").strip() or adapters.DEFAULT_ADAPTER)
+
+
+def _judge():
+    """``None`` would mean "wherever the runner ran", which is the wrong default here: the
+    point of naming a runner is usually that it is not the one you trust to grade."""
+    named = os.environ.get(JUDGE_ADAPTER_ENV, "").strip()
+    return adapters.get(named) if named else _adapter()
 
 
 def record(measured, tmp_path):
