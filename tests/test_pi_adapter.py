@@ -14,7 +14,17 @@ def stream(*events) -> str:
     return "".join(json.dumps(event) + "\n" for event in events)
 
 
-def assistant(text=None, thinking=None, tool=None, stop="stop", inp=100, out=20, cost=None):
+def assistant(
+    text=None,
+    thinking=None,
+    tool=None,
+    stop="stop",
+    inp=100,
+    out=20,
+    cost=None,
+    cache_read=None,
+    cache_write=None,
+):
     content = []
     if thinking:
         content.append({"type": "thinking", "thinking": thinking})
@@ -23,6 +33,10 @@ def assistant(text=None, thinking=None, tool=None, stop="stop", inp=100, out=20,
     if text:
         content.append({"type": "text", "text": text})
     usage = {"input": inp, "output": out}
+    if cache_read is not None:
+        usage["cacheRead"] = cache_read
+    if cache_write is not None:
+        usage["cacheWrite"] = cache_write
     if cost is not None:
         usage["cost"] = {"total": cost}
     return {
@@ -57,6 +71,18 @@ def test_thinking_and_tool_calls_are_not_the_reply():
 
     assert result.text == "the answer"
     assert "consider" not in result.text
+
+
+def test_input_tokens_include_cached_reads_and_writes():
+    """pi's ``Usage`` also carries ``cacheRead`` and ``cacheWrite`` alongside ``input``.
+    A skill's whole cost is cached input, so reading ``input`` alone would report no
+    cost difference between the arms, which is the one number the benchmark exists to
+    produce."""
+    result = PiAdapter.parse(
+        stream(assistant(inp=100, out=20, cache_read=8000, cache_write=500))
+    )
+
+    assert result.input_tokens == 100 + 8000 + 500
 
 
 def test_usage_is_summed_across_turns():

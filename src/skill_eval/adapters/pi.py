@@ -50,6 +50,12 @@ BINARY = "pi"
 OUTPUT_MODE = "json"
 PROBE_PROMPT = "Reply with exactly the word: pong"
 
+INPUT_FIELDS = ("input", "cacheRead", "cacheWrite")
+"""``input`` alone is the uncached remainder. A skill's whole cost is cached input --
+reading it alone would report no cost difference between the arms, which is the one
+number the benchmark exists to produce. ``cacheWrite1h`` is not here: pi's own type
+declares it a subset of ``cacheWrite``, already counted once."""
+
 STAGING_SKILL = """---
 name: staging-probe
 description: >-
@@ -211,7 +217,7 @@ class PiAdapter:
             text=_answer(answered[-1]) if answered else "",
             stderr=stderr,
             duration_ms=duration_ms,
-            input_tokens=sum(_int(entry.get("input")) for entry in usage),
+            input_tokens=sum(_int(entry.get(field)) for entry in usage for field in INPUT_FIELDS),
             output_tokens=sum(_int(entry.get("output")) for entry in usage),
             model=last.get("model"),
             model_canonical=_canonical(last),
