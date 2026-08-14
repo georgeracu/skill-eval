@@ -6,7 +6,7 @@ down to the events the adapter reads.
 
 import json
 
-from skill_eval.adapters import RunSpec, get
+from skill_eval.adapters import RunResult, RunSpec, get
 from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, PiAdapter
 
 STUB = """#!/bin/sh
@@ -258,6 +258,45 @@ def test_the_sandbox_string_names_the_flags_it_claims():
 
     for flag in ISOLATION:
         assert flag.removeprefix("--") in sandbox
+
+
+def test_staging_check_flags_a_probe_run_that_never_came_back(monkeypatch):
+    """The guard standing between the harness and a silently-unstaged run has to be
+    pinned itself: a bare or a staged probe that fails outright must not read as
+    staging having worked."""
+    monkeypatch.setattr(PiAdapter, "run", lambda self, spec: RunResult(failure="boom"))
+
+    check = PiAdapter()._staging_check("ollama/x")
+
+    assert not check.ok
+    assert check.name == "skill staging"
+    assert "did not come back" in check.detail
+
+
+def test_staging_check_flags_a_bundle_that_reached_nothing(monkeypatch):
+    """An adapter that stages nothing does not fail outright: it runs both arms
+    identically and reports a delta of zero, indistinguishable from a worthless
+    skill. Equal token counts between the bare and staged probes is exactly that
+    state, and the check has to fail loudly rather than pass quietly."""
+    monkeypatch.setattr(PiAdapter, "run", lambda self, spec: RunResult(input_tokens=100))
+
+    check = PiAdapter()._staging_check("ollama/x")
+
+    assert not check.ok
+    assert "did not reach the run" in check.detail
+
+
+def test_staging_check_reports_the_added_tokens_when_it_worked(monkeypatch):
+    def fake_run(self, spec):
+        tokens = 500 if spec.skill_dir is not None else 100
+        return RunResult(input_tokens=tokens)
+
+    monkeypatch.setattr(PiAdapter, "run", fake_run)
+
+    check = PiAdapter()._staging_check("ollama/x")
+
+    assert check.ok
+    assert "400" in check.detail
 
 
 def test_pi_is_reachable_through_the_registry_and_has_no_bare_mode():
