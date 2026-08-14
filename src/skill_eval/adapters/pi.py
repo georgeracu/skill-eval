@@ -15,10 +15,11 @@ pi discovers context files, extensions, prompt templates and skills, and all of 
 would reach both arms -- which is survivable for a delta and ruinous for reading one,
 since a case whose rule the operator's own instructions already carry can only report
 no effect. So every run passes ``--no-context-files``, ``--no-skills``,
-``--no-extensions`` and ``--no-prompt-templates``, and the staged bundle arrives
-through ``--skill`` on the treated arm alone. That is stricter isolation than the
-Claude Code adapter reaches without an API key, and the provenance says so, because
-numbers measured under it are not comparable with numbers measured under inheritance.
+``--no-extensions`` and ``--no-prompt-templates``, and the staged bundle is named in
+the treated arm's prompt rather than passed to pi as a flag (below). That is stricter
+isolation than the Claude Code adapter reaches without an API key, and the provenance
+says so, because numbers measured under it are not comparable with numbers measured
+under inheritance.
 
 **The bundle is staged in the prompt, not through ``--skill``.** ``--skill`` was measured
 adding nothing: a bundle staged through it changed the prompt by zero tokens, and a path
