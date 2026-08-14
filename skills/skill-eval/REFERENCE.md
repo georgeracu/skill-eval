@@ -148,14 +148,17 @@ One call per pair of attempts — one pair per case at `--runs 1`, and N pairs a
 sandbox with no skill staged, over both attempts labelled A and B in an order drawn
 independently of the arm assignment. Reproduced verbatim apart from the marker,
 which is minted per call and appears here as `attempt-<random>`, and the wrapping, which the
-harness does not add:
+harness does not add. The task shown is the runner's prompt, appended sentence and all, so the
+judge grades against what the attempts were actually asked:
 
 ```text
 You are grading two independent attempts at the same task.
 
 ## Task
 
-<prompt>
+<prompt from evals.json, verbatim>
+
+Save any files you produce in the ./outputs/ directory of the working directory.
 
 ## Expected outcome
 

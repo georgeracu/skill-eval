@@ -26,6 +26,7 @@ from random import Random
 
 from . import SkillEvalError, workspace
 from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
+from .runner import compose_prompt as task_as_sent
 
 LABELS = ("A", "B")
 ATTEMPTS = 2
@@ -145,10 +146,16 @@ def compose_prompt(case: dict, attempts: dict[str, str], fence: str) -> str:
     Nothing here names a configuration, a run directory or the case slug: the only
     case material that reaches the judge is the task it set and the outcome it
     expected. Everything else is fenced attempt text, which is data.
+
+    The task is the one the runner sent, not the one the case wrote: the runner
+    appends the ``outputs/`` convention to every prompt, and a judge shown the case
+    text alone grades against a task the attempts never received. Observed: a run
+    that reasoned aloud about where to write its files was failed for "inventing a
+    nonexistent user instruction about an ./outputs/ directory".
     """
     blocks = [
         "You are grading two independent attempts at the same task.",
-        _section("Task", case["prompt"]),
+        _section("Task", task_as_sent(case)),
         _section("Expected outcome", case["expected_output"]),
     ]
     for label in LABELS:

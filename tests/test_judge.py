@@ -68,6 +68,19 @@ def test_the_prompt_names_neither_the_arms_nor_the_case(tmp_path):
     assert "## Attempt A" in prompt and "## Attempt B" in prompt
 
 
+def test_the_task_shown_is_the_task_the_runs_received():
+    """The runner appends the `outputs/` convention to every prompt. A judge shown the
+    case text alone grades against a task nobody was set: a run that reasoned about
+    where to write its files was failed for inventing the instruction it was given.
+    """
+    from skill_eval import runner
+
+    prompt = judge.compose_prompt(CASE, {"A": "a", "B": "b"}, "attempt-XYZ")
+    task = prompt.split("## Task\n\n", 1)[1].split("\n\n## Expected outcome", 1)[0]
+
+    assert task == runner.compose_prompt(CASE)
+
+
 def test_the_judge_is_shown_the_answers_and_the_files(tmp_path):
     run_dir = make_run(tmp_path, "run-1", "Here it is.", {"note.md": "  the note"})
     body = judge.attempt_text(run_dir)
