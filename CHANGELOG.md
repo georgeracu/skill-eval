@@ -445,11 +445,12 @@ All notable changes to this project are documented here. The format follows
 - `--judge-adapter` lets the judge run on a runtime other than the runner's, and provenance
   records which one graded. A model cheap enough to run every case need not be good enough to
   grade one, and holding the judge fixed is what makes two runners comparable.
-- `doctor` proves the staged bundle reaches the run, by staging a probe skill and comparing
-  prompt size with it and without it. Found immediately: pi 0.84.1's `--skill` adds zero tokens
-  for a real bundle and exits zero for a path that does not exist. An adapter that stages
-  nothing does not fail -- it runs both arms identically and reports a delta of zero, which
-  reads exactly like a worthless skill.
+- pi's `doctor` proves the staged bundle reaches the run, by staging a probe skill and
+  comparing prompt size with it and without it -- `ClaudeCodeAdapter.check` has no equivalent
+  check. Found immediately: pi 0.84.1's `--skill` adds zero tokens for a real bundle and exits
+  zero for a path that does not exist. An adapter that stages nothing does not fail -- it runs
+  both arms identically and reports a delta of zero, which reads exactly like a worthless
+  skill.
 - The pi adapter stages the bundle by naming it in the treated arm's prompt, not through
   `--skill`. On pi 0.84.1 a bundle passed through the flag changed the prompt by zero tokens
   and a path that cannot exist exited zero in silence, while pi's skills are progressively
@@ -457,9 +458,9 @@ All notable changes to this project are documented here. The format follows
   prompt says where the skill is and to read it, and says nothing about why. That is a
   different mechanism from `--plugin-dir`, so provenance records it and the two adapters'
   numbers are not interchangeable.
-- `doctor`'s staging check counts input tokens over the whole run rather than the first
-  prompt, so it also moves when the pointer costs a turn to go and read the file. Measured at
-  1,323 tokens against a staging line worth a few dozen, which is the read happening.
+- pi's staging check counts input tokens over the whole run rather than the first prompt, so
+  it also moves when the pointer costs a turn to go and read the file. Measured at 1,323
+  tokens against a staging line worth a few dozen, which is the read happening.
 - The README says which adapters are calibrated, because only one is. `pi` works and stages
   correctly -- separations of 0.360 and 0.241 across two fixture runs say the harness reads
   the content of a skill rather than the presence of one -- but on a local `qwen3.6:35b` the

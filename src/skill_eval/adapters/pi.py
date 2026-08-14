@@ -338,12 +338,16 @@ class PiAdapter:
         the figure also moves when the pointer costs the run an extra turn to go and read
         the file. That is the behaviour worth seeing, and it is why the number comes out far
         larger than the staging line itself.
+
+        The bundle exists only for the staged call, in a directory of its own rather than
+        under the probe's shared ``cwd``. A bare run that shares a working directory with
+        the bundle is not measuring the bundle's absence -- pi's tools can read anywhere
+        they are pointed, cwd included -- and that is exactly the mismeasurement real
+        staging avoids: ``workspace.build_sandbox`` puts the staged skill beside a run's
+        working directory, never inside it.
         """
         with tempfile.TemporaryDirectory(prefix="skill-eval-staging-") as directory:
             root = Path(directory)
-            bundle = root / "skills" / "staging-probe"
-            bundle.mkdir(parents=True)
-            (bundle / "SKILL.md").write_text(STAGING_SKILL, encoding="utf-8")
 
             def tokens(**staging) -> int | None:
                 spec = RunSpec(
@@ -357,7 +361,12 @@ class PiAdapter:
                 return result.input_tokens if result.ok else None
 
             bare = tokens()
-            staged = tokens(skill_dir=bundle, skill_root=root)
+            with tempfile.TemporaryDirectory(prefix="skill-eval-staging-bundle-") as elsewhere:
+                bundle_root = Path(elsewhere)
+                bundle = bundle_root / "skills" / "staging-probe"
+                bundle.mkdir(parents=True)
+                (bundle / "SKILL.md").write_text(STAGING_SKILL, encoding="utf-8")
+                staged = tokens(skill_dir=bundle, skill_root=bundle_root)
 
         if bare is None or staged is None:
             return Check("skill staging", False, "a staging probe run did not come back")

@@ -189,9 +189,11 @@ def _adapter(args: argparse.Namespace):
 
 
 def _judge_adapter(args: argparse.Namespace):
-    """``None`` when the judge runs where the runner does, which iterate reads as "the
-    same one". Built without ``--bare``: that flag describes what the measured runs
-    inherit, and the judge is not a measured run."""
+    """``None`` when the judge should run where the runner does -- ``iterate`` then
+    reuses the runner's own adapter instance, ``--bare`` and all, since there is only
+    the one to reuse. A judge named distinct from ``--adapter`` is built fresh and
+    without ``--bare``: that flag describes what the measured runs inherit, and a
+    judge built here is never one of them."""
     named = getattr(args, "judge_adapter", None)
     if not named or named == args.adapter:
         return None
