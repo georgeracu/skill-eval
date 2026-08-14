@@ -99,6 +99,31 @@ back 6/18 with the skill against 13/18 without it, on runs whose transcripts sho
 conversion done right. Naming the destination in one half only would have handed that half
 an instruction the twin lacks, which is the delta this gate measures."""
 
+FULL_BODY = (
+    "# example-formatter\n"
+    "\n"
+    "## Conventions\n"
+    "\n"
+    "1. A document has one `#` title, and every heading below it sits exactly one level\n"
+    "   under its parent: a `#` is followed by `##`, never by `###`.\n"
+    "2. Frontmatter tags are a block list, one `- tag` to a line, never an inline array.\n"
+    "3. Prose wraps at 80 characters.\n"
+    "4. Fenced code blocks and tables are copied through untouched, however long their\n"
+    "   lines run.\n"
+    "\n"
+    "## Workflow\n"
+    "\n"
+    "1. Read the file the request names.\n"
+    "2. Apply the conventions in order: headings, then frontmatter, then wrapping.\n"
+    "3. Save the tidied file to `./outputs/`, keeping its original name.\n"
+    "4. Report each change on its own line, as `<filename>:<line> - what changed`.\n"
+)
+"""Pinned for the reason STRIPPED_BODY is pinned, from the other side: nothing pinned
+this half, and deleting workflow step 3 from it alone -- the same step STRIPPED_BODY
+exists to keep in the bare half -- left every guard in GUARDS passing, worth 6/18 to
+13/18 on `frontmatter-tags` by the measurement above. A guard that only pins the bare
+body catches half of the fixture the pair depends on."""
+
 CONVENTIONS = ("80 characters", "block list", "one level", "copied through untouched")
 
 MINIMUM_DELTA = 0.20
@@ -199,6 +224,13 @@ def the_stripped_half_is_the_pinned_body():
     assert body(BARE) == STRIPPED_BODY
 
 
+def the_full_half_is_the_pinned_body():
+    """The counterpart to the guard above. Both halves are staged and read by their
+    own with-skill arm, so a step dropped from either body is a step that half's run
+    never got told -- pinning only one side leaves the other free to drift."""
+    assert body(FULL) == FULL_BODY
+
+
 def neither_half_mentions_the_evaluation():
     """Text about being measured reaches exactly one arm of the comparison, then the
     transcript, then the blind judge. The adapter strips it from the generated plugin
@@ -224,6 +256,7 @@ GUARDS = (
     the_pair_triggers_on_the_same_pinned_description,
     the_conventions_are_in_one_half_only,
     the_stripped_half_is_the_pinned_body,
+    the_full_half_is_the_pinned_body,
     neither_half_mentions_the_evaluation,
 )
 
