@@ -68,10 +68,13 @@ skill has been measured showing a 37,000-token difference, because its arm took 
 more turns. That is a real cost — a skill that doubles the turn count is expensive —
 but it is the cost of the behaviour the skill produced, not the cost of the skill.
 
-**The sandbox bounds writes, not reads and not the network.** Each run gets a fresh
-working directory it cannot write above, but it can always reach the internet, and it
-could read the wider filesystem were a shell ever opened to it. Cases must not touch live
-external state; that remains a rule about how cases are written.
+**`claude_code`'s sandbox bounds writes, not reads and not the network.** Each run
+gets a fresh working directory it cannot write above, but it can always reach the
+internet, and it could read the wider filesystem were a shell ever opened to it. Cases
+must not touch live external state; that remains a rule about how cases are written.
+`pi` has no such bound: it has no permission model at all, so its `write` and `edit`
+tools reach wherever the invoking user's account can, not only the working directory
+a run was given.
 
 **The runtime's own configuration is not isolated.** Runs inherit the operator's
 home directory, so user-level skills, settings, hooks and instruction files reach
@@ -83,16 +86,20 @@ user-level context reaching them, at the cost of an API key, because bare mode n
 OAuth or the keychain. A bare iteration says so in its provenance, since its numbers are not
 comparable with an inherited one's.
 
-**A run gets no shell unless the operator's own settings give it one**, so the part of a
-skill that consists of running something is not measured, only the judgement around it.
+**A run gets no shell**, so the part of a skill that consists of running something is
+not measured, only the judgement around it — by two different mechanisms. Under
+`claude_code`, a run gets no shell unless the operator's own settings give it one:
 `acceptEdits` approves file edits inside the sandbox and nothing else, and pre-approving
-a tool by name is not the fix: naming a tool in `--allowedTools` removes its path check,
-which was measured once as a `Write` leaving its working directory. The qualifier is the
-previous limit read forwards — a `permissions.allow` entry in the operator's own settings
-reaches both arms, and neither `preflight` nor `doctor` reads those files to tell you
-which it is. Either way, cases have to end in something a run can produce with the tools
-it turns out to have, which is why `skill-eval`'s own first case asks for an eval pack to
-be drafted rather than for an iteration to be run.
+a tool by name is not the fix, since naming a tool in `--allowedTools` removes its path
+check, which was measured once as a `Write` leaving its working directory. The qualifier
+is the previous limit read forwards — a `permissions.allow` entry in the operator's own
+settings reaches both arms, and neither `preflight` nor `doctor` reads those files to
+tell you which it is. Under `pi` there is no settings file to lean on: pi has no
+permission model, so every run instead passes `--exclude-tools bash` explicitly, the
+only flag pi offers that denies a tool outright. Either way, cases have to end in
+something a run can produce with the tools it turns out to have, which is why
+`skill-eval`'s own first case asks for an eval pack to be drafted rather than for an
+iteration to be run.
 
 **Blindness against the operator is procedural.** The harness does not record which
 run held which arm until every verdict is written, and no path, prompt or artefact
@@ -113,8 +120,12 @@ and 18/18 against 10/18.
 **No other adapter is calibrated.** A `pi` adapter exists and works —
 it stages the skill by naming it in the treated arm's prompt, since pi's own `--skill`
 flag was measured adding nothing, and it runs with pi's context files, extensions, prompt
-templates and skill discovery all switched off, which is stricter isolation than
-`claude_code` manages without an API key. What it has not done is pass the calibration.
+templates and skill discovery all switched off, plus `--exclude-tools bash` to deny the
+shell outright. Its isolation of ambient context is stricter than `claude_code` manages
+without an API key, but that claim is narrower than it sounds: pi has no permission model
+at all, so unlike `claude_code`'s sandbox, nothing bounds what its `write` and `edit`
+tools can reach beyond the working directory a run was given. What it has not done is
+pass the calibration.
 Against a local `qwen3.6:35b`, two runs of the fixture pair returned deltas of +0.161 and
 +0.196 on a skill whose effect has to clear +0.20. The reason is resolution rather than
 staging: the baseline arm carries no skill in either run and cannot have been touched by

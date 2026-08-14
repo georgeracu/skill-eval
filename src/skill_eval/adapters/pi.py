@@ -17,9 +17,19 @@ since a case whose rule the operator's own instructions already carry can only r
 no effect. So every run passes ``--no-context-files``, ``--no-skills``,
 ``--no-extensions`` and ``--no-prompt-templates``, and the staged bundle is named in
 the treated arm's prompt rather than passed to pi as a flag (below). That is stricter
-isolation than the Claude Code adapter reaches without an API key, and the provenance
-says so, because numbers measured under it are not comparable with numbers measured
-under inheritance.
+isolation of ambient context than the Claude Code adapter reaches without an API key,
+and the provenance says so, because numbers measured under it are not comparable with
+numbers measured under inheritance.
+
+**pi has no permission model of its own.** Its own docs say built-in tools read,
+write and run shell commands with the permissions of the pi process; there is no
+equivalent of Claude Code's ``acceptEdits``. So every run also passes
+``--exclude-tools bash``, which denies the shell tool outright -- both a safety
+measure and a measurement one, since a run with a shell could reach the target
+skill's ``<skill>-workspace/`` and read an earlier iteration's ``manifest.json``,
+which names which run belongs to which arm. Nothing bounds what ``write`` and
+``edit`` can reach: that stays the operating system's problem, same as it would be
+for any other process running as the invoking user.
 
 **The bundle is staged in the prompt, not through ``--skill``.** ``--skill`` was measured
 adding nothing: a bundle staged through it changed the prompt by zero tokens, and a path
@@ -98,6 +108,16 @@ Named as flags rather than described, because this tuple is also what the sandbo
 string reports and a reader has to be able to check one against the other.
 """
 
+DENY_SHELL = ("--exclude-tools", "bash")
+"""pi has no permission model: its own docs say built-in tools read, write and run
+shell commands with the permissions of the pi process, and there is no equivalent of
+Claude Code's ``acceptEdits``. ``--exclude-tools`` is a real allow/deny list, not a
+sandbox, so this stops the model calling the shell tool -- it does not bound what the
+``write`` and ``edit`` tools can reach, which stays the operating system's problem.
+Denying the shell also closes a measurement channel: a run with one could read the
+target skill's ``<skill>-workspace/`` and its earlier iterations' ``manifest.json``,
+which names which run belongs to which arm."""
+
 ENV_NAMES = (
     "USER",
     "SHELL",
@@ -132,6 +152,7 @@ class PiAdapter:
         return (
             "tmpdir + "
             + " ".join(flag.removeprefix("--") for flag in ISOLATION)
+            + " + no shell (--exclude-tools bash)"
             + " + skill named in prompt"
         )
 
@@ -159,6 +180,7 @@ class PiAdapter:
             OUTPUT_MODE,
             "--no-session",
             *ISOLATION,
+            *DENY_SHELL,
         ]
 
     def run(self, spec: RunSpec) -> RunResult:

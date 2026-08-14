@@ -7,7 +7,7 @@ down to the events the adapter reads.
 import json
 
 from skill_eval.adapters import RunSpec, get
-from skill_eval.adapters.pi import ISOLATION, PiAdapter
+from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, PiAdapter
 
 
 def stream(*events) -> str:
@@ -161,6 +161,18 @@ def test_every_run_turns_off_everything_pi_would_otherwise_discover(tmp_path):
     for flag in ISOLATION:
         assert flag in argv
     assert "--no-session" in argv
+
+
+def test_every_run_is_denied_the_shell(tmp_path):
+    """pi has no permission model: its own docs say built-in tools run shell commands
+    with the permissions of the pi process. --exclude-tools bash is the only flag pi
+    offers that denies a tool outright, so it stands in for the sandboxing pi does not
+    have -- closing both a safety hole and a channel to the target skill's
+    <skill>-workspace/ and the manifest.json that names which run holds which arm."""
+    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+
+    for token in DENY_SHELL:
+        assert token in argv
 
 
 def test_the_bundle_is_staged_in_the_prompt_because_the_flag_stages_nothing(tmp_path):
