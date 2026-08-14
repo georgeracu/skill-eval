@@ -56,6 +56,13 @@ reading it alone would report no cost difference between the arms, which is the 
 number the benchmark exists to produce. ``cacheWrite1h`` is not here: pi's own type
 declares it a subset of ``cacheWrite``, already counted once."""
 
+COMPLETE = ("stop", "toolUse")
+"""pi's ``StopReason`` is ``"pending" | "stop" | "toolUse" | "length" | "error" |
+"aborted" | "deferred"``. ``toolUse`` is here for the same reason Claude Code's
+``tool_use`` is in its own COMPLETE: it is how an assistant turn ends when it calls
+a tool, not a sign the run was cut short. Everything else -- ``length`` above all --
+means the run stopped before it chose to."""
+
 STAGING_SKILL = """---
 name: staging-probe
 description: >-
@@ -225,7 +232,7 @@ class PiAdapter:
             exit_code=exit_code,
             stop_reason=last.get("stopReason"),
             num_turns=len([event for event in events if event.get("type") == "turn_end"]),
-            failure=_failure(exit_code, answered),
+            failure=_failure(exit_code, answered, last.get("stopReason")),
             raw={"messages": len(finals), "provider": last.get("provider")},
         )
 
@@ -382,9 +389,15 @@ def _answer(message: dict) -> str:
     return "\n".join(part for part in parts if part).strip()
 
 
-def _failure(exit_code: int, answered: list) -> str | None:
+def _failure(exit_code: int, answered: list, stop_reason: str | None) -> str | None:
+    """This matters asymmetrically. The treated arm carries the staging prefix plus
+    the turn spent reading SKILL.md, so it is the longer run and the one that hits a
+    token ceiling first -- a truncated treated answer must not score as a considered
+    one just because some earlier message in the run carried text."""
     if exit_code != 0:
         return f"exit {exit_code}"
+    if stop_reason is not None and stop_reason not in COMPLETE:
+        return f"stopped early: {stop_reason}"
     if not answered:
         return "the run ended without addressing the caller"
     return None

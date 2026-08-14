@@ -109,6 +109,24 @@ def test_a_run_that_never_addressed_the_caller_is_not_scoreable():
     assert result.failure == "the run ended without addressing the caller"
 
 
+def test_a_run_that_stops_after_a_tool_call_but_still_answered_counts():
+    """``toolUse`` is how a turn ends when the model calls a tool, not a sign the run
+    was cut short -- the same reading Claude Code's own ``tool_use`` gets."""
+    result = PiAdapter.parse(stream(assistant(text="done", tool="read", stop="toolUse")))
+
+    assert result.ok
+
+
+def test_a_run_truncated_by_length_is_a_failure_even_with_partial_text():
+    """The treated arm carries the staging prefix and the turn spent reading
+    SKILL.md, so it is the longer run and the one that hits a token ceiling first: a
+    truncated treated answer must not score as a considered one."""
+    result = PiAdapter.parse(stream(assistant(text="the answer trails off mid-", stop="length")))
+
+    assert not result.ok
+    assert result.failure == "stopped early: length"
+
+
 def test_an_empty_stream_is_a_failure_and_keeps_the_output_for_diagnosis():
     result = PiAdapter.parse("not json at all\n", exit_code=1, stderr="boom")
 
