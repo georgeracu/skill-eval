@@ -170,10 +170,19 @@ class PiAdapter:
         return completed.stdout.strip() or None
 
     def argv(self, spec: RunSpec) -> list[str]:
+        """``-p`` with no argument reads the prompt from stdin (see ``run``).
+
+        Passed as an argv token, a case prompt beginning with ``@`` or ``-`` would be
+        expanded or rejected by pi itself before the model ever saw it -- and only the
+        treated arm's prompt carries the staging prefix, so a prompt shaped like that
+        would be handled differently in the two arms for a reason that has nothing to
+        do with the skill. Measured against the real binary: ``pi -p "@/missing.md
+        ..."`` exits 1 trying to expand a file that is not there, and ``pi -p
+        "--not-a-flag ..."`` exits 1 as an unknown option.
+        """
         return [
             self.binary,
             "-p",
-            self.compose(spec),
             "--model",
             spec.model,
             "--mode",
@@ -190,7 +199,7 @@ class PiAdapter:
                 self.argv(spec),
                 cwd=spec.cwd,
                 env=allowlisted_env(ENV_NAMES),
-                stdin=subprocess.DEVNULL,
+                input=self.compose(spec),
                 capture_output=True,
                 text=True,
                 timeout=spec.timeout_seconds,

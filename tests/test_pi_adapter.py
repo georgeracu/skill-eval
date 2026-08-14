@@ -9,6 +9,25 @@ import json
 from skill_eval.adapters import RunSpec, get
 from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, PiAdapter
 
+STUB = """#!/bin/sh
+case "$1" in
+  --version) echo "0.84.1" ;;
+  *)
+    printf '%s\n' "$@" > "$PWD/argv.txt"
+    cat > "$PWD/stdin.txt"
+    cat "$PWD/response.jsonl"
+    ;;
+esac
+"""
+
+
+def stub_binary(tmp_path, reply="ok"):
+    path = tmp_path / "pi-stub"
+    path.write_text(STUB, encoding="utf-8")
+    path.chmod(0o755)
+    (tmp_path / "response.jsonl").write_text(stream(assistant(text=reply)), encoding="utf-8")
+    return PiAdapter(binary=str(path))
+
 
 def stream(*events) -> str:
     return "".join(json.dumps(event) + "\n" for event in events)
@@ -173,6 +192,26 @@ def test_every_run_is_denied_the_shell(tmp_path):
 
     for token in DENY_SHELL:
         assert token in argv
+
+
+def test_the_prompt_reaches_pi_through_stdin_not_argv(tmp_path):
+    """Probed against the real binary: `pi -p "@/missing.md say hi" --mode json` exits
+    1 trying to expand a file that is not there, and `pi -p "--not-a-flag hello"` exits
+    1 as an unknown option. Only the treated arm's prompt carries the staging prefix,
+    so a case prompt starting with `@` or `-` would be expanded or rejected in the
+    baseline arm alone -- an arm asymmetry created by the case text rather than by the
+    skill. Reading the prompt from stdin means pi never tokenises it as anything but
+    text, in either arm."""
+    dangerous = "@/missing-xyz.md say hi"
+    adapter = stub_binary(tmp_path)
+
+    result = adapter.run(RunSpec(prompt=dangerous, cwd=tmp_path, model="ollama/x"))
+
+    argv = (tmp_path / "argv.txt").read_text()
+    piped = (tmp_path / "stdin.txt").read_text()
+    assert dangerous not in argv
+    assert piped == dangerous
+    assert result.ok
 
 
 def test_the_bundle_is_staged_in_the_prompt_because_the_flag_stages_nothing(tmp_path):
