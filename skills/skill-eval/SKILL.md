@@ -79,6 +79,14 @@ and read `skill-eval <command> --help` for the flags rather than expecting them 
    Either way **present the cases and wait for sign-off** before writing anything — a
    draft, a preview, or a copy under another name included, since those are writes too.
 
+   A case is a prompt and one paragraph of `expected_output`, and nothing else. Write that
+   paragraph as the reply's outcome in the user's own words: what the person who sent the
+   prompt would be able to see in the answer. The target's rules stay out of it — where the
+   skill says "imperative mood, under 72 characters, no full stop", the case says the subject
+   line reads like the rest of the log and a reviewer can tell what changed without opening
+   the diff. Why the case exists is worth saying to the user in your covering message, and it
+   belongs there rather than in the case, which the runs receive verbatim.
+
    On approval write `evals/evals.json` in the target skill and check it:
 
    ```bash
