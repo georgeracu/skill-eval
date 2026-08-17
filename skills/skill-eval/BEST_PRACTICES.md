@@ -29,8 +29,9 @@ Apply these when proposing a skill diff.
   harness rather than the behaviour.
 - Scope a `must_not_include` to `outputs` when a transcript would naturally quote the
   forbidden "before" state while describing the fix.
-- Write `expected_output` as an outcome, not a checklist of phrases. It is what the blind
-  judge grades against, and a checklist turns the judge into a worse `grep`.
+- Write `expected_output` as one paragraph describing the outcome, in the words the user who
+  sent the prompt would use — the worked contrast is in [SKILL.md](SKILL.md#the-loop). It is
+  the whole of what the blind judge grades.
 - Never let a proposed skill change and the assertion that motivated it be reviewed
   separately. Presented together, overfitting is visible; presented apart, an assertion
   narrowed to what the skill happens to do reads as a tightened check.

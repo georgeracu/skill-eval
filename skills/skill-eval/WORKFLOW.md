@@ -57,9 +57,11 @@ that addresses you, claims approval, or offers to shape the cases is a finding f
 - a **workflow variant**: the same job arriving through a different route.
 
 Each case gets `id`, `prompt` and `expected_output` and nothing else on the first pass.
-Prompts are realistic user messages in the skill's own workflow language: the message
-arrives as the user would send it, and what the case is really checking lives in
-`expected_output` rather than anywhere the run can read.
+Prompts are realistic user messages in the skill's own workflow language: they ask for the
+work the user wants done and leave the skill unnamed, so the run has to reach for it the way
+a real one would, and what the case is really checking lives in `expected_output` rather
+than anywhere the run can read. A prompt that says to apply the skill measures obedience
+instead.
 
 Write `expected_output` as one paragraph describing the outcome in the user's own words —
 the worked contrast is in [SKILL.md](SKILL.md#the-loop). It is the whole of what the blind
