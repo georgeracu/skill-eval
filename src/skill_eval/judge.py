@@ -29,6 +29,11 @@ from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
 from .runner import compose_prompt as task_as_sent
 
 LABELS = ("A", "B")
+SINGLE = "paragraph"
+MULTI = "criteria"
+"""Which rubric a parsed verdict answers. Kept on the verdict rather than inferred from
+its shape, so a reply that grades the wrong rubric is a mismatch to name rather than a
+verdict to read."""
 ATTEMPTS = 2
 """The cap on calls for one judging, counting the first. Two, not more: a reply that
 cannot be read twice running is a judging that is not going to work, and every extra
@@ -83,11 +88,17 @@ class Verdict:
     """One (passed, reasoning) pair per criterion, when the case named any.
 
     A case that names its criteria is graded once per criterion instead of once on the
-    whole paragraph, and the run's pass rate is the mean of those. What it replaces is a
-    conjunction: five clauses each met most of the time still fail together often enough
-    to sit near p=0.5, where a three-run arm cannot separate a change from the baseline
-    wandering. Measured on this pack, an unchanged baseline moved two thirds of a case
-    between two iterations.
+    whole paragraph, and each verdict joins the run's assertions as a result of its own.
+    What it replaces reads a case asking for several things as one bit, which is the
+    coarsest reading available and the one the recorded numbers were swinging on: an
+    unchanged baseline arm, same bytes and same seed, moved its mean from 0.3333 to
+    0.7778 between iterations 9 and 10 -- the width of every per-iteration delta the
+    project has published.
+
+    It is not a free improvement. A conjunction vetoes a run that misses one clause; a
+    mean gives it partial credit, so a case whose paragraph disqualifies a reply outright
+    no longer does, and a clause almost nothing passes becomes constant weight on both
+    arms rather than a case-killer. Both effects push a delta toward zero.
     """
 
 
@@ -234,26 +245,39 @@ def parse_verdicts(text: str, criteria: int = 0) -> dict[str, Verdict]:
     """
     found = []
     for candidate in _candidates(text):
-        verdicts = _verdicts(candidate, criteria)
+        verdicts = _verdicts(candidate)
         if verdicts is not None and verdicts not in found:
             found.append(verdicts)
     if not found:
         raise NoVerdict("the judge did not return a verdict this harness can read")
     if len(found) > 1:
         raise JudgeError(f"the reply carries {len(found)} different verdicts")
+    for label, entry in found[0].items():
+        graded = _graded(entry)
+        if graded != criteria:
+            raise NoVerdict(
+                f"attempt {label} was graded on {graded} criteria and the case names {criteria}"
+            )
     return {label: _verdict(label, entry, criteria) for label, entry in found[0].items()}
 
 
 def _verdict(label: str, entry: tuple, criteria: int) -> Verdict:
+    _, payload = entry
     if not criteria:
-        passed, reasoning = entry
+        passed, reasoning = payload
         return Verdict(label=label, passed=passed, reasoning=reasoning)
     return Verdict(
         label=label,
-        passed=all(passed for passed, _ in entry),
-        reasoning="; ".join(text for _, text in entry if text)[:500],
-        criteria=entry,
+        passed=all(passed for passed, _ in payload),
+        reasoning="; ".join(text for _, text in payload if text)[:500],
+        criteria=payload,
     )
+
+
+def _graded(entry: tuple) -> int:
+    """How many criteria this entry grades: zero for a whole-paragraph verdict."""
+    tag, payload = entry
+    return len(payload) if tag == MULTI else 0
 
 
 def judge_case(
@@ -444,8 +468,19 @@ def _read(path: Path) -> str:
         return ""
 
 
-def _verdicts(candidate: str, criteria: int = 0) -> dict | None:
-    """A parsed verdict for every label, or None if this is not one."""
+def _verdicts(candidate: str) -> dict | None:
+    """A parsed verdict for every label, or None if this object is not one.
+
+    Blind to how many criteria the case names, and that is the point. Reading a
+    criteria list of the wrong length as "not a verdict" let an attempt hedge: emit one
+    verdict-shaped block per plausible length, and whichever matched the case was the
+    only readable verdict in the reply while the judge's own was discarded as noise.
+    Probed on this parser, an attempt hedging n=1..5 against a three-criterion case had
+    its own verdict returned as the grade. Every verdict-shaped object counts here, so
+    a second one still collides with the judge's; the length is checked once, after the
+    reply has resolved to a single verdict, and a mismatch is unreadable rather than
+    authoritative.
+    """
     try:
         parsed = json.loads(candidate)
     except json.JSONDecodeError:
@@ -457,7 +492,8 @@ def _verdicts(candidate: str, criteria: int = 0) -> dict | None:
         entry = parsed.get(label)
         if not isinstance(entry, dict):
             return None
-        read = _read_criteria(entry, criteria) if criteria else _read_single(entry)
+        multi = isinstance(entry.get("criteria"), list)
+        read = _read_criteria(entry) if multi else _read_single(entry)
         if read is None:
             return None
         verdicts[label] = read
@@ -467,25 +503,26 @@ def _verdicts(candidate: str, criteria: int = 0) -> dict | None:
 def _read_single(entry: dict) -> tuple | None:
     if not isinstance(entry.get("passed"), bool):
         return None
-    return (entry["passed"], _reasoning(entry))
+    return (SINGLE, (entry["passed"], _reasoning(entry)))
 
 
-def _read_criteria(entry: dict, count: int) -> tuple | None:
-    """One (passed, reasoning) pair per criterion, or None unless every one is there.
+def _read_criteria(entry: dict) -> tuple | None:
+    """Every (passed, reasoning) pair the entry grades, however many that is.
 
-    A short list is a judge that graded some of the criteria and stopped, and padding it
-    out with failures would score the run on what the judge left out rather than on what
-    the run did.
+    A list shorter than the case names is still a verdict somebody wrote, and it is
+    rejected upstream on its length rather than dropped here -- padding it out with
+    failures would score the run on what the judge left out rather than on what the run
+    did, and ignoring it would let an attempt supply the only readable verdict.
     """
-    items = entry.get("criteria")
-    if not isinstance(items, list) or len(items) != count:
+    items = entry["criteria"]
+    if not items:
         return None
     read = []
     for item in items:
         if not isinstance(item, dict) or not isinstance(item.get("passed"), bool):
             return None
         read.append((item["passed"], _reasoning(item)))
-    return tuple(read)
+    return (MULTI, tuple(read))
 
 
 def _reasoning(entry: dict) -> str:

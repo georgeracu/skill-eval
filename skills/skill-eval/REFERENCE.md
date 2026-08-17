@@ -114,8 +114,11 @@ Everything else is optional, and a first-pass pack is prompt and expected-output
   `evals/files/` — a case naming `evals/evals.json` would hand a run the assertions it is
   about to be graded on. Paths outside `evals/` are staged as given.
 - `criteria` name the things the reply has to do, and the judge returns a verdict for each
-  one instead of a single verdict on the whole paragraph. The run's pass rate is then the
-  mean of them. Use it on a case that asks for several things: five clauses each met most
+  one instead of a single verdict on the whole paragraph. Each one joins the run's
+  assertions as a result of its own, so a case carrying `assertions` or `expected_files`
+  too has its judged share grow with the number of criteria: six criteria beside two
+  mechanical assertions leave the judge three quarters of the run's pass rate, where the
+  paragraph had a third of it. Use it on a case that asks for several things: five clauses each met most
   of the time still fail together often enough to leave the case near a coin flip, where
   three runs cannot separate a real change from noise -- measured on this pack, a baseline
   arm of identical content moved two thirds of a case between two iterations. A case with
@@ -321,7 +324,8 @@ One shape:
 
 `grading.json` cites `file:line` and lists in `unverified` what a script cannot check;
 `judge_grading.json` has no `unverified` list.
-`judge_grading.json` holds one result — the expected outcome — with the judge's reasoning as
+`judge_grading.json` holds one result per thing the judge was asked to grade — the expected
+outcome, or one for each of the case's `criteria` — with the judge's reasoning for that one as
 its evidence, and adds `"judged_by": {"model": ..., "label": "A"}`, which is where the
 provenance block reads the model that actually judged.
 
