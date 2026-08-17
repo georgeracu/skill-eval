@@ -150,3 +150,19 @@ def test_a_slug_that_would_break_the_manifest_or_the_table_is_refused(tmp_path):
         ]}
         with pytest.raises(evalpack.EvalPackError, match="slug"):
             evalpack.validate(pack)
+
+
+def test_a_case_may_name_the_criteria_it_is_graded_on():
+    evalpack.validate(pack(minimal_case(criteria=["it names the file", "it says why"])))
+
+
+def test_an_empty_criteria_list_is_refused():
+    """A case that declares the field and names nothing would be graded on nothing at
+    all, since the criteria replace the paragraph verdict rather than joining it."""
+    with pytest.raises(evalpack.EvalPackError, match="non-empty list"):
+        evalpack.validate(pack(minimal_case(criteria=[])))
+
+
+def test_a_blank_criterion_is_refused():
+    with pytest.raises(evalpack.EvalPackError, match="criteria entries"):
+        evalpack.validate(pack(minimal_case(criteria=["it names the file", "  "])))

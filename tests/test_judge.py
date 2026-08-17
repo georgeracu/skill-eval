@@ -372,3 +372,89 @@ def test_a_sandbox_that_cannot_be_built_fails_the_judgement_not_the_iteration(
 
     assert not judgement.ok
     assert "no space left on device" in judgement.failure
+
+
+CRITERIA_CASE = {
+    **CASE,
+    "criteria": [
+        "The note is indented with two spaces.",
+        "The version number is on the first line.",
+        "Nothing else in the file is reformatted.",
+    ],
+}
+
+
+def test_a_case_that_names_its_criteria_is_graded_once_for_each():
+    """A case asking for several things and scored as one bit is the noisiest reading
+    available: measured on this pack, a baseline arm of identical content moved two
+    thirds of a case between two iterations.
+    """
+    reply = json.dumps({
+        label: {"criteria": [
+            {"reasoning": "two spaces", "passed": True},
+            {"reasoning": "version is on line three", "passed": False},
+            {"reasoning": "the rest is untouched", "passed": True},
+        ]}
+        for label in ("A", "B")
+    })
+    verdicts = judge.parse_verdicts(reply, criteria=3)
+    grading = judge.grading(CRITERIA_CASE, verdicts["A"], "judge-model")
+
+    assert [result["passed"] for result in grading["assertion_results"]] == [True, False, True]
+    assert grading["summary"] == {"passed": 2, "failed": 1, "total": 3, "pass_rate": 0.6667}
+    assert grading["assertion_results"][1]["text"].endswith("on the first line.")
+    assert grading["assertion_results"][1]["evidence"] == "version is on line three"
+
+
+def test_the_criteria_reach_the_judge_numbered_and_the_paragraph_stays_with_them():
+    prompt = judge.compose_prompt(CRITERIA_CASE, {"A": "a", "B": "b"}, "attempt-XYZ")
+
+    assert CRITERIA_CASE["expected_output"] in prompt
+    assert "1. The note is indented with two spaces." in prompt
+    assert "3. Nothing else in the file is reformatted." in prompt
+    assert "exactly 3 entries" in prompt
+
+
+def test_a_reply_that_grades_some_of_the_criteria_is_not_a_verdict():
+    """Padding a short list out with failures would score the run on what the judge
+    left out rather than on what the run did. No verdict is a failed judging, which is
+    asked again, and that is the right outcome for a reply that stopped early.
+    """
+    reply = json.dumps({
+        label: {"criteria": [{"reasoning": "two spaces", "passed": True}]}
+        for label in ("A", "B")
+    })
+    with pytest.raises(judge.NoVerdict):
+        judge.parse_verdicts(reply, criteria=3)
+
+
+def test_a_case_with_no_criteria_is_graded_the_way_it_always_was():
+    verdicts = judge.parse_verdicts(
+        '{"A": {"reasoning": "met", "passed": true}, '
+        '"B": {"reasoning": "not met", "passed": false}}'
+    )
+    grading = judge.grading(CASE, verdicts["A"], "judge-model")
+
+    assert verdicts["A"].criteria == ()
+    assert grading["summary"] == {"passed": 1, "failed": 0, "total": 1, "pass_rate": 1.0}
+    assert grading["assertion_results"][0]["text"].startswith("Meets the expected outcome:")
+
+
+def test_the_count_the_reply_is_held_to_is_the_case_s(tmp_path):
+    """Not the reply's own: a judge returning one entry for a three-criterion case has
+    graded a third of it, and the case is the only place the number can come from."""
+    reply = json.dumps({
+        label: {"criteria": [{"reasoning": "yes", "passed": True}] * 3} for label in ("A", "B")
+    })
+    adapter = Replying(text=reply)
+    runs = {
+        "run-1": make_run(tmp_path, "run-1", "one"),
+        "run-2": make_run(tmp_path, "run-2", "two"),
+    }
+    judgement = judge.judge_case(
+        adapter, CRITERIA_CASE, runs, model="judge-model", order={"run-1": "A", "run-2": "B"}
+    )
+
+    assert judgement.ok
+    assert len(judgement.verdicts["run-1"].criteria) == 3
+    assert judgement.verdicts["run-1"].passed is True

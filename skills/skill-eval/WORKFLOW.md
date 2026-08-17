@@ -68,7 +68,10 @@ the worked contrast is in [SKILL.md](SKILL.md#the-loop). It is the whole of what
 judge grades, so a criterion left out of the paragraph is a criterion not graded, and one
 lifted from the target's own rules grades the target's wording rather than its effect.
 
-Assertions come later, once an iteration has shown which checks are worth making.
+Assertions come later, once an iteration has shown which checks are worth making. So do
+`criteria`, which split a case's paragraph into the clauses the judge scores one by one --
+worth reaching for when a case asks for several things at once and its number is swinging
+between iterations. Both re-baseline the case, so neither belongs in a first pack.
 
 **Present the cases and wait for sign-off.** Nothing is written and no tokens are spent
 until the user approves. On approval, write `evals/evals.json` in the target skill — the

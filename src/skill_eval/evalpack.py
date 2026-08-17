@@ -82,6 +82,14 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
         if not isinstance(value, str) or not value.strip():
             raise EvalPackError(f"{where}: {field} must be a non-empty string")
 
+    criteria = case.get("criteria")
+    if criteria is not None:
+        if not isinstance(criteria, list) or not criteria:
+            raise EvalPackError(f"{where}: criteria must be a non-empty list when present")
+        for entry in criteria:
+            if not isinstance(entry, str) or not entry.strip():
+                raise EvalPackError(f"{where}: criteria entries must be non-empty strings")
+
     _validate_paths(case.get("files", []), where, "files", stageable=True)
     _validate_paths(case.get("expected_files", []), where, "expected_files")
 

@@ -88,6 +88,7 @@ file's presence the arm.
       "slug": "release-note",
       "prompt": "Realistic user message.",
       "expected_output": "Plain-language description of success.",
+      "criteria": ["<one thing the reply has to do>", "<another>"],
       "files": ["evals/files/<input>"],
       "expected_files": ["<file the run must produce under outputs/>"],
       "assertions": {
@@ -112,6 +113,17 @@ Everything else is optional, and a first-pass pack is prompt and expected-output
   skill directory and use `/` as the separator. A path under `evals/` may only be under
   `evals/files/` — a case naming `evals/evals.json` would hand a run the assertions it is
   about to be graded on. Paths outside `evals/` are staged as given.
+- `criteria` name the things the reply has to do, and the judge returns a verdict for each
+  one instead of a single verdict on the whole paragraph. The run's pass rate is then the
+  mean of them. Use it on a case that asks for several things: five clauses each met most
+  of the time still fail together often enough to leave the case near a coin flip, where
+  three runs cannot separate a real change from noise -- measured on this pack, a baseline
+  arm of identical content moved two thirds of a case between two iterations. A case with
+  no `criteria` is graded exactly as before, on `expected_output` alone.
+- Adding `criteria` to a case that has already been measured re-baselines it: the number it
+  produces afterwards is a mean over clauses rather than one verdict, and it does not
+  compare with the iterations recorded before. Keep the paragraph as it stands and let the
+  criteria be its clauses, so what changed is the reading rather than the case.
 - `expected_files` are named relative to the run's `outputs/`.
 - Assertion matching is case-insensitive and within one line, so an entry cannot span lines.
   A bare string is searched in the transcript and the produced files; `{"text": ..., "scope":
