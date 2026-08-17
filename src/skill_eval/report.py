@@ -124,14 +124,19 @@ def _per_case(benchmark: dict) -> list[str]:
 
 
 def _runs(run: dict) -> str:
-    """Each run's own rate, so a bimodal case cannot read as a middling one.
+    """Each run's own score, so a bimodal case cannot read as a middling one.
 
-    An arm of 0.0, 0.5 and 0.833 pools to the same 0.4444 as three runs that each got
-    half of it, and the first wants a run that never started looked at while the second
-    wants the guidance sharpened.
+    An arm of 0/6, 3/6 and 5/6 pools to the same 0.4444 as three runs that each got half
+    of it, and the first wants a run that never started looked at while the second wants
+    the guidance sharpened. The denominator is in the cell because runs of one case do
+    not always carry the same number of checks -- a pair whose judging could not be read
+    is scored on its mechanical assertions alone -- and 2/2 beside 5/8 would otherwise
+    read as the run that aced it.
     """
-    rates = run.get("per_run") or []
-    return ", ".join(f"{rate:.2f}" for rate in rates) if rates else "-"
+    per_run = run.get("per_run") or []
+    if not per_run:
+        return "-"
+    return ", ".join(f"{entry['passed']}/{entry['total']}" for entry in per_run)
 
 
 def _incomplete(benchmark: dict) -> list[str]:

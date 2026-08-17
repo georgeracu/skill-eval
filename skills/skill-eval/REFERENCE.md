@@ -123,12 +123,16 @@ Everything else is optional, and a first-pass pack is prompt and expected-output
   three runs cannot separate a real change from noise -- measured on this pack, a baseline
   arm of identical content moved two thirds of a case between two iterations. A case with
   no `criteria` is graded exactly as before, on `expected_output` alone. Every criterion
-  weighs the same, so a case with one clause that has to hold reads it in
-  `judge_grading.json` rather than as a lower score.
+  weighs the same, so a case with one clause that has to hold reads that clause in the
+  run's `judge_grading.json` rather than expecting a lower score -- and that file lives in
+  the workspace, where the committed results file records the case's numbers and not which
+  clause moved.
 - Adding `criteria` to a case that has already been measured re-baselines it: the number it
   produces afterwards is a mean over clauses rather than one verdict, and it does not
   compare with the iterations recorded before. Keep the paragraph as it stands and let the
-  criteria be its clauses, so what changed is the reading rather than the case.
+  criteria be its clauses, so what changed is the reading rather than the case. Editing the
+  paragraph later re-baselines it too, criteria or no criteria: the paragraph stays in the
+  judge's prompt above the numbered clauses, so it is graded input either way.
 - `expected_files` are named relative to the run's `outputs/`.
 - Assertion matching is case-insensitive and within one line, so an entry cannot span lines.
   A bare string is searched in the transcript and the produced files; `{"text": ..., "scope":
@@ -342,8 +346,8 @@ provenance block reads the model that actually judged.
   },
   "cases": {
     "three-changes": {
-      "with_skill":    { "passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0, "duration_ms": 9870, "total_tokens": 108655, "runs": 1 },
-      "without_skill": { "passed": 1, "failed": 5, "total": 6, "pass_rate": 0.1667, "duration_ms": 11421, "total_tokens": 108253, "runs": 1 }
+      "with_skill":    { "passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0, "duration_ms": 9870, "total_tokens": 108655, "runs": 1, "per_run": [{"passed": 6, "total": 6, "pass_rate": 1.0}] },
+      "without_skill": { "passed": 1, "failed": 5, "total": 6, "pass_rate": 0.1667, "duration_ms": 11421, "total_tokens": 108253, "runs": 1, "per_run": [{"passed": 1, "total": 6, "pass_rate": 0.1667}] }
     }
   },
   "baseline": "without_skill",
@@ -354,7 +358,12 @@ provenance block reads the model that actually judged.
 
 A case's `runs` is how many times that arm ran it; its assertions are pooled across them and
 its duration and tokens averaged, so one unusable run takes the whole configuration with it
-rather than scoring an arm over fewer runs than the other. `n` in a stat block is still the
+rather than scoring an arm over fewer runs than the other. `per_run` holds one entry per run
+in run order, index-aligned with the other arm's list so that entry *i* of both is the same
+judging pair, which is what makes "go and read the run that scored nothing" a thing an
+operator can do. Each entry carries its own `total`, because a pair whose judging could not
+be read is scored on its mechanical assertions alone and rests on fewer checks than its
+siblings. `n` in a stat block is still the
 number of cases, not the number of runs. Every stat block carries its `n`, and a delta
 appears only between two blocks drawn from the same number of runs. Cases that did not complete are named in `cases_incomplete` and left out
 of the statistics rather than scored as runs that passed nothing.

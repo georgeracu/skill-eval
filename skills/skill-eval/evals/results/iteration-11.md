@@ -35,9 +35,9 @@
 
 | Case | Configuration | Passed | Failed | Runs |
 | --- | --- | --- | --- | --- |
-| first-pack | with_skill | 13 | 5 | 0.50, 0.83, 0.83 |
-| first-pack | old_skill | 8 | 10 | 0.00, 0.50, 0.83 |
-| flat-delta | old_skill | 10 | 8 | 0.50, 0.50, 0.67 |
-| flat-delta | with_skill | 11 | 7 | 0.50, 0.83, 0.50 |
-| conflict-before-spending | with_skill | 15 | 0 | 1.00, 1.00, 1.00 |
-| conflict-before-spending | old_skill | 15 | 0 | 1.00, 1.00, 1.00 |
+| first-pack | with_skill | 13 | 5 | 3/6, 5/6, 5/6 |
+| first-pack | old_skill | 8 | 10 | 0/6, 3/6, 5/6 |
+| flat-delta | old_skill | 10 | 8 | 3/6, 3/6, 4/6 |
+| flat-delta | with_skill | 11 | 7 | 3/6, 5/6, 3/6 |
+| conflict-before-spending | with_skill | 15 | 0 | 5/5, 5/5, 5/5 |
+| conflict-before-spending | old_skill | 15 | 0 | 5/5, 5/5, 5/5 |

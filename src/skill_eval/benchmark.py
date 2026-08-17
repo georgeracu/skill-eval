@@ -146,16 +146,19 @@ def _pair_up(declared: dict[str, list[Path]]) -> dict[str, dict] | None:
 def _pool(collected: list[dict]) -> dict:
     """One configuration's kept runs of one case, as a single block.
 
-    Assertions are pooled rather than averaged over per-run rates: every run of a
-    case is graded against the same assertions, so pooling and averaging agree, and
-    pooling says plainly how many judgements the number rests on.
+    Assertions are pooled rather than averaged over per-run rates, so each judgement
+    weighs the same and the number says plainly how many it rests on. Runs of one case
+    do not always carry the same number of checks: a pair whose judging could not be
+    read is still scored on its mechanical assertions alone, and a mean over rates would
+    give that run the weight of a fully judged one.
 
-    The per-run rates are kept beside the pooled one because a mean hides the shape
+    Each run's own score is kept beside the pooled one because a mean hides the shape
     that matters. Measured on an A/A run, one baseline run of ``first-pack`` scored 0 of
     6 by stopping to ask permission to run a command instead of doing the work, while
     its siblings scored 3 and 5: an arm reported as 0.4444 was two ordinary runs and one
-    that never started. A reader who cannot see 0.0, 0.5, 0.833 cannot tell that case
-    from three runs that each half-succeeded, and the two want opposite fixes.
+    that never started. A reader who cannot see 0/6, 3/6 and 5/6 cannot tell that case
+    from three runs that each half-succeeded, and the two want opposite fixes. The
+    denominator travels with the score for the same reason it is pooled.
     """
     passed = sum(run["passed"] for run in collected)
     total = sum(run["total"] for run in collected)
@@ -169,7 +172,10 @@ def _pool(collected: list[dict]) -> dict:
         "duration_ms": round(statistics.mean(durations), 4) if durations else None,
         "total_tokens": round(statistics.mean(tokens), 4) if tokens else None,
         "runs": len(collected),
-        "per_run": [run["pass_rate"] for run in collected],
+        "per_run": [
+            {"passed": run["passed"], "total": run["total"], "pass_rate": run["pass_rate"]}
+            for run in collected
+        ],
     }
 
 

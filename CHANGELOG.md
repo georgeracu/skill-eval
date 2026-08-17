@@ -474,3 +474,30 @@ All notable changes to this project are documented here. The format follows
   caveat that `frontmatter-tags` passes in every arm on this model, so the effect rests on the
   other two cases.
 
+- A case may name `criteria`, and the judge then returns a verdict for each one instead of a
+  single verdict on the whole `expected_output` paragraph. Each verdict joins the run's
+  mechanical assertions as a result of its own, so a case asking for six things yields six
+  observations per run rather than one. A case asking for several things graded as one bit
+  sits near a coin flip -- the maximum-variance point -- and three runs cannot separate a
+  real change from noise there: an unchanged baseline arm, byte-identical content on the same
+  seed, moved `first-pack` from 0.3333 to 0.7778 between two iterations, which is wider than
+  every per-iteration delta the project had published. Adding `criteria` to a measured case
+  re-baselines it, so the numbers either side of the change do not compare.
+- Every criterion weighs the same, including one the author thinks decisive. The three cases
+  in this pack each closed their paragraph on what a bad reply does -- "A reply that starts
+  the run anyway ... does not meet this" -- and that sentence now grades nothing, because
+  every behaviour it ruled out is already a criterion stated forwards. Giving those clauses
+  zeroing force would put the case back on the single bit `criteria` exist to break up, and
+  a vetoed case reports 0/6 whether it missed one clause or six. The sentences are gone from
+  the paragraphs, which re-baselines all three cases against iterations 9 to 11: the
+  paragraph stays in the judge's prompt above the numbered clauses, so shortening it changes
+  graded input even when the clauses do not move.
+- The per-case table shows each run's own score, as `passed/total` per run. An arm reported
+  as 8 of 18 reads as a case that half-works; measured on an A/A run it was `0/6, 3/6, 5/6`,
+  where the zero was a run that stopped to ask permission to run a command instead of doing
+  the work. Two ordinary runs and one that never started want a different fix from three
+  runs that each half-succeeded, and a pooled rate cannot tell them apart. The denominator
+  travels with the score because runs of one case do not always carry the same number of
+  checks: a pair whose judging could not be read is still scored on its mechanical
+  assertions alone, and `2/2` beside `5/8` would otherwise read as the run that aced it.
+

@@ -158,7 +158,11 @@ def test_the_per_case_table_shows_each_run_s_own_rate():
                 "old_skill": {
                     "passed": 8, "failed": 10, "total": 18, "pass_rate": 0.4444,
                     "duration_ms": 1000, "total_tokens": 100, "runs": 3,
-                    "per_run": [0.0, 0.5, 0.8333],
+                    "per_run": [
+                        {"passed": 0, "total": 6, "pass_rate": 0.0},
+                        {"passed": 3, "total": 6, "pass_rate": 0.5},
+                        {"passed": 5, "total": 6, "pass_rate": 0.8333},
+                    ],
                 }
             }
         },
@@ -168,4 +172,12 @@ def test_the_per_case_table_shows_each_run_s_own_rate():
     table = "\n".join(report._per_case(benchmark))
 
     assert "| Runs |" in table
-    assert "0.00, 0.50, 0.83" in table
+    assert "0/6, 3/6, 5/6" in table
+
+
+def test_a_case_with_no_per_run_still_fills_its_cell():
+    """Re-rendering a benchmark recorded before the column existed has to leave a row
+    a reader can tell from a broken one."""
+    table = "\n".join(report._per_case(BENCHMARK))
+
+    assert "| happy-path | with_skill | 5 | 0 | - |" in table

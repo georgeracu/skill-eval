@@ -329,10 +329,13 @@ def test_an_arm_run_more_than_once_pools_its_assertions(iteration):
     assert block["with_skill"] == {
         "passed": 3, "failed": 1, "total": 4, "pass_rate": 0.75,
         "duration_ms": 1000, "total_tokens": 100, "runs": 2,
-        "per_run": [1.0, 0.5],
+        "per_run": [
+            {"passed": 2, "total": 2, "pass_rate": 1.0},
+            {"passed": 1, "total": 2, "pass_rate": 0.5},
+        ],
     }
     assert block["without_skill"]["pass_rate"] == 0.25
-    assert block["without_skill"]["per_run"] == [0.5, 0.0]
+    assert [entry["pass_rate"] for entry in block["without_skill"]["per_run"]] == [0.5, 0.0]
     assert result["run_summary"]["delta"]["pass_rate"] == 0.5
 
 
@@ -452,4 +455,32 @@ def test_a_bimodal_arm_is_not_reported_as_a_middling_one(iteration):
     block = benchmark.aggregate(iteration)["cases"]["bimodal"]["with_skill"]
 
     assert block["pass_rate"] == 0.5
-    assert block["per_run"] == [0.0, 1.0]
+    assert block["per_run"] == [
+        {"passed": 0, "total": 2, "pass_rate": 0.0},
+        {"passed": 2, "total": 2, "pass_rate": 1.0},
+    ]
+
+
+def test_a_run_scored_on_fewer_checks_says_so(iteration):
+    """A pair whose judging could not be read is still scored, on its mechanical
+    assertions alone, so its rate rests on fewer checks than its siblings' and the
+    pooled rate is not the mean of the per-run ones. Without the denominator in the
+    entry, that run reads as the one that aced the case."""
+    case_dir = iteration / "eval-1"
+    case_dir.mkdir(parents=True)
+    write_run(case_dir, "run-1", 1, 1, duration_ms=1000, tokens=100, judge=False)
+    write_run(case_dir, "run-2", 1, 1, duration_ms=1000, tokens=100, judge=False)
+    write_run(case_dir, "run-3", 2, 0, duration_ms=1000, tokens=100)
+    write_run(case_dir, "run-4", 0, 2, duration_ms=1000, tokens=100)
+    write_manifest(case_dir, "unjudged-pair", {
+        "run-1": "with_skill", "run-2": "without_skill",
+        "run-3": "with_skill", "run-4": "without_skill",
+    })
+
+    block = benchmark.aggregate(iteration)["cases"]["unjudged-pair"]["with_skill"]
+
+    assert block["per_run"] == [
+        {"passed": 1, "total": 3, "pass_rate": 0.3333},
+        {"passed": 2, "total": 2, "pass_rate": 1.0},
+    ]
+    assert block["pass_rate"] == 0.6

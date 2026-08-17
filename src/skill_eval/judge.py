@@ -101,8 +101,10 @@ class Verdict:
 
     Every criterion carries the same weight, including one the author thinks decisive.
     Restoring a veto for it would put the case back on the single bit that criteria were
-    added to break up, so which clause a run missed is read in ``judge_grading.json``
-    rather than folded into its score.
+    added to break up, so which clause a run missed is read in the run's
+    ``judge_grading.json`` rather than folded into its score. That file is a workspace
+    artefact and the committed results file carries the case's numbers rather than its
+    clauses, so an author tracking one clause across iterations copies it out.
     """
 
 
