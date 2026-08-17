@@ -66,7 +66,10 @@ instead.
 Write `expected_output` as one paragraph describing the outcome in the user's own words —
 the worked contrast is in [SKILL.md](SKILL.md#the-loop). It is the whole of what the blind
 judge grades, so a criterion left out of the paragraph is a criterion not graded, and one
-lifted from the target's own rules grades the target's wording rather than its effect.
+lifted from the target's own rules grades the target's wording rather than its effect. Say
+each thing forwards, as the outcome the user would recognise: a paragraph that ends on what
+a bad reply does spends its last sentence on the behaviour it wants suppressed, and every
+clause it rules out is one the paragraph has already asked for.
 
 Assertions come later, once an iteration has shown which checks are worth making. So do
 `criteria`, which split a case's paragraph into the clauses the judge scores one by one --

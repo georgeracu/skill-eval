@@ -96,9 +96,13 @@ class Verdict:
     project has published.
 
     It is not a free improvement. A conjunction vetoes a run that misses one clause; a
-    mean gives it partial credit, so a case whose paragraph disqualifies a reply outright
-    no longer does, and a clause almost nothing passes becomes constant weight on both
-    arms rather than a case-killer. Both effects push a delta toward zero.
+    mean gives it partial credit, and a clause almost nothing passes becomes constant
+    weight on both arms rather than a case-killer. Both effects push a delta toward zero.
+
+    Every criterion carries the same weight, including one the author thinks decisive.
+    Restoring a veto for it would put the case back on the single bit that criteria were
+    added to break up, so which clause a run missed is read in ``judge_grading.json``
+    rather than folded into its score.
     """
 
 
