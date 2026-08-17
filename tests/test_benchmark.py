@@ -329,8 +329,10 @@ def test_an_arm_run_more_than_once_pools_its_assertions(iteration):
     assert block["with_skill"] == {
         "passed": 3, "failed": 1, "total": 4, "pass_rate": 0.75,
         "duration_ms": 1000, "total_tokens": 100, "runs": 2,
+        "per_run": [1.0, 0.5],
     }
     assert block["without_skill"]["pass_rate"] == 0.25
+    assert block["without_skill"]["per_run"] == [0.5, 0.0]
     assert result["run_summary"]["delta"]["pass_rate"] == 0.5
 
 
@@ -433,3 +435,21 @@ def test_a_case_run_a_different_number_of_times_does_not_join_the_average(iterat
     assert sorted(result["cases"]) == ["even", "even-too"]
     assert result["cases_incomplete"] == ["eval-3"]
 
+
+def test_a_bimodal_arm_is_not_reported_as_a_middling_one(iteration):
+    """An arm of 0.0 and 1.0 pools to the same rate as two runs that each got half, and
+    the two want opposite fixes: measured on an A/A run, one baseline run scored 0 of 6
+    by stopping to ask permission to run a command while its siblings scored 3 and 5.
+    """
+    make_case(
+        iteration,
+        "eval-1",
+        "bimodal",
+        {"run-1": "with_skill", "run-2": "with_skill"},
+        {"run-1": (0, 2), "run-2": (2, 0)},
+    )
+
+    block = benchmark.aggregate(iteration)["cases"]["bimodal"]["with_skill"]
+
+    assert block["pass_rate"] == 0.5
+    assert block["per_run"] == [0.0, 1.0]

@@ -149,6 +149,13 @@ def _pool(collected: list[dict]) -> dict:
     Assertions are pooled rather than averaged over per-run rates: every run of a
     case is graded against the same assertions, so pooling and averaging agree, and
     pooling says plainly how many judgements the number rests on.
+
+    The per-run rates are kept beside the pooled one because a mean hides the shape
+    that matters. Measured on an A/A run, one baseline run of ``first-pack`` scored 0 of
+    6 by stopping to ask permission to run a command instead of doing the work, while
+    its siblings scored 3 and 5: an arm reported as 0.4444 was two ordinary runs and one
+    that never started. A reader who cannot see 0.0, 0.5, 0.833 cannot tell that case
+    from three runs that each half-succeeded, and the two want opposite fixes.
     """
     passed = sum(run["passed"] for run in collected)
     total = sum(run["total"] for run in collected)
@@ -162,6 +169,7 @@ def _pool(collected: list[dict]) -> dict:
         "duration_ms": round(statistics.mean(durations), 4) if durations else None,
         "total_tokens": round(statistics.mean(tokens), 4) if tokens else None,
         "runs": len(collected),
+        "per_run": [run["pass_rate"] for run in collected],
     }
 
 

@@ -147,3 +147,25 @@ def test_a_pipe_in_a_provenance_value_does_not_split_the_row(tmp_path):
 
     assert row.replace("\\|", "").count("|") == 3
     assert "exit 1" in row and "broken" in row
+
+
+def test_the_per_case_table_shows_each_run_s_own_rate():
+    """A pooled 0.4444 is two ordinary runs and one that never started, or three runs
+    that each half-succeeded, and the table has to say which."""
+    benchmark = {
+        "cases": {
+            "first-pack": {
+                "old_skill": {
+                    "passed": 8, "failed": 10, "total": 18, "pass_rate": 0.4444,
+                    "duration_ms": 1000, "total_tokens": 100, "runs": 3,
+                    "per_run": [0.0, 0.5, 0.8333],
+                }
+            }
+        },
+        "run_summary": {},
+    }
+
+    table = "\n".join(report._per_case(benchmark))
+
+    assert "| Runs |" in table
+    assert "0.00, 0.50, 0.83" in table

@@ -113,12 +113,25 @@ def _summary(benchmark: dict) -> list[str]:
 
 
 def _per_case(benchmark: dict) -> list[str]:
-    lines = ["## Per case", "", "| Case | Configuration | Passed | Failed |",
-             "| --- | --- | --- | --- |"]
+    lines = ["## Per case", "", "| Case | Configuration | Passed | Failed | Runs |",
+             "| --- | --- | --- | --- | --- |"]
     for case_name, runs in benchmark["cases"].items():
         for config, run in runs.items():
-            lines.append(f"| {case_name} | {config} | {run['passed']} | {run['failed']} |")
+            lines.append(
+                f"| {case_name} | {config} | {run['passed']} | {run['failed']} | {_runs(run)} |"
+            )
     return lines + [""]
+
+
+def _runs(run: dict) -> str:
+    """Each run's own rate, so a bimodal case cannot read as a middling one.
+
+    An arm of 0.0, 0.5 and 0.833 pools to the same 0.4444 as three runs that each got
+    half of it, and the first wants a run that never started looked at while the second
+    wants the guidance sharpened.
+    """
+    rates = run.get("per_run") or []
+    return ", ".join(f"{rate:.2f}" for rate in rates) if rates else "-"
 
 
 def _incomplete(benchmark: dict) -> list[str]:
