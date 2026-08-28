@@ -39,6 +39,7 @@ def render(benchmark: dict, iteration_name: str) -> str:
     lines += _provenance(benchmark.get("provenance"))
     lines += _summary(benchmark)
     lines += _per_case(benchmark)
+    lines += _per_check(benchmark)
     lines += _incomplete(benchmark)
     return "\n".join(lines)
 
@@ -137,6 +138,40 @@ def _runs(run: dict) -> str:
     if not per_run:
         return "-"
     return ", ".join(f"{entry['passed']}/{entry['total']}" for entry in per_run)
+
+
+def _per_check(benchmark: dict) -> list[str]:
+    """Each graded thing under its own text, one row per case and clause.
+
+    The per-case numbers say how many checks held; only this table says which, and it is
+    the committed answer to "did this clause hold across iterations" -- the judge's
+    per-run reasoning stays in the workspace, which is not committed. A benchmark
+    aggregated before checks were recorded has none, and gets no empty section."""
+    cases = {}
+    for case_name, runs in benchmark["cases"].items():
+        arms = {config: run["checks"] for config, run in runs.items() if run.get("checks")}
+        if arms:
+            cases[case_name] = arms
+    if not cases:
+        return []
+    configs: list[str] = []
+    for arms in cases.values():
+        configs += [config for config in arms if config not in configs]
+    lines = ["## Per check", "", "| Case | Check | " + " | ".join(configs) + " |",
+             "| --- | --- |" + " --- |" * len(configs)]
+    for case_name, arms in cases.items():
+        texts: list[str] = []
+        for checks in arms.values():
+            texts += [check["text"] for check in checks if check["text"] not in texts]
+        for text in texts:
+            cells = []
+            for config in configs:
+                found = next(
+                    (c for c in arms.get(config, []) if c["text"] == text), None
+                )
+                cells.append(f"{found['passed']}/{found['total']}" if found else "-")
+            lines.append(f"| {case_name} | {_cell(text)} | " + " | ".join(cells) + " |")
+    return lines + [""]
 
 
 def _incomplete(benchmark: dict) -> list[str]:

@@ -103,6 +103,11 @@ def collect_run(run_dir: Path) -> dict | None:
         "pass_rate": round(passed / len(results), 4),
         "duration_ms": _number(timing.get("duration_ms")),
         "total_tokens": _number(timing.get("total_tokens")),
+        "checks": [
+            {"text": r.get("text"), "passed": bool(r.get("passed"))}
+            for r in results
+            if isinstance(r, dict)
+        ],
     }
 
 
@@ -159,7 +164,18 @@ def _pool(collected: list[dict]) -> dict:
     that never started. A reader who cannot see 0/6, 3/6 and 5/6 cannot tell that case
     from three runs that each half-succeeded, and the two want opposite fixes. The
     denominator travels with the score for the same reason it is pooled.
+
+    Each graded thing is also pooled under its own text -- mechanical assertions and
+    criteria alike -- so the committed record can say whether one clause held, not just
+    how many did. A check's total can sit below the arm's run count, because a pair
+    whose judging could not be read carries its mechanical checks and not its criteria.
     """
+    checks: dict[str, dict] = {}
+    for run in collected:
+        for check in run["checks"]:
+            entry = checks.setdefault(check["text"], {"passed": 0, "total": 0})
+            entry["total"] += 1
+            entry["passed"] += 1 if check["passed"] else 0
     passed = sum(run["passed"] for run in collected)
     total = sum(run["total"] for run in collected)
     durations = [run["duration_ms"] for run in collected if run["duration_ms"] is not None]
@@ -176,6 +192,7 @@ def _pool(collected: list[dict]) -> dict:
             {"passed": run["passed"], "total": run["total"], "pass_rate": run["pass_rate"]}
             for run in collected
         ],
+        "checks": [{"text": text, **counts} for text, counts in checks.items()],
     }
 
 

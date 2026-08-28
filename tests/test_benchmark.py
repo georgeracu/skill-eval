@@ -333,6 +333,11 @@ def test_an_arm_run_more_than_once_pools_its_assertions(iteration):
             {"passed": 2, "total": 2, "pass_rate": 1.0},
             {"passed": 1, "total": 2, "pass_rate": 0.5},
         ],
+        "checks": [
+            {"text": "a0", "passed": 2, "total": 2},
+            {"text": "a1", "passed": 1, "total": 1},
+            {"text": "f0", "passed": 0, "total": 1},
+        ],
     }
     assert block["without_skill"]["pass_rate"] == 0.25
     assert [entry["pass_rate"] for entry in block["without_skill"]["per_run"]] == [0.5, 0.0]
@@ -484,3 +489,27 @@ def test_a_run_scored_on_fewer_checks_says_so(iteration):
         {"passed": 2, "total": 2, "pass_rate": 1.0},
     ]
     assert block["pass_rate"] == 0.6
+
+
+def test_each_check_is_pooled_under_its_own_text(iteration):
+    """The per-case numbers say how many checks held; ``checks`` says which. A check
+    graded only where the judging could be read rests on fewer runs than its mechanical
+    siblings, and its total says so."""
+    case_dir = iteration / "eval-1"
+    case_dir.mkdir(parents=True)
+    write_run(case_dir, "run-1", 1, 1, duration_ms=1000, tokens=100, judge=True)
+    write_run(case_dir, "run-2", 1, 1, duration_ms=1000, tokens=100, judge=True)
+    write_run(case_dir, "run-3", 1, 1, duration_ms=1000, tokens=100)
+    write_run(case_dir, "run-4", 1, 1, duration_ms=1000, tokens=100)
+    write_manifest(case_dir, "tracked-clause", {
+        "run-1": "with_skill", "run-2": "without_skill",
+        "run-3": "with_skill", "run-4": "without_skill",
+    })
+
+    block = benchmark.aggregate(iteration)["cases"]["tracked-clause"]["with_skill"]
+
+    assert block["checks"] == [
+        {"text": "a0", "passed": 2, "total": 2},
+        {"text": "f0", "passed": 0, "total": 2},
+        {"text": "expected_output", "passed": 1, "total": 1},
+    ]

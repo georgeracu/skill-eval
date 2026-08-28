@@ -181,3 +181,36 @@ def test_a_case_with_no_per_run_still_fills_its_cell():
     table = "\n".join(report._per_case(BENCHMARK))
 
     assert "| happy-path | with_skill | 5 | 0 | - |" in table
+
+
+def test_the_per_check_table_tracks_each_clause_across_arms():
+    with_checks = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 5, "failed": 0,
+                    "checks": [
+                        {"text": "Meets criterion: asks first", "passed": 3, "total": 3},
+                        {"text": "Meets criterion: two | three cases", "passed": 2, "total": 3},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 1, "failed": 4,
+                    "checks": [
+                        {"text": "Meets criterion: asks first", "passed": 1, "total": 3},
+                    ],
+                },
+            },
+        },
+    }
+
+    text = report.render(with_checks, "iteration-1")
+
+    assert "| Case | Check | with_skill | without_skill |" in text
+    assert "| happy-path | Meets criterion: asks first | 3/3 | 1/3 |" in text
+    assert "| happy-path | Meets criterion: two \\| three cases | 2/3 | - |" in text
+
+
+def test_a_benchmark_recorded_before_checks_gets_no_per_check_section():
+    assert "## Per check" not in report.render(BENCHMARK, "iteration-1")

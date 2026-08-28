@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Each arm block in `benchmark.json` carries `checks`: every graded thing pooled under
+  its own text across the arm's runs, mechanical assertions and criteria alike, and the
+  results file renders them as a per check table. The per-case numbers say how many
+  checks held and this says which, so "did this clause hold across iterations" is now
+  answered by the committed record instead of by the gitignored workspace. A check's
+  total can sit below the arm's run count, because a pair whose judging could not be
+  read carries its mechanical checks and not its criteria.
 - Repository scaffold, packaging metadata and test harness.
 - Phase 0 runtime findings and Claude Code response fixtures under `tests/fixtures/`.
   Each capture records the invocation that produced it, and a test asserts that no

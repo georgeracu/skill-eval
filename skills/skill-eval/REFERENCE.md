@@ -123,10 +123,10 @@ Everything else is optional, and a first-pass pack is prompt and expected-output
   three runs cannot separate a real change from noise -- measured on this pack, a baseline
   arm of identical content moved two thirds of a case between two iterations. A case with
   no `criteria` is graded exactly as before, on `expected_output` alone. Every criterion
-  weighs the same, so a case with one clause that has to hold reads that clause in the
-  run's `judge_grading.json` rather than expecting a lower score -- and that file lives in
-  the workspace, where the committed results file records the case's numbers and not which
-  clause moved.
+  weighs the same, so a case with one clause that has to hold reads that clause rather
+  than expecting a lower score: each clause's pooled tally is in the results file's per
+  check table under its own text, and only the judge's per-run reasoning stays behind in
+  the workspace, in `judge_grading.json`.
 - Adding `criteria` to a case that has already been measured re-baselines it: the number it
   produces afterwards is a mean over clauses rather than one verdict, and it does not
   compare with the iterations recorded before. Keep the paragraph as it stands and let the
@@ -346,8 +346,10 @@ provenance block reads the model that actually judged.
   },
   "cases": {
     "three-changes": {
-      "with_skill":    { "passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0, "duration_ms": 9870, "total_tokens": 108655, "runs": 1, "per_run": [{"passed": 6, "total": 6, "pass_rate": 1.0}] },
-      "without_skill": { "passed": 1, "failed": 5, "total": 6, "pass_rate": 0.1667, "duration_ms": 11421, "total_tokens": 108253, "runs": 1, "per_run": [{"passed": 1, "total": 6, "pass_rate": 0.1667}] }
+      "with_skill":    { "passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0, "duration_ms": 9870, "total_tokens": 108655, "runs": 1, "per_run": [{"passed": 6, "total": 6, "pass_rate": 1.0}],
+                         "checks": [{"text": "unified diff", "passed": 1, "total": 1}, {"text": "Meets criterion: one change per commit", "passed": 1, "total": 1}, ...] },
+      "without_skill": { "passed": 1, "failed": 5, "total": 6, "pass_rate": 0.1667, "duration_ms": 11421, "total_tokens": 108253, "runs": 1, "per_run": [{"passed": 1, "total": 6, "pass_rate": 0.1667}],
+                         "checks": [{"text": "unified diff", "passed": 1, "total": 1}, {"text": "Meets criterion: one change per commit", "passed": 0, "total": 1}, ...] }
     }
   },
   "baseline": "without_skill",
@@ -363,7 +365,12 @@ in run order, index-aligned with the other arm's list so that entry *i* of both 
 judging pair, which is what makes "go and read the run that scored nothing" a thing an
 operator can do. Each entry carries its own `total`, because a pair whose judging could not
 be read is scored on its mechanical assertions alone and rests on fewer checks than its
-siblings. `n` in a stat block is still the
+siblings. `checks` pools each graded thing under its own text across the arm's runs --
+mechanical assertions and criteria alike, in grading order -- and is what the results
+file renders as the per check table, so the committed record can answer whether one
+clause held across iterations rather than only how many did. A check's `total` can sit
+below `runs` for the same reason a `per_run` entry's can: an unjudged pair carries its
+mechanical checks and not its criteria. `n` in a stat block is still the
 number of cases, not the number of runs. Every stat block carries its `n`, and a delta
 appears only between two blocks drawn from the same number of runs. Cases that did not complete are named in `cases_incomplete` and left out
 of the statistics rather than scored as runs that passed nothing.
