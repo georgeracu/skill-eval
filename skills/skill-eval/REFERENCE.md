@@ -358,15 +358,17 @@ provenance block reads the model that actually judged.
 }
 ```
 
-A case's `runs` is how many times that arm ran it; its assertions are pooled across them and
-its duration and tokens averaged, so one unusable run takes the whole configuration with it
-rather than scoring an arm over fewer runs than the other. `per_run` holds one entry per run
+A case's `runs` is how many of its pairs were kept: runs are paired by position across the
+arms and an unusable run costs its pair in every arm, so both arms are always scored over
+the same positions rather than one over fewer than the other. An arm's assertions are
+pooled across its kept runs and its duration and tokens averaged. `per_run` holds one entry per run
 in run order, index-aligned with the other arm's list so that entry *i* of both is the same
 judging pair, which is what makes "go and read the run that scored nothing" a thing an
 operator can do. Each entry carries its own `total`, because a pair whose judging could not
 be read is scored on its mechanical assertions alone and rests on fewer checks than its
 siblings. `checks` pools each graded thing under its own text across the arm's runs --
-mechanical assertions and criteria alike, in grading order -- and is what the results
+mechanical assertions and criteria alike, in grading order, per occurrence when two share
+a text -- and is what the results
 file renders as the per check table, so the committed record can answer whether one
 clause held across iterations rather than only how many did. A check's `total` can sit
 below `runs` for the same reason a `per_run` entry's can: an unjudged pair carries its

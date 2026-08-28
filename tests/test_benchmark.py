@@ -513,3 +513,25 @@ def test_each_check_is_pooled_under_its_own_text(iteration):
         {"text": "f0", "passed": 0, "total": 2},
         {"text": "expected_output", "passed": 1, "total": 1},
     ]
+
+
+def test_checks_sharing_a_text_pool_per_occurrence(iteration):
+    """Two checks can earn the same text -- a needle searched in the transcript and
+    again in the outputs -- and merging them would say one clause both held and did
+    not, on a total above the arm's run count."""
+    case_dir = iteration / "eval-1"
+    for run_name in ("run-1", "run-2"):
+        run_dir = case_dir / run_name
+        run_dir.mkdir(parents=True)
+        (run_dir / "grading.json").write_text(json.dumps({"assertion_results": [
+            {"text": "Output includes: foo", "passed": True, "evidence": "e"},
+            {"text": "Output includes: foo", "passed": False, "evidence": "e"},
+        ]}), encoding="utf-8")
+    write_manifest(case_dir, "same-needle", {"run-1": "with_skill", "run-2": "without_skill"})
+
+    block = benchmark.aggregate(iteration)["cases"]["same-needle"]["with_skill"]
+
+    assert block["checks"] == [
+        {"text": "Output includes: foo", "passed": 1, "total": 1},
+        {"text": "Output includes: foo", "passed": 0, "total": 1},
+    ]

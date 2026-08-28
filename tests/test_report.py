@@ -214,3 +214,31 @@ def test_the_per_check_table_tracks_each_clause_across_arms():
 
 def test_a_benchmark_recorded_before_checks_gets_no_per_check_section():
     assert "## Per check" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_two_checks_sharing_a_text_get_their_own_rows():
+    with_checks = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 3, "failed": 3,
+                    "checks": [
+                        {"text": "Output includes: foo", "passed": 3, "total": 3},
+                        {"text": "Output includes: foo", "passed": 0, "total": 3},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 2, "failed": 1,
+                    "checks": [
+                        {"text": "Output includes: foo", "passed": 2, "total": 3},
+                    ],
+                },
+            },
+        },
+    }
+
+    text = report.render(with_checks, "iteration-1")
+
+    assert "| happy-path | Output includes: foo | 3/3 | 2/3 |" in text
+    assert "| happy-path | Output includes: foo | 0/3 | - |" in text

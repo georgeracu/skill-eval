@@ -5,6 +5,7 @@ coverage that produced it is unreadable six months later and uncomparable
 between two people.
 """
 
+from collections import Counter
 from pathlib import Path
 
 from . import SkillEvalError
@@ -146,10 +147,14 @@ def _per_check(benchmark: dict) -> list[str]:
     The per-case numbers say how many checks held; only this table says which, and it is
     the committed answer to "did this clause hold across iterations" -- the judge's
     per-run reasoning stays in the workspace, which is not committed. A benchmark
-    aggregated before checks were recorded has none, and gets no empty section."""
+    aggregated before checks were recorded has none, and gets no empty section.
+
+    Rows are matched across arms by text and occurrence, because two checks can share a
+    text -- a needle searched in the transcript and again in the outputs -- and each
+    deserves its own row rather than the first one's."""
     cases = {}
     for case_name, runs in benchmark["cases"].items():
-        arms = {config: run["checks"] for config, run in runs.items() if run.get("checks")}
+        arms = {config: _keyed(run["checks"]) for config, run in runs.items() if run.get("checks")}
         if arms:
             cases[case_name] = arms
     if not cases:
@@ -160,18 +165,25 @@ def _per_check(benchmark: dict) -> list[str]:
     lines = ["## Per check", "", "| Case | Check | " + " | ".join(configs) + " |",
              "| --- | --- |" + " --- |" * len(configs)]
     for case_name, arms in cases.items():
-        texts: list[str] = []
-        for checks in arms.values():
-            texts += [check["text"] for check in checks if check["text"] not in texts]
-        for text in texts:
+        keys: list[tuple] = []
+        for keyed in arms.values():
+            keys += [key for key in keyed if key not in keys]
+        for text, occurrence in keys:
             cells = []
             for config in configs:
-                found = next(
-                    (c for c in arms.get(config, []) if c["text"] == text), None
-                )
+                found = arms.get(config, {}).get((text, occurrence))
                 cells.append(f"{found['passed']}/{found['total']}" if found else "-")
             lines.append(f"| {case_name} | {_cell(text)} | " + " | ".join(cells) + " |")
     return lines + [""]
+
+
+def _keyed(checks: list) -> dict:
+    seen: Counter = Counter()
+    keyed = {}
+    for check in checks:
+        keyed[(check["text"], seen[check["text"]])] = check
+        seen[check["text"]] += 1
+    return keyed
 
 
 def _incomplete(benchmark: dict) -> list[str]:

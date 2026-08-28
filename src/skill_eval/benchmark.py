@@ -167,13 +167,20 @@ def _pool(collected: list[dict]) -> dict:
 
     Each graded thing is also pooled under its own text -- mechanical assertions and
     criteria alike -- so the committed record can say whether one clause held, not just
-    how many did. A check's total can sit below the arm's run count, because a pair
-    whose judging could not be read carries its mechanical checks and not its criteria.
+    how many did. Checks sharing a text pool per occurrence, because two can earn the
+    same one -- a needle searched in the transcript and again in the outputs -- and
+    merging them would say a clause both held and did not, on a total above the run
+    count. A check's total can sit below the arm's run count, because a pair whose
+    judging could not be read carries its mechanical checks and not its criteria.
     """
-    checks: dict[str, dict] = {}
+    checks: dict[tuple[str, int], dict] = {}
     for run in collected:
+        seen: Counter = Counter()
         for check in run["checks"]:
-            entry = checks.setdefault(check["text"], {"passed": 0, "total": 0})
+            entry = checks.setdefault(
+                (check["text"], seen[check["text"]]), {"passed": 0, "total": 0}
+            )
+            seen[check["text"]] += 1
             entry["total"] += 1
             entry["passed"] += 1 if check["passed"] else 0
     passed = sum(run["passed"] for run in collected)
@@ -192,7 +199,7 @@ def _pool(collected: list[dict]) -> dict:
             {"passed": run["passed"], "total": run["total"], "pass_rate": run["pass_rate"]}
             for run in collected
         ],
-        "checks": [{"text": text, **counts} for text, counts in checks.items()],
+        "checks": [{"text": text, **counts} for (text, _), counts in checks.items()],
     }
 
 
