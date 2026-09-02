@@ -140,6 +140,20 @@ def test_the_writer_refuses_a_results_path_occupied_by_a_file(tmp_path):
         report.write_results(skill, "iteration-1", BENCHMARK)
 
 
+def test_a_label_pass_rate_block_renders_readably(tmp_path):
+    benchmark = dict(BENCHMARK, provenance={
+        "label_pass_rates": {
+            "A": {"passed": 5, "total": 9, "pass_rate": 0.5556},
+            "B": {"passed": 3, "total": 9, "pass_rate": 0.3333},
+        },
+    })
+    text = report.render(benchmark, "iteration-1")
+
+    row = next(line for line in text.splitlines() if "label_pass_rates" in line)
+    assert "A: 0.5556 (5/9)" in row
+    assert "B: 0.3333 (3/9)" in row
+
+
 def test_a_pipe_in_a_provenance_value_does_not_split_the_row(tmp_path):
     benchmark = dict(BENCHMARK, provenance={"judge_failures": ["one-change: exit 1 | broken"]})
     rendered = report.render(benchmark, "iteration-1")

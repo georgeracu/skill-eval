@@ -33,6 +33,7 @@ PROVENANCE_ORDER = (
     "cases_included",
     "cases_degraded",
     "judge_failures",
+    "label_pass_rates",
 )
 
 
@@ -283,7 +284,16 @@ def _cell(value) -> str:
     markdown table silently splits the row."""
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, dict):
+        rendered = ", ".join(f"{k}: {_stat(v)}" for k, v in value.items())
+        return rendered if value else "none"
     if isinstance(value, list):
         rendered = ", ".join(_cell(v) for v in value)
         return rendered if value else "none"
     return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+def _stat(value) -> str:
+    if isinstance(value, dict) and "pass_rate" in value:
+        return f"{value['pass_rate']} ({value.get('passed')}/{value.get('total')})"
+    return _cell(value)

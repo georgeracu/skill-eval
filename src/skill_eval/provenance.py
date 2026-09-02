@@ -72,6 +72,37 @@ def observed_judge_tokens(iteration_dir: Path) -> int:
     return total
 
 
+def observed_label_pass_rates(iteration_dir: Path) -> dict[str, dict]:
+    """Pass rate tallied by the judge's own A/B label, across every run judged.
+
+    Label order is drawn independently of the arm assignment, so a drift here is
+    a property of the judge rather than of either arm -- a residual position
+    preference that nine pairs is too few to average away on its own. Computed
+    once every verdict in the iteration is written, from ``judged_by.label`` in
+    each run's own ``judge_grading.json``, so it aggregates after blindness has
+    already done its job rather than weakening it.
+    """
+    tally: dict[str, list[int]] = {}
+    for run_dir in _run_dirs(iteration_dir):
+        grading = _load(run_dir / workspace.JUDGE_GRADING)
+        judged_by = grading.get("judged_by")
+        label = judged_by.get("label") if isinstance(judged_by, dict) else None
+        results = grading.get("assertion_results")
+        if not isinstance(label, str) or not label or not isinstance(results, list):
+            continue
+        passed = sum(1 for r in results if isinstance(r, dict) and r.get("passed"))
+        total = len(results)
+        if total == 0:
+            continue
+        counts = tally.setdefault(label, [0, 0])
+        counts[0] += passed
+        counts[1] += total
+    return {
+        label: {"passed": passed, "total": total, "pass_rate": round(passed / total, 4)}
+        for label, (passed, total) in sorted(tally.items())
+    }
+
+
 def _run_dirs(iteration_dir: Path):
     for case in workspace.case_dirs(iteration_dir):
         yield from workspace.existing_run_dirs(case)
@@ -103,6 +134,7 @@ def assemble(
         "judge_model": observed_judge_models(iteration_dir),
         "judge_model_requested": judge_model,
         "judge_tokens": observed_judge_tokens(iteration_dir),
+        "label_pass_rates": observed_label_pass_rates(iteration_dir),
         "sandbox": adapter.sandbox,
         "network_isolated": False,
         "seed": seed,
