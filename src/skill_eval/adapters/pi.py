@@ -1,5 +1,10 @@
 """pi, invoked headless as ``pi -p`` with ``--mode json``.
 
+Experimental: this adapter has not passed calibration -- measured against a local
+model, the baseline arm moved by half the gate between identical runs -- so its
+numbers read as a direction rather than a measurement, and are not comparable with
+a calibrated adapter's.
+
 Two things differ from the Claude Code adapter and both change what the numbers mean.
 
 **The reply is an event stream, not an envelope.** ``--mode json`` emits one JSON

@@ -1,6 +1,6 @@
 """Eval-driven skill improvement harness."""
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 
 
 class SkillEvalError(Exception):

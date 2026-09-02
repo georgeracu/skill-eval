@@ -137,7 +137,7 @@ Entries also accept the plugin-manifest fields — `description`, `version`, `au
 Install from a local checkout:
 
 ```
-/plugin marketplace add ./skill-eval-agent
+/plugin marketplace add ./skill-eval
 /plugin install skill-eval@bareword
 ```
 

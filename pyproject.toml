@@ -4,7 +4,8 @@ dynamic = ["version"]
 description = "Eval-driven improvement loop for agent skills, with a with-skill/without-skill baseline."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "George Racu" }]
 keywords = ["agent-skills", "evals", "claude-code", "llm"]
 classifiers = [
@@ -16,8 +17,8 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/bareword/skill-eval-agent"
-Source = "https://github.com/bareword/skill-eval-agent"
+Homepage = "https://github.com/bareword/skill-eval"
+Source = "https://github.com/bareword/skill-eval"
 
 [project.scripts]
 skill-eval = "skill_eval.cli:main"
@@ -26,7 +27,7 @@ skill-eval = "skill_eval.cli:main"
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]

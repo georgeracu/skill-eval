@@ -49,7 +49,12 @@ def build_parser() -> argparse.ArgumentParser:
             "score is pooled over its runs and costs that many times the tokens"
         ),
     )
-    loop.add_argument("--adapter", default=adapters.DEFAULT_ADAPTER)
+    loop.add_argument(
+        "--adapter",
+        default=adapters.DEFAULT_ADAPTER,
+        help="the runtime that runs the arms (default: claude_code, the only calibrated "
+        "adapter; pi is experimental and its numbers are not comparable with anything)",
+    )
     loop.add_argument(
         "--bare",
         action="store_true",
@@ -87,7 +92,12 @@ def build_parser() -> argparse.ArgumentParser:
     note.set_defaults(handler=_feedback)
 
     health = commands.add_parser("doctor", help="check the runtime the runs will go through")
-    health.add_argument("--adapter", default=adapters.DEFAULT_ADAPTER)
+    health.add_argument(
+        "--adapter",
+        default=adapters.DEFAULT_ADAPTER,
+        help="the runtime to check (default: claude_code, the only calibrated adapter; "
+        "pi is experimental)",
+    )
     health.add_argument(
         "--model",
         help="also spend one very small run on this model to confirm the response shape",

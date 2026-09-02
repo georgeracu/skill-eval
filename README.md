@@ -1,6 +1,6 @@
-# skill-eval-agent
+# skill-eval
 
-[![checks](https://github.com/bareword/skill-eval-agent/actions/workflows/checks.yml/badge.svg)](https://github.com/bareword/skill-eval-agent/actions/workflows/checks.yml)
+[![checks](https://github.com/bareword/skill-eval/actions/workflows/checks.yml/badge.svg)](https://github.com/bareword/skill-eval/actions/workflows/checks.yml)
 
 An eval-driven improvement loop for agent skills. For each case in a skill's eval
 pack it spawns the same task twice in isolated sandboxes — once with the skill
@@ -9,20 +9,87 @@ script cannot, and reports the difference.
 
 ## Install
 
-It ships as a Claude Code plugin, and the repository is its own marketplace:
+As a Claude Code plugin, where the repository is its own marketplace:
 
 ```
-/plugin marketplace add ./skill-eval-agent
+git clone https://github.com/bareword/skill-eval
+/plugin marketplace add ./skill-eval
 /plugin install skill-eval@bareword
 ```
 
-Then ask for a skill to be evaluated. Python 3.10+ and the `claude` CLI are the only
-requirements; the harness is stdlib-only and `bin/skill-eval` reaches a session through the
-plugin's `bin/` with no install step of its own.
+Python 3.10+ and the `claude` CLI are the only requirements; the harness is
+stdlib-only, and `bin/skill-eval` reaches a session through the plugin's `bin/` with
+no install step of its own. Installed this way the loop is driven conversationally:
+ask for a skill to be evaluated and the operator prose in
+[`skills/skill-eval/`](skills/skill-eval/) takes it from there — `SKILL.md` for the
+loop and the gates, `WORKFLOW.md` for the procedure, `REFERENCE.md` for the artefact
+schemas and the prompts as the harness sends them, `BEST_PRACTICES.md` for assertion
+hygiene.
 
-The operator prose lives in [`skills/skill-eval/`](skills/skill-eval/): `SKILL.md` for the
-loop and the gates, `WORKFLOW.md` for the procedure, `REFERENCE.md` for the artefact schemas
-and the prompts as the harness sends them, `BEST_PRACTICES.md` for assertion hygiene.
+The CLI also installs from a checkout without the plugin:
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/skill-eval --help
+```
+
+## A first iteration
+
+`fixtures/calibration/` ships a small formatting skill with a three-case eval pack
+already written, so a first run needs no authoring at all:
+
+```bash
+skill-eval doctor
+skill-eval iterate --skill fixtures/calibration/with-conventions/example-formatter \
+  --model claude-sonnet-5 --runs 3
+```
+
+`doctor` checks the runtime before anything is spent. The iteration runs each case
+three times an arm (`--runs 1` is the cheap taste, though one flaky attempt moves a
+single-run mean on its own), and everything lands in a workspace beside the skill:
+`example-formatter-workspace/iteration-1/` holds `benchmark.json`, the committed
+record, and `iteration-1.md`, the human-readable rendering of it. Expect a clearly
+positive pass-rate delta. Pointed at `without-conventions/example-formatter`, the
+same skill stripped of its conventions, the same command should report roughly
+nothing — that pairing is the calibration described further down.
+
+## What an iteration costs
+
+Real model calls, spent through whatever account the runtime is signed into. From
+this repository's own results (`iteration-11`: three cases, `--runs 3`,
+`claude-sonnet-5` on both sides), a measured run averaged about 220,000 total
+tokens, and an iteration is cases × runs × two arms of them — eighteen runs and
+roughly 4M tokens — plus one judging call per run pair, whose spend is not yet part
+of the committed record. Cost scales with the size of the tasks the cases set, so a
+pack of small formatting tasks spends far less, and the tokens column mostly
+measures turn count rather than skill size — see the limits below.
+
+## The eval pack
+
+`evals/evals.json` beside the skill names the cases. One case from the calibration
+pack, its assertion lists trimmed to one entry each:
+
+```json
+{
+  "id": 1,
+  "slug": "heading-levels-and-wrapping",
+  "prompt": "Tidy up release-notes.md before we publish it.",
+  "expected_output": "The answer should normalise the heading hierarchy so nothing skips a level, wrap the prose without touching the code fence, and report each change against a filename and a line number.",
+  "files": ["evals/files/release-notes.md"],
+  "expected_files": ["release-notes.md"],
+  "assertions": {
+    "must_include": ["release-notes.md:"],
+    "must_not_include": [{ "text": "### Version 2.4.0", "scope": "outputs" }]
+  }
+}
+```
+
+`prompt` and `files` are what both arms are given, `expected_output` is what the
+blind judge grades against, and `assertions` are the mechanical half, matched as
+substrings over the answer or, when scoped, over the files a run wrote. A first
+pack needs no assertions at all — `expected_output` alone gives the judge something
+to grade — and [`REFERENCE.md`](skills/skill-eval/REFERENCE.md) holds the full
+schema.
 
 ## The tool on itself
 
