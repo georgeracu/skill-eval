@@ -206,3 +206,21 @@ Snapshot **before** the diff is applied. The snapshot becomes the baseline arm f
 N+1 under `--baseline snapshot`, which is what makes the next number a measurement of the
 change rather than of the skill as a whole. `--baseline snapshot` refuses to run when no
 snapshot exists rather than quietly falling back to a no-skill baseline.
+
+## Measuring your pack's noise floor (A/A)
+
+Before trusting a delta, know how big a delta this pack can even resolve. Snapshot the
+skill with no changes and run against that snapshot as the baseline: both arms then carry
+identical content, and whatever delta comes back is pure run-to-run noise rather than a
+skill effect.
+
+```bash
+skill-eval snapshot --skill <skill-path>
+skill-eval iterate --skill <skill-path> --model <model> --baseline snapshot --runs 3
+```
+
+Read that iteration's pass-rate delta as the floor: a later iteration's delta smaller than
+it is not distinguishable from noise on this pack, at this run count. Every delta line
+also carries a caption stating the sample it rests on and, when `--runs` is above one, the
+run-to-run spread already visible within a single arm's own repeated runs -- the same
+quantity an A/A pair measures, read off the record rather than a dedicated run.

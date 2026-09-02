@@ -5,6 +5,7 @@ coverage that produced it is unreadable six months later and uncomparable
 between two people.
 """
 
+import statistics
 from pathlib import Path
 
 from . import SkillEvalError
@@ -109,8 +110,55 @@ def _summary(benchmark: dict) -> list[str]:
             f"{metric} {value:{DELTA_FORMAT.get(metric, DEFAULT_FORMAT)}}"
             for metric, value in delta.items()
         )
-        lines += ["", f"**Delta (with_skill − {baseline}):** {rendered}"]
+        caption = _delta_caption(benchmark)
+        lines += ["", f"**Delta (with_skill − {baseline}):** {rendered}", "", caption]
     return lines + [""]
+
+
+def _delta_caption(benchmark: dict) -> str:
+    """What the delta above can and cannot resolve, stated beside it rather than
+    as a confidence interval: three case-level pairs cannot reach significance by a
+    sign test, and pooling to nine treats runs within a case as independent when
+    they are not. What is honest instead is the sample it rests on, and -- when the
+    record carries more than one run of an arm -- the spread already visible in
+    runs of identical content, which is what an A/A pack measures on purpose."""
+    cases = benchmark.get("cases") or {}
+    n_cases = len(cases)
+    run_lengths = [
+        len(run["per_run"])
+        for case in cases.values()
+        for run in case.values()
+        if run.get("per_run")
+    ]
+    n_runs = max(run_lengths, default=1)
+    framing = (
+        f"measured over {n_cases} case{'' if n_cases == 1 else 's'} "
+        f"× {n_runs} run{'' if n_runs == 1 else 's'}"
+    )
+    spread = _run_to_run_spread(benchmark)
+    if spread is None:
+        return f"*{framing}.*"
+    return (
+        f"*{framing}. Run-to-run spread observed this iteration on identical content "
+        f"(same arm, repeated): pass_rate ±{spread:.4f} -- see the A/A recipe in "
+        "WORKFLOW.md to measure your own pack's floor.*"
+    )
+
+
+def _run_to_run_spread(benchmark: dict) -> float | None:
+    cases = benchmark.get("cases") or {}
+    spreads = []
+    for config in ("with_skill", benchmark.get("baseline")):
+        if not config:
+            continue
+        values = [
+            entry["pass_rate"]
+            for case in cases.values()
+            for entry in (case.get(config, {}).get("per_run") or [])
+        ]
+        if len(values) > 1:
+            spreads.append(statistics.pstdev(values))
+    return round(max(spreads), 4) if spreads else None
 
 
 def _per_case(benchmark: dict) -> list[str]:

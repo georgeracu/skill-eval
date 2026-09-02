@@ -183,6 +183,44 @@ def test_a_case_with_no_per_run_still_fills_its_cell():
     assert "| happy-path | with_skill | 5 | 0 | - |" in table
 
 
+def test_delta_caption_states_the_sample_framing():
+    text = report.render(BENCHMARK, "iteration-1")
+    assert "*measured over 2 cases × 1 run.*" in text
+
+
+def test_delta_caption_states_the_observed_spread_when_runs_repeat():
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 3, "failed": 1,
+                    "per_run": [
+                        {"passed": 1, "total": 2, "pass_rate": 0.5},
+                        {"passed": 2, "total": 2, "pass_rate": 1.0},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 0, "failed": 4,
+                    "per_run": [
+                        {"passed": 0, "total": 2, "pass_rate": 0.0},
+                        {"passed": 0, "total": 2, "pass_rate": 0.0},
+                    ],
+                },
+            },
+        },
+    }
+    text = report.render(benchmark, "iteration-1")
+    assert "measured over 1 case × 2 runs" in text
+    assert "Run-to-run spread observed this iteration" in text
+    assert "pass_rate ±0.2500" in text
+
+
+def test_delta_caption_omits_spread_with_only_one_run_an_arm():
+    text = report.render(BENCHMARK, "iteration-1")
+    assert "Run-to-run spread" not in text
+
+
 def test_the_per_check_table_tracks_each_clause_across_arms():
     with_checks = {
         **BENCHMARK,
