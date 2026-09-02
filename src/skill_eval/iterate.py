@@ -22,7 +22,7 @@ printed and not derivable from any name until every verdict is in.
 import json
 import secrets
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from random import Random
 
@@ -132,7 +132,7 @@ def judging_pairs(arms: dict[str, str], configs: list[str]) -> list[tuple[str, .
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    return datetime.now(timezone.utc).isoformat()
 
 
 def read_state(iteration_dir: Path) -> dict:
