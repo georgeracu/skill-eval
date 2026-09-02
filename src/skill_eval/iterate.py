@@ -53,8 +53,9 @@ def streams(seed: str) -> tuple[Random, Random]:
 
 
 def case_slug(case: dict) -> str:
-    slug = case.get("slug")
-    return slug.strip() if isinstance(slug, str) and slug.strip() else f"case-{case['id']}"
+    """The pack has already validated any slug present, so this only supplies the
+    fallback for a case that named none."""
+    return case.get("slug") or f"case-{case['id']}"
 
 
 def manifest(case_dir: Path) -> dict | None:
@@ -99,8 +100,7 @@ def degraded_cases(iteration_dir: Path) -> list[str]:
             continue
         runs = [name for name in recorded if workspace.is_run_name(name)]
         if any(benchmark.failed(case_dir / name) for name in runs):
-            slug = recorded.get("slug")
-            found.append(slug if isinstance(slug, str) and slug else case_dir.name)
+            found.append(workspace.manifest_slug(recorded, case_dir))
     return sorted(found)
 
 

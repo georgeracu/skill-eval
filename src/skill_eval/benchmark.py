@@ -237,10 +237,9 @@ def aggregate(iteration_dir: Path) -> dict:
         if not declared or undeclared or runs is None:
             incomplete.append(case_dir.name)
             continue
-        slug = manifest.get("slug")
         scored.append((
             case_dir,
-            slug if isinstance(slug, str) and slug.strip() else case_dir.name,
+            workspace.manifest_slug(manifest, case_dir),
             runs,
             frozenset(runs),
         ))
