@@ -54,6 +54,7 @@ class Outcome:
     iteration_dir: Path
     results_path: Path
     benchmark: dict
+    summary_path: Path | None = None
     degraded: list[str] = field(default_factory=list)
     judge_failures: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
@@ -350,11 +351,13 @@ def run_iteration(
         result["note"] = recorded_note
     benchmark.write(iteration_dir, result)
     results_path = report.write_results(skill, iteration_dir.name, result)
+    summary_path = report.write_summary(skill, iteration_dir.name, result)
 
     return Outcome(
         iteration_dir=iteration_dir,
         results_path=results_path,
         benchmark=result,
+        summary_path=summary_path,
         degraded=degraded,
         judge_failures=judge_failures,
         skipped=skipped,

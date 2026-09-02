@@ -107,7 +107,7 @@ receive the skill, spawns them all, grades `must_include` / `must_not_include` /
 `expected_files` mechanically with `file:line` evidence, pairs each run with one from the
 other arm and hands each pair to a blind judge for the expected outcome, and only then writes
 the manifest that records which run was which.
-Across cases it aggregates and renders `evals/results/iteration-N.md`.
+Across cases it aggregates and renders `evals/results/iteration-N.md`, with `iteration-N.json` beside it -- the run_summary and per-check numbers, keyed on the pack hash and the baseline arm, for a consumer that wants the numbers rather than the prose.
 
 Read the JSON it prints:
 

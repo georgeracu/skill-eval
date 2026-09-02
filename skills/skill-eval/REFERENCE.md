@@ -50,7 +50,8 @@ else's repository and fills with transcripts, token counts and cost figures:
     ├── evals.json              # the pack, written by the operator after the gate
     ├── files/                  # case input files
     └── results/
-        └── iteration-N.md      # committed summary — the harness's only write into the target
+        ├── iteration-N.md      # committed summary — the harness's only write into the target
+        └── iteration-N.json    # run_summary + per-check numbers, keyed on pack_hash + baseline
 <skill-name>-workspace/
 ├── .gitignore                  # `*`, written by preflight
 ├── skill-snapshot/             # the baseline for --baseline snapshot
@@ -381,6 +382,35 @@ mechanical checks and not its criteria. `n` in a stat block is still the
 number of cases, not the number of runs. Every stat block carries its `n`, and a delta
 appears only between two blocks drawn from the same number of runs. Cases that did not complete are named in `cases_incomplete` and left out
 of the statistics rather than scored as runs that passed nothing.
+
+### iteration-N.json
+
+Committed in the target skill beside `iteration-N.md`:
+
+```json
+{
+  "iteration": "iteration-3",
+  "pack_hash": "b3c2...",
+  "baseline": "without_skill",
+  "run_summary": { "with_skill": {...}, "without_skill": {...}, "delta": {...} },
+  "cases": {
+    "three-changes": {
+      "with_skill":    { "passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0,
+                          "checks": [{"text": "unified diff", "occurrence": 0, "passed": 1, "total": 1}, ...] },
+      "without_skill": { "passed": 1, "failed": 5, "total": 6, "pass_rate": 0.1667,
+                          "checks": [{"text": "unified diff", "occurrence": 0, "passed": 1, "total": 1}, ...] }
+    }
+  },
+  "cases_incomplete": []
+}
+```
+
+The `run_summary` and per-check slice of `benchmark.json`, and nothing else: no timing, no
+tokens, no per-run detail, and no trend renderer -- committing the honest slice for a
+machine consumer is the whole job. Comparability is keyed on `pack_hash` and `baseline`:
+either changing between two files in the series means they compare two different
+experiments, not two points on the same trend, so a consumer reads both before treating a
+run of `iteration-N.json` files as one series.
 
 ### provenance
 

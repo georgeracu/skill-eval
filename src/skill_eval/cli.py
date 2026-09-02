@@ -167,6 +167,7 @@ def _iterate(args: argparse.Namespace) -> int:
     print(json.dumps({
         "iteration": outcome.iteration_dir.name,
         "results": str(outcome.results_path),
+        "summary": str(outcome.summary_path),
         "benchmark": str(outcome.iteration_dir / "benchmark.json"),
         "run_summary": outcome.benchmark["run_summary"],
         "cases_degraded": outcome.degraded,

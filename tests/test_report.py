@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from skill_eval import SkillEvalError, report
@@ -141,6 +143,63 @@ def test_incomplete_cases_are_named_rather_than_dropped():
 
 def test_no_excluded_section_when_every_case_completed():
     assert "Excluded from the aggregate" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_summary_slice_carries_run_summary_and_the_per_check_numbers():
+    benchmark = {
+        **BENCHMARK,
+        "provenance": {"pack_hash": "abc123"},
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 3, "failed": 0, "total": 3, "pass_rate": 1.0,
+                    "duration_ms": 900, "total_tokens": 100, "runs": 1,
+                    "per_run": [{"passed": 3, "total": 3, "pass_rate": 1.0}],
+                    "checks": [{"text": "x", "occurrence": 0, "passed": 3, "total": 3}],
+                },
+            },
+        },
+    }
+
+    slice_ = report.summary_slice(benchmark, "iteration-2")
+
+    assert slice_["iteration"] == "iteration-2"
+    assert slice_["pack_hash"] == "abc123"
+    assert slice_["baseline"] == "without_skill"
+    assert slice_["run_summary"] == benchmark["run_summary"]
+    assert slice_["cases"]["happy-path"]["with_skill"] == {
+        "passed": 3, "failed": 0, "total": 3, "pass_rate": 1.0,
+        "checks": [{"text": "x", "occurrence": 0, "passed": 3, "total": 3}],
+    }
+    assert "duration_ms" not in slice_["cases"]["happy-path"]["with_skill"]
+    assert "per_run" not in slice_["cases"]["happy-path"]["with_skill"]
+
+
+def test_summary_slice_has_no_pack_hash_when_provenance_carries_none():
+    assert report.summary_slice(BENCHMARK, "iteration-1")["pack_hash"] is None
+
+
+def test_write_summary_lands_beside_the_results_file(tmp_path):
+    skill = tmp_path / "example-formatter"
+    skill.mkdir()
+
+    path = report.write_summary(skill, "iteration-2", BENCHMARK)
+
+    assert path == skill / "evals" / "results" / "iteration-2.json"
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert written["iteration"] == "iteration-2"
+
+
+def test_write_summary_refuses_a_results_directory_that_leaves_the_skill(tmp_path):
+    skill = tmp_path / "example-formatter"
+    (skill / "evals").mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (skill / "evals" / "results").symlink_to(elsewhere)
+
+    with pytest.raises(SkillEvalError, match="does not stay inside"):
+        report.write_summary(skill, "iteration-1", BENCHMARK)
+    assert list(elsewhere.iterdir()) == []
 
 
 def test_write_creates_parent_directories(tmp_path):

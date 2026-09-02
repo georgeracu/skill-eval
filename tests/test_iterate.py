@@ -32,6 +32,18 @@ def run(tmp_path, adapter=None, **kwargs):
     )
 
 
+def test_the_summary_json_lands_beside_the_results_file(tmp_path):
+    skill, space, outcome = run(tmp_path)
+
+    assert outcome.summary_path == skill / "evals" / "results" / "iteration-1.json"
+    written = json.loads(outcome.summary_path.read_text(encoding="utf-8"))
+    assert written["iteration"] == "iteration-1"
+    assert written["pack_hash"] == outcome.benchmark["provenance"]["pack_hash"]
+    assert written["baseline"] == outcome.benchmark["baseline"]
+    assert written["run_summary"] == outcome.benchmark["run_summary"]
+    assert "release-note" in written["cases"]
+
+
 def test_three_cases_produce_every_artefact(tmp_path):
     """The phase 3 gate."""
     skill, space, outcome = run(tmp_path)

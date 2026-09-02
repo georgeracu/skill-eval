@@ -5,6 +5,7 @@ coverage that produced it is unreadable six months later and uncomparable
 between two people.
 """
 
+import json
 import statistics
 from pathlib import Path
 
@@ -80,14 +81,16 @@ def results_path(skill: Path, iteration_name: str) -> Path:
     return skill / RESULTS_DIR / f"{iteration_name}.md"
 
 
-def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
-    """The harness's only write path into the target skill.
+def summary_path(skill: Path, iteration_name: str) -> Path:
+    return skill / RESULTS_DIR / f"{iteration_name}.json"
 
-    Everything else the harness produces lands in the sibling workspace. The target
-    is someone's source tree and the proposed change to it is a human action at a
-    gate, so the writer resolves the path and refuses anything that is not a file
-    directly under ``evals/results/`` -- including the case where that directory is
-    a link out of the skill entirely.
+
+def _resolve_write_path(skill: Path, iteration_name: str, suffix: str) -> Path:
+    """The one write path into the target skill, shared by every writer that lands
+    in ``evals/results/``. The target is someone's source tree and the proposed
+    change to it is a human action at a gate, so this refuses anything that is not
+    a file directly under ``evals/results/`` -- including the case where that
+    directory is a link out of the skill entirely.
     """
     allowed = (skill / RESULTS_DIR).resolve()
     if not allowed.is_relative_to(skill.resolve()):
@@ -95,12 +98,62 @@ def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
     for part in (skill / RESULTS_DIR, skill / RESULTS_DIR.parent):
         if part.exists() and not part.is_dir():
             raise SkillEvalError(f"{part} is not a directory; refusing to write")
-    path = results_path(skill, iteration_name)
+    path = skill / RESULTS_DIR / f"{iteration_name}{suffix}"
     if path.parent.exists() and path.resolve().parent != allowed:
         raise SkillEvalError(f"refusing to write outside {allowed}")
-    if path.name != f"{iteration_name}.md" or "/" in iteration_name:
+    if path.name != f"{iteration_name}{suffix}" or "/" in iteration_name:
         raise SkillEvalError(f"{iteration_name!r} is not an iteration name")
+    return path
+
+
+def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
+    """The harness's only write path into the target skill's committed prose.
+
+    Everything else the harness produces lands in the sibling workspace.
+    """
+    path = _resolve_write_path(skill, iteration_name, ".md")
     return write(benchmark, iteration_name, path)
+
+
+def summary_slice(benchmark: dict, iteration_name: str) -> dict:
+    """The run_summary and per-check numbers, and nothing built to render a trend
+    from them -- committing the honest slice is the whole job. Comparability is
+    keyed on the pack hash and the baseline arm: either changing means a later
+    reader is comparing two different experiments, so both travel with the slice
+    rather than being left for the reader to notice missing.
+    """
+    provenance = benchmark.get("provenance") or {}
+    cases = {
+        case_name: {
+            config: {
+                "passed": run.get("passed"),
+                "failed": run.get("failed"),
+                "total": run.get("total"),
+                "pass_rate": run.get("pass_rate"),
+                "checks": run.get("checks", []),
+            }
+            for config, run in runs.items()
+        }
+        for case_name, runs in benchmark.get("cases", {}).items()
+    }
+    return {
+        "iteration": iteration_name,
+        "pack_hash": provenance.get("pack_hash"),
+        "baseline": benchmark.get("baseline"),
+        "run_summary": benchmark.get("run_summary", {}),
+        "cases": cases,
+        "cases_incomplete": benchmark.get("cases_incomplete", []),
+    }
+
+
+def write_summary(skill: Path, iteration_name: str, benchmark: dict) -> Path:
+    """``iteration-N.json`` beside ``iteration-N.md`` -- the same write path, the
+    same target, the same gate; only the shape of what lands there differs."""
+    path = _resolve_write_path(skill, iteration_name, ".json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(summary_slice(benchmark, iteration_name), indent=2) + "\n"
+    path.write_text(payload, encoding="utf-8")
+    return path
 
 
 def _provenance(provenance: dict | None) -> list[str]:
