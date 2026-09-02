@@ -121,6 +121,7 @@ def assemble(
     cases_degraded: list[str],
     judge_failures: list[str],
     runs_per_arm: int = 1,
+    started_at: str = "unknown",
 ) -> dict:
     models, canonical = observed_models(iteration_dir)
     return {
@@ -139,6 +140,7 @@ def assemble(
         "network_isolated": False,
         "seed": seed,
         "runs_per_arm": runs_per_arm,
+        "started_at": started_at,
         "cases_total": cases_total,
         "cases_included": cases_included,
         "cases_degraded": sorted(cases_degraded),

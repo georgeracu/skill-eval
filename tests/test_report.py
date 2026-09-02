@@ -95,6 +95,14 @@ def test_per_case_configs_render_in_a_stable_order_across_cases():
     ]
 
 
+def test_started_at_is_excluded_from_the_rendered_provenance_table():
+    text = report.render(
+        {**BENCHMARK, "provenance": {**PROVENANCE, "started_at": "2026-01-01T00:00:00+00:00"}},
+        "iteration-1",
+    )
+    assert "started_at" not in text
+
+
 def test_a_missing_provenance_block_is_stated_not_omitted():
     text = report.render(BENCHMARK, "iteration-1")
     assert "No provenance was recorded" in text

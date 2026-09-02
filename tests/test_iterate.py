@@ -236,6 +236,16 @@ def test_the_published_seed_reproduces_the_arms_across_a_resume(tmp_path):
     }
 
 
+def test_resolve_state_mints_started_at_from_the_injected_clock(tmp_path):
+    iteration_dir = tmp_path / "iteration-1"
+    iteration_dir.mkdir()
+
+    iterate.resolve_state(iteration_dir, "fixed", 1, clock=lambda: "2026-06-01T00:00:00+00:00")
+
+    state = iterate.read_state(iteration_dir)
+    assert state["started_at"] == "2026-06-01T00:00:00+00:00"
+
+
 def test_a_second_seed_on_the_same_iteration_is_refused(tmp_path):
     target = make_workspace(tmp_path)
     run(tmp_path, target=target, seed="first")
@@ -367,7 +377,29 @@ def test_the_run_count_is_recorded_beside_the_seed(tmp_path):
     skill, space, outcome = run(tmp_path, runs=2)
 
     state = json.loads((outcome.iteration_dir / iterate.STATE).read_text())
-    assert state == {"seed": "fixed", "runs": 2}
+    assert state["seed"] == "fixed"
+    assert state["runs"] == 2
+
+
+def test_started_at_is_minted_once_and_stable_across_a_resume(tmp_path):
+    target = make_workspace(tmp_path)
+    _, _, first = run(tmp_path, target=target, clock=lambda: "2026-01-01T00:00:00+00:00")
+
+    assert first.benchmark["provenance"]["started_at"] == "2026-01-01T00:00:00+00:00"
+
+    _, _, second = run(
+        tmp_path, target=target, iteration=1, clock=lambda: "2026-02-02T00:00:00+00:00"
+    )
+
+    assert second.benchmark["provenance"]["started_at"] == "2026-01-01T00:00:00+00:00"
+
+
+def test_started_at_never_reaches_the_rendered_markdown(tmp_path):
+    _, _, outcome = run(tmp_path, clock=lambda: "2026-01-01T00:00:00+00:00")
+    rendered = outcome.results_path.read_text(encoding="utf-8")
+
+    assert "started_at" not in rendered
+    assert "2026-01-01" not in rendered
 
 
 def test_a_note_given_at_iterate_time_lands_in_the_results_file(tmp_path):

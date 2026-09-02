@@ -36,6 +36,12 @@ PROVENANCE_ORDER = (
     "label_pass_rates",
 )
 
+RESULTS_EXCLUDED = frozenset({"started_at"})
+"""Fields recorded in provenance but kept out of the committed results file.
+``started_at`` is workspace record-keeping, not part of what a reader compares
+between iterations, and rendering it would break the byte-stability a re-render
+of the same benchmark is expected to hold."""
+
 
 def render(benchmark: dict, iteration_name: str) -> str:
     lines = [f"# Eval results — {iteration_name}", ""]
@@ -99,7 +105,7 @@ def _provenance(provenance: dict | None) -> list[str]:
         return lines + ["No provenance was recorded for this iteration.", ""]
     lines += ["| Field | Value |", "| --- | --- |"]
     ordered = [k for k in PROVENANCE_ORDER if k in provenance]
-    ordered += [k for k in provenance if k not in PROVENANCE_ORDER]
+    ordered += [k for k in provenance if k not in PROVENANCE_ORDER and k not in RESULTS_EXCLUDED]
     for field in ordered:
         lines.append(f"| {field} | {_cell(provenance[field])} |")
     return lines + [""]

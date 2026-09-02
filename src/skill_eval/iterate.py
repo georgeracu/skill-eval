@@ -22,6 +22,7 @@ printed and not derivable from any name until every verdict is in.
 import json
 import secrets
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from random import Random
 
@@ -119,7 +120,24 @@ def judging_pairs(arms: dict[str, str], configs: list[str]) -> list[tuple[str, .
     return [tuple(pair) for pair in zip(*(by_config[config] for config in configs), strict=True)]
 
 
-def resolve_state(iteration_dir: Path, seed: str | None, runs: int) -> str:
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def read_state(iteration_dir: Path) -> dict:
+    path = iteration_dir / STATE
+    if not path.is_file():
+        return {}
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def resolve_state(
+    iteration_dir: Path, seed: str | None, runs: int, *, clock=_now
+) -> str:
     """The seed this iteration draws from, minted once and reused on resume.
 
     A resumed call that minted a fresh one published a seed that reproduced none of
@@ -132,15 +150,14 @@ def resolve_state(iteration_dir: Path, seed: str | None, runs: int) -> str:
     manifest, and left the old one in place describing runs that no longer matched it
     -- and the next resume at the original count skipped the case as finished and
     scored it against that stale manifest.
+
+    ``started_at`` is minted alongside the seed, on the same terms: written once, at
+    the call that first creates the state, and left untouched by every resume after
+    it. ``clock`` exists so a test can freeze it rather than asserting against the
+    wall clock.
     """
     path = iteration_dir / STATE
-    state = {}
-    if path.is_file():
-        try:
-            parsed = json.loads(path.read_text(encoding="utf-8"))
-            state = parsed if isinstance(parsed, dict) else {}
-        except (OSError, json.JSONDecodeError):
-            state = {}
+    state = read_state(iteration_dir)
     recorded = state.get("seed")
     recorded_runs = state.get("runs")
     if isinstance(recorded, str) and recorded:
@@ -157,7 +174,10 @@ def resolve_state(iteration_dir: Path, seed: str | None, runs: int) -> str:
             )
         return recorded
     chosen = seed or secrets.token_hex(8)
-    path.write_text(json.dumps({"seed": chosen, "runs": runs}, indent=2) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps({"seed": chosen, "runs": runs, "started_at": clock()}, indent=2) + "\n",
+        encoding="utf-8",
+    )
     return chosen
 
 
@@ -176,6 +196,7 @@ def run_iteration(
     seed: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT,
     note: str | None = None,
+    clock=_now,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
@@ -200,7 +221,7 @@ def run_iteration(
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
     workspace.record_note(iteration_dir, note)
-    seed = resolve_state(iteration_dir, seed, runs)
+    seed = resolve_state(iteration_dir, seed, runs, clock=clock)
     arms_rng, labels_rng = streams(seed)
 
     judge_failures, skipped = [], []
@@ -247,6 +268,7 @@ def run_iteration(
         cases_degraded=degraded,
         judge_failures=judge_failures,
         runs_per_arm=runs,
+        started_at=read_state(iteration_dir).get("started_at") or "unknown",
     )
     recorded_note = workspace.read_note(iteration_dir)
     if recorded_note:
