@@ -16,7 +16,9 @@ is right and this file is a bug.
 | `skill-eval doctor [--model <model>] [--bare]` | Checks the runtime: binary, version, authentication, response shape |
 
 `iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--bare`,
-`--judge-model`, `--timeout <seconds>` and `--seed`. `--bare` runs both arms with no
+`--judge-model`, `--timeout <seconds>`, `--seed` and `--note`. `--note` records what the
+iteration is testing, in the operator's own words, and renders it near the top of the
+results file when given. `--bare` runs both arms with no
 user-level context reaching them, which removes an ambient skill conflict rather than
 resolving it: it needs an API key, because bare mode never reads OAuth or the keychain, and
 the provenance block records `sandbox` as bare, because those numbers are not comparable

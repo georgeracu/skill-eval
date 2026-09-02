@@ -9,7 +9,7 @@ import statistics
 from pathlib import Path
 
 from . import SkillEvalError
-from .benchmark import METRICS
+from .benchmark import CONFIGS, METRICS
 
 RESULTS_DIR = Path("evals") / "results"
 
@@ -39,6 +39,7 @@ PROVENANCE_ORDER = (
 
 def render(benchmark: dict, iteration_name: str) -> str:
     lines = [f"# Eval results — {iteration_name}", ""]
+    lines += _hypothesis(benchmark.get("note"))
     lines += _provenance(benchmark.get("provenance"))
     lines += _summary(benchmark)
     lines += _regressions(benchmark)
@@ -46,6 +47,17 @@ def render(benchmark: dict, iteration_name: str) -> str:
     lines += _per_check(benchmark)
     lines += _incomplete(benchmark)
     return "\n".join(lines)
+
+
+def _hypothesis(note: object) -> list[str]:
+    """What this iteration is testing, when the operator said so at iterate time.
+
+    There is nothing in the workspace or the record that already answers this --
+    the seed, the model, the pack hash all say how the iteration ran, not why it was
+    run -- so it is an optional free-text note rather than something derived."""
+    if not isinstance(note, str) or not note.strip():
+        return []
+    return [f"**What this iteration tests:** {note.strip()}", ""]
 
 
 def write(benchmark: dict, iteration_name: str, out_path: Path) -> Path:
@@ -93,18 +105,28 @@ def _provenance(provenance: dict | None) -> list[str]:
     return lines + [""]
 
 
+CELL_FORMAT = {"tokens": ",.0f"}
+"""Tokens are whole by nature; printing a stat block's raw round(...,4) mean shows
+four decimal places of precision the count never had. Pass rate and time keep
+their own formatting -- a ratio and a duration are meaningfully fractional."""
+
+
 def _summary(benchmark: dict) -> list[str]:
     summary = benchmark["run_summary"]
     baseline = benchmark.get("baseline")
-    lines = ["## Summary", "", "| Configuration | Pass rate | Time (s) | Tokens |",
-             "| --- | --- | --- | --- |"]
+    lines = ["## Summary", ""]
+    if "old_skill" in summary:
+        lines += [
+            "_old_skill is the snapshot taken before the last accepted diff._", "",
+        ]
+    lines += ["| Configuration | Pass rate | Time (s) | Tokens |", "| --- | --- | --- | --- |"]
     for config, stats in summary.items():
         if config == "delta":
             continue
         cells = []
         for metric in METRICS:
             block = stats.get(metric)
-            cells.append(f"{block['mean']} (±{block['stddev']}, n={block['n']})" if block else "—")
+            cells.append(_stat_cell(block, metric) if block else "—")
         lines.append(f"| {config} | {cells[0]} | {cells[1]} | {cells[2]} |")
 
     delta = summary.get("delta")
@@ -116,6 +138,13 @@ def _summary(benchmark: dict) -> list[str]:
         caption = _delta_caption(benchmark)
         lines += ["", f"**Delta (with_skill − {baseline}):** {rendered}", "", caption]
     return lines + [""]
+
+
+def _stat_cell(block: dict, metric: str) -> str:
+    fmt = CELL_FORMAT.get(metric)
+    mean = f"{block['mean']:{fmt}}" if fmt else block["mean"]
+    stddev = f"{block['stddev']:{fmt}}" if fmt else block["stddev"]
+    return f"{mean} (±{stddev}, n={block['n']})"
 
 
 def _delta_caption(benchmark: dict) -> str:
@@ -206,11 +235,19 @@ def _per_case(benchmark: dict) -> list[str]:
     lines = ["## Per case", "", "| Case | Configuration | Passed | Failed | Runs |",
              "| --- | --- | --- | --- | --- |"]
     for case_name, runs in benchmark["cases"].items():
-        for config, run in runs.items():
+        for config in _ordered_configs(runs):
+            run = runs[config]
             lines.append(
                 f"| {case_name} | {config} | {run['passed']} | {run['failed']} | {_runs(run)} |"
             )
     return lines + [""]
+
+
+def _ordered_configs(configs) -> list[str]:
+    """``with_skill`` before the baseline, every time -- a case's own dict order
+    follows whichever run happened to be first in its manifest, and that flips
+    between cases, which read as the table losing its own convention row to row."""
+    return [c for c in CONFIGS if c in configs] + [c for c in configs if c not in CONFIGS]
 
 
 def _runs(run: dict) -> str:
@@ -251,9 +288,10 @@ def _per_check(benchmark: dict) -> list[str]:
             cases[case_name] = arms
     if not cases:
         return []
-    configs: list[str] = []
+    seen: list[str] = []
     for arms in cases.values():
-        configs += [config for config in arms if config not in configs]
+        seen += [config for config in arms if config not in seen]
+    configs = _ordered_configs(seen)
     lines = ["## Per check", "", "| Case | Check | " + " | ".join(configs) + " |",
              "| --- | --- |" + " --- |" * len(configs)]
     for case_name, arms in cases.items():

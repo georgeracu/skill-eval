@@ -370,6 +370,30 @@ def test_the_run_count_is_recorded_beside_the_seed(tmp_path):
     assert state == {"seed": "fixed", "runs": 2}
 
 
+def test_a_note_given_at_iterate_time_lands_in_the_results_file(tmp_path):
+    _, _, outcome = run(tmp_path, note="checking the missing-preflight fix")
+
+    assert outcome.benchmark["note"] == "checking the missing-preflight fix"
+    assert "checking the missing-preflight fix" in outcome.results_path.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_no_note_key_when_none_was_given(tmp_path):
+    _, _, outcome = run(tmp_path)
+
+    assert "note" not in outcome.benchmark
+
+
+def test_a_note_given_on_a_later_call_still_lands_after_a_resume(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)
+
+    _, _, second = run(tmp_path, target=target, iteration=1, note="added after the fact")
+
+    assert second.benchmark["note"] == "added after the fact"
+
+
 def test_the_judge_can_run_on_a_different_runtime_from_the_runs(tmp_path):
     """Why this exists: a local model cheap enough to run every case is not necessarily
     good enough to grade one, and the judge is the instrument rather than the subject.

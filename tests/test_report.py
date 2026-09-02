@@ -41,6 +41,60 @@ def test_provenance_precedes_the_numbers():
     assert "| cases_degraded | none |" in text
 
 
+def test_old_skill_gets_a_legend_line():
+    benchmark = {**BENCHMARK, "run_summary": {**BENCHMARK["run_summary"], "old_skill": {
+        "pass_rate": {"mean": 0.5, "stddev": 0.0, "n": 2},
+        "time_seconds": None, "tokens": None,
+    }}}
+    assert "old_skill is the snapshot taken before the last accepted diff" in report.render(
+        benchmark, "iteration-1"
+    )
+
+
+def test_no_old_skill_legend_when_the_config_is_absent():
+    assert "snapshot taken before" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_hypothesis_note_renders_near_the_top_when_given():
+    text = report.render({**BENCHMARK, "note": "tighten the missing-preflight step"}, "iteration-1")
+    assert "**What this iteration tests:** tighten the missing-preflight step" in text
+    assert text.index("What this iteration tests") < text.index("## Provenance")
+
+
+def test_no_hypothesis_line_when_no_note_was_given():
+    assert "What this iteration tests" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_per_case_configs_render_in_a_stable_order_across_cases():
+    """Two cases whose manifests happened to name the arms in opposite orders must
+    still list with_skill above the baseline in both rows."""
+    benchmark = {
+        "run_summary": {},
+        "baseline": "without_skill",
+        "cases_incomplete": [],
+        "cases": {
+            "first": {
+                "without_skill": {"passed": 1, "failed": 1},
+                "with_skill": {"passed": 2, "failed": 0},
+            },
+            "second": {
+                "with_skill": {"passed": 2, "failed": 0},
+                "without_skill": {"passed": 0, "failed": 2},
+            },
+        },
+    }
+
+    lines = report._per_case(benchmark)
+    order = [line for line in lines if line.startswith("| first") or line.startswith("| second")]
+
+    assert order == [
+        "| first | with_skill | 2 | 0 | - |",
+        "| first | without_skill | 1 | 1 | - |",
+        "| second | with_skill | 2 | 0 | - |",
+        "| second | without_skill | 0 | 2 | - |",
+    ]
+
+
 def test_a_missing_provenance_block_is_stated_not_omitted():
     text = report.render(BENCHMARK, "iteration-1")
     assert "No provenance was recorded" in text
@@ -49,9 +103,20 @@ def test_a_missing_provenance_block_is_stated_not_omitted():
 def test_summary_and_delta_render():
     text = report.render(BENCHMARK, "iteration-1")
     assert "# Eval results — iteration-1" in text
-    assert "| with_skill | 0.8 (±0.2, n=2) | 45.0 (±5.0, n=2) | 4500 (±500, n=2) |" in text
-    assert "| without_skill | 0.4 (±0.0, n=2) | — | 2500 (±500, n=2) |" in text
+    assert "| with_skill | 0.8 (±0.2, n=2) | 45.0 (±5.0, n=2) | 4,500 (±500, n=2) |" in text
+    assert "| without_skill | 0.4 (±0.0, n=2) | — | 2,500 (±500, n=2) |" in text
     assert "**Delta (with_skill − without_skill):** pass_rate +0.4000, tokens +2,000" in text
+
+
+def test_token_means_do_not_carry_false_decimal_precision():
+    benchmark = {**BENCHMARK, "run_summary": {**BENCHMARK["run_summary"], "with_skill": {
+        "pass_rate": {"mean": 0.8, "stddev": 0.2, "n": 3},
+        "time_seconds": {"mean": 45.0, "stddev": 5.0, "n": 3},
+        "tokens": {"mean": 4666.6667, "stddev": 333.3333, "n": 3},
+    }}}
+    text = report.render(benchmark, "iteration-1")
+    assert "4,667" in text
+    assert "4666.6667" not in text
 
 
 def test_per_case_rows_render():

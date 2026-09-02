@@ -175,6 +175,7 @@ def run_iteration(
     runs: int = 1,
     seed: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT,
+    note: str | None = None,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
@@ -198,6 +199,7 @@ def run_iteration(
     number = iteration if iteration is not None else workspace.next_iteration(workspace_dir)
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
+    workspace.record_note(iteration_dir, note)
     seed = resolve_state(iteration_dir, seed, runs)
     arms_rng, labels_rng = streams(seed)
 
@@ -246,6 +248,9 @@ def run_iteration(
         judge_failures=judge_failures,
         runs_per_arm=runs,
     )
+    recorded_note = workspace.read_note(iteration_dir)
+    if recorded_note:
+        result["note"] = recorded_note
     benchmark.write(iteration_dir, result)
     results_path = report.write_results(skill, iteration_dir.name, result)
 

@@ -31,6 +31,7 @@ MANIFEST = "manifest.json"
 GRADING = "grading.json"
 JUDGE_GRADING = "judge_grading.json"
 TIMING = "timing.json"
+NOTE = "note.json"
 
 STAGED_MTIME = 946684800.0
 """2000-01-01Z. Staged bundles get one timestamp, because otherwise the current
@@ -370,6 +371,31 @@ def is_graded(run_dir: Path) -> bool:
     except (json.JSONDecodeError, OSError):
         return False
     return isinstance(grading, dict) and isinstance(grading.get("assertion_results"), list)
+
+
+def record_note(iteration: Path, note: str | None) -> None:
+    """The operator's hypothesis for this iteration, when they gave one.
+
+    A separate small file rather than a field on ``iteration.json``, so it carries
+    none of that file's mint-once-refuse-drift discipline: the note describes what
+    is being tested, not a correctness invariant, and the operator may want to add
+    or correct it on a later call for the same iteration.
+    """
+    if note is None:
+        return
+    (iteration / NOTE).write_text(json.dumps({"note": note}, indent=2) + "\n", encoding="utf-8")
+
+
+def read_note(iteration: Path) -> str | None:
+    path = iteration / NOTE
+    if not path.is_file():
+        return None
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    note = parsed.get("note") if isinstance(parsed, dict) else None
+    return note if isinstance(note, str) and note.strip() else None
 
 
 def snapshot(skill_path: Path, workspace: Path) -> Path:

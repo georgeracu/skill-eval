@@ -442,6 +442,32 @@ def test_an_arm_assignment_needs_at_least_one_run(tmp_path):
         workspace.assign_arms(["with_skill", "without_skill"], Random(1), runs=0)
 
 
+def test_a_recorded_note_reads_back(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    iteration.mkdir()
+    workspace.record_note(iteration, "testing the missing-preflight fix")
+
+    assert workspace.read_note(iteration) == "testing the missing-preflight fix"
+
+
+def test_no_note_file_is_written_when_none_is_given(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    iteration.mkdir()
+    workspace.record_note(iteration, None)
+
+    assert workspace.read_note(iteration) is None
+    assert not (iteration / workspace.NOTE).exists()
+
+
+def test_a_later_note_overwrites_the_recorded_one(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    iteration.mkdir()
+    workspace.record_note(iteration, "first")
+    workspace.record_note(iteration, "second")
+
+    assert workspace.read_note(iteration) == "second"
+
+
 def test_run_numbers_sort_by_number_and_not_by_name():
     names = [f"run-{n}" for n in (2, 10, 1)]
     assert sorted(names, key=workspace.run_index) == ["run-1", "run-2", "run-10"]

@@ -101,6 +101,21 @@ def test_iterate_runs_the_pack_and_prints_where_it_put_things(tmp_path, monkeypa
     assert printed["cases_degraded"] == []
 
 
+def test_iterate_passes_the_note_through(tmp_path, monkeypatch, capsys):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "test-model",
+        "--note", "checking the missing-preflight fix",
+    ]) == 0
+    results = (skill / "evals" / "results" / "iteration-1.md").read_text(encoding="utf-8")
+
+    assert "checking the missing-preflight fix" in results
+
+
 def test_iterate_will_not_run_without_being_told_the_model(skill, capsys):
     with pytest.raises(SystemExit):
         cli.main(["iterate", "--skill", str(skill)])

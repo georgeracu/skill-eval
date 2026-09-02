@@ -78,6 +78,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     loop.add_argument("--timeout", type=float, default=adapters.DEFAULT_TIMEOUT)
     loop.add_argument("--seed", help="reproduce an earlier iteration's arm and label draws")
+    loop.add_argument(
+        "--note",
+        help="what this iteration is testing, in your own words; recorded and rendered "
+        "in the results file when given",
+    )
     loop.set_defaults(handler=_iterate)
 
     snap = commands.add_parser(
@@ -148,6 +153,7 @@ def _iterate(args: argparse.Namespace) -> int:
         runs=args.runs,
         seed=args.seed,
         timeout_seconds=args.timeout,
+        note=args.note,
     )
     print(json.dumps({
         "iteration": outcome.iteration_dir.name,
