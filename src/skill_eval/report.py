@@ -241,18 +241,26 @@ def _delta_caption(benchmark: dict) -> str:
 
 
 def _run_to_run_spread(benchmark: dict) -> float | None:
+    """The largest run-to-run spread seen within any one case's one arm.
+
+    Pooled across cases this conflates two different things: how much a single
+    case's repeated runs wobble on identical content, and how much cases differ
+    from each other in difficulty. Two perfectly reproducible cases -- one that
+    always scores 1.0, one that always scores 0.0 -- pool to a spread of 0.5 with
+    zero actual run-to-run noise in either, which is exactly the number this
+    caption exists to keep an operator from mistaking for the floor. Computed per
+    case per arm instead, and only the largest reported, since a mixed set of
+    cases only some of which repeat is still bounded by whichever one wobbles most.
+    """
     cases = benchmark.get("cases") or {}
     spreads = []
     for config in ("with_skill", benchmark.get("baseline")):
         if not config:
             continue
-        values = [
-            entry["pass_rate"]
-            for case in cases.values()
-            for entry in (case.get(config, {}).get("per_run") or [])
-        ]
-        if len(values) > 1:
-            spreads.append(statistics.pstdev(values))
+        for case in cases.values():
+            values = [entry["pass_rate"] for entry in (case.get(config, {}).get("per_run") or [])]
+            if len(values) > 1:
+                spreads.append(statistics.pstdev(values))
     return round(max(spreads), 4) if spreads else None
 
 

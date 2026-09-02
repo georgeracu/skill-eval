@@ -362,6 +362,41 @@ def test_delta_caption_states_the_observed_spread_when_runs_repeat():
     assert "pass_rate ±0.2500" in text
 
 
+def test_delta_caption_does_not_pool_run_to_run_noise_across_cases():
+    """Two perfectly reproducible cases -- one always 1.0, one always 0.0 -- must
+    not pool to a spread of 0.5. That number is case-to-case difficulty
+    variance, not run-to-run noise, and reporting it as the floor would let an
+    operator dismiss a real delta as noise the pack cannot actually produce."""
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "case-one": {
+                "with_skill": {
+                    "passed": 4, "failed": 0,
+                    "per_run": [
+                        {"passed": 2, "total": 2, "pass_rate": 1.0},
+                        {"passed": 2, "total": 2, "pass_rate": 1.0},
+                    ],
+                },
+            },
+            "case-two": {
+                "with_skill": {
+                    "passed": 0, "failed": 4,
+                    "per_run": [
+                        {"passed": 0, "total": 2, "pass_rate": 0.0},
+                        {"passed": 0, "total": 2, "pass_rate": 0.0},
+                    ],
+                },
+            },
+        },
+    }
+
+    text = report.render(benchmark, "iteration-1")
+
+    assert "±0.5000" not in text
+    assert "pass_rate ±0.0000" in text
+
+
 def test_delta_caption_omits_spread_with_only_one_run_an_arm():
     text = report.render(BENCHMARK, "iteration-1")
     assert "Run-to-run spread" not in text
