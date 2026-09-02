@@ -86,12 +86,31 @@ def manifest(case_dir: Path) -> dict | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _settled(run_dir: Path) -> bool:
+    """Whether this run needs nothing further: it ran, it is graded, and its pair
+    was judged. The three predicates a resume checks per run, named once so
+    ``complete`` and the per-run resume in ``_run_case`` cannot drift apart.
+    """
+    return (
+        workspace.is_graded(run_dir)
+        and not benchmark.failed(run_dir)
+        and workspace.is_judged(run_dir)
+    )
+
+
 def complete(case_dir: Path) -> bool:
     """Whether this case is finished and worth keeping.
 
     A manifest on its own is not enough. It is written for a degraded case too, so
     keying the resume on its existence made a timed-out case permanent: every later
     call skipped it, and the iteration published a smaller sample for good.
+
+    Nor is a run being graded enough on its own: ``grading.json`` is the mechanical
+    grading, written whether or not the judging that pairs with it ever produced a
+    verdict, so a case whose runs all succeeded but whose judging failed used to
+    read as complete and sit there forever -- the documented recovery was deleting
+    the case directory by hand. Requiring every run's own judging too is what lets
+    a resume find that case again and only redo the judging that failed.
     """
     recorded = manifest(case_dir)
     if recorded is None:
@@ -99,10 +118,7 @@ def complete(case_dir: Path) -> bool:
     runs = [name for name in recorded if workspace.is_run_name(name)]
     if not runs:
         return False
-    return all(
-        workspace.is_graded(case_dir / name) and not benchmark.failed(case_dir / name)
-        for name in runs
-    )
+    return all(_settled(case_dir / name) for name in runs)
 
 
 def degraded_cases(iteration_dir: Path) -> list[str]:
@@ -413,8 +429,18 @@ def _run_case(
     until every verdict is in.
     """
     where = f"case {case_index}/{cases_total} {slug}"
+    names = sorted(arms, key=workspace.run_index)
     run_dirs = {}
-    for run_name in sorted(arms, key=workspace.run_index):
+    pending = []
+    for run_name in names:
+        run_dir = case_dir / run_name
+        if workspace.is_graded(run_dir) and not benchmark.failed(run_dir):
+            run_dirs[run_name] = run_dir
+            progress(f"{where}: {run_name} reused from an earlier pass")
+        else:
+            pending.append(run_name)
+
+    for run_name in pending:
         bundle = bundles[arms[run_name]]
         record = runner.execute(
             adapter,
@@ -435,6 +461,9 @@ def _run_case(
         if any(not workspace.is_graded(run_dirs[name]) for name in pair):
             continue
         if any(benchmark.failed(run_dirs[name]) for name in pair):
+            continue
+        if all(workspace.is_judged(run_dirs[name]) for name in pair):
+            progress(f"{where}: pair {sequence}/{len(pairs)} already judged")
             continue
         judgement = judge.judge_case(
             judge_adapter,

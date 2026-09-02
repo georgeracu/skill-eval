@@ -148,11 +148,13 @@ A case in `judge_failures` keeps its mechanical grading — unless it has none. 
 pack carries no assertions, so a judge failure leaves the case with nothing scored at all
 and it drops out of the benchmark into `cases_incomplete` under its opaque directory name.
 While the pack is assertion-free, re-run a judge-failed case rather than reporting a delta
-computed over fewer cases than you ran. A resume will not do it on its own: a run whose
-`grading.json` holds no assertions still counts as graded, so the case reads as complete and
-is skipped. Delete its `eval-<id>/` directory and call `iterate --iteration N` again — the
-draws are made before the resume check, so the case comes back with the arm assignment it
-already had.
+computed over fewer cases than you ran: call `iterate --iteration N` again. A case whose runs
+are all graded but whose judging failed does not read as complete — a run's own judging is
+part of what a resume checks now, not only whether it ran — so the same command re-judges the
+pairs that failed without re-running the runs that already succeeded, and no directory needs
+deleting. `--runs` above one gets the same granularity: a resume reuses whichever runs are
+already graded and only re-executes the ones that timed out, failed, or never ran, so one
+late run does not re-pay the ones that finished.
 
 The seed is minted once per iteration and recorded in `iteration.json` and in the provenance
 block, so the arm and label draws can be reproduced. Pass `--seed` only to reproduce a

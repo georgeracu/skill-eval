@@ -7,6 +7,7 @@ import pytest
 
 import harness
 from skill_eval import iterate, judge, workspace
+from skill_eval.adapters import RunResult
 from skill_eval.adapters.fake import Canned
 
 MODEL = "test-model"
@@ -579,6 +580,89 @@ def test_progress_names_an_already_complete_case_as_skipped(tmp_path):
     run(tmp_path, target=target, iteration=1, progress=lines.append)
 
     assert any("already complete, skipping" in line for line in lines)
+
+
+class _FailOnCall(harness.Loop):
+    """Every ordinary run call succeeds except the ``fail_at``-th one, which comes
+    back as a run that never happened. Judge calls are untouched and uncounted,
+    since the point of this double is to isolate resume behaviour for a specific
+    run without also perturbing which pairs get judged on the first pass."""
+
+    def __init__(self, fail_at, **kwargs):
+        super().__init__(**kwargs)
+        self.fail_at = fail_at
+        self.run_call_count = 0
+
+    def run(self, spec):
+        if "## Attempt A" in spec.prompt:
+            return super().run(spec)
+        self.run_call_count += 1
+        if self.run_call_count == self.fail_at:
+            return RunResult(failure="synthetic timeout", model=spec.model)
+        return super().run(spec)
+
+
+def test_a_resume_reuses_graded_runs_and_only_reruns_the_one_that_failed(tmp_path):
+    """--runs 3 pays for six run calls a case; one late failure used to re-pay every
+    run that had already finished."""
+    target = make_workspace(tmp_path)
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:1]}
+
+    first_adapter = _FailOnCall(fail_at=6)
+    _, _, first = run(tmp_path, target=target, pack=pack, runs=3, adapter=first_adapter)
+    assert first.degraded == ["release-note"]
+
+    second_adapter = harness.Loop()
+    _, _, second = run(
+        tmp_path, target=target, pack=pack, runs=3, iteration=1, adapter=second_adapter
+    )
+
+    assert len(second_adapter.calls) == 1, "only the failed run should have been re-executed"
+    assert second.degraded == []
+    assert "release-note" in second.benchmark["cases"]
+    assert second.benchmark["cases"]["release-note"]["with_skill"]["runs"] == 3
+
+
+def test_a_resume_rejudges_a_failed_pair_without_rerunning_its_runs(tmp_path):
+    """A case whose runs all succeeded but whose judging failed used to read as
+    complete and sit there forever, with hand-deleting the case directory as the
+    only documented way out."""
+    target = make_workspace(tmp_path)
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:1]}
+
+    class Mumbling(harness.Loop):
+        def judge(self, spec):
+            return RunResult(text="I would rather not say.", model=MODEL)
+
+    first_adapter = Mumbling()
+    _, _, first = run(tmp_path, target=target, pack=pack, adapter=first_adapter)
+    assert first.judge_failures
+    assert not iterate.complete(workspace.case_dir(first.iteration_dir, 1))
+
+    second_adapter = harness.Loop()
+    _, _, second = run(tmp_path, target=target, pack=pack, iteration=1, adapter=second_adapter)
+
+    assert second_adapter.calls == [], "no run should have been re-executed"
+    assert second_adapter.judge_calls, "the failed pair should have been rejudged"
+    assert second.judge_failures == []
+    assert "release-note" in second.benchmark["cases"]
+    assert second.benchmark["cases_incomplete"] == []
+
+
+def test_an_already_judged_pair_is_not_rejudged_on_resume(tmp_path):
+    """Rejudging a pair that already carries a verdict would spend tokens twice for
+    nothing: the manifest gate on ``complete`` used to be the only thing standing
+    between a corrupted or missing manifest and exactly that."""
+    target = make_workspace(tmp_path)
+    _, _, first = run(tmp_path, target=target)
+    workspace.manifest_path(workspace.case_dir(first.iteration_dir, 1)).unlink()
+
+    second_adapter = harness.Loop()
+    _, _, second = run(tmp_path, target=target, iteration=1, adapter=second_adapter)
+
+    assert second_adapter.calls == []
+    assert second_adapter.judge_calls == []
+    assert "release-note" in second.benchmark["cases"]
 
 
 def test_an_adapter_error_escapes_run_iteration_rather_than_being_recorded(tmp_path):

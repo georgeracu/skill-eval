@@ -431,6 +431,22 @@ def is_graded(run_dir: Path) -> bool:
     return isinstance(grading, dict) and isinstance(grading.get("assertion_results"), list)
 
 
+def is_judged(run_dir: Path) -> bool:
+    """Whether this run holds a verdict from a judging call that could be read.
+
+    Written by both runs of a pair at once, so a pair whose judging call failed
+    leaves neither side with one -- checking a run's own file is checking its pair.
+    """
+    path = run_dir / JUDGE_GRADING
+    if not path.is_file():
+        return False
+    try:
+        grading = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return False
+    return isinstance(grading, dict) and isinstance(grading.get("assertion_results"), list)
+
+
 def record_note(iteration: Path, note: str | None) -> None:
     """The operator's hypothesis for this iteration, when they gave one.
 
