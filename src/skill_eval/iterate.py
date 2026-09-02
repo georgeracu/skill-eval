@@ -22,6 +22,7 @@ printed and not derivable from any name until every verdict is in.
 import json
 import secrets
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -292,11 +293,16 @@ def run_iteration(
     allow_input_drift: bool = False,
     clock=_now,
     progress: Progress = _silent,
+    parallel: int = 1,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
     if runs < 1:
         raise IterateError(f"--runs is how many times each arm runs each case, not {runs}")
+    if parallel < 1:
+        raise IterateError(
+            f"--parallel is how many of a case's runs to execute at once, not {parallel}"
+        )
     snapshot = workspace.snapshot_path(workspace_dir)
     if baseline == "snapshot" and not snapshot.is_dir():
         raise IterateError(
@@ -356,6 +362,7 @@ def run_iteration(
             progress=progress,
             case_index=case_index,
             cases_total=cases_total,
+            parallel=parallel,
         )
 
     result = benchmark.aggregate(iteration_dir)
@@ -378,6 +385,7 @@ def run_iteration(
         input_drift_allowed=final_state.get("input_drift_allowed") or [],
         timeout_seconds=timeout_seconds,
         judge_timeout_seconds=judge_timeout_seconds,
+        parallel=parallel,
     )
     recorded_note = workspace.read_note(iteration_dir)
     if recorded_note:
@@ -416,6 +424,7 @@ def _run_case(
     progress: Progress = _silent,
     case_index: int = 1,
     cases_total: int = 1,
+    parallel: int = 1,
 ) -> list[str]:
     """Run both arms of one case, grade and judge them, and write its manifest.
 
@@ -427,6 +436,16 @@ def _run_case(
     ``progress`` is told the case's slug and each run's own name -- never which
     configuration a run held, the one fact this module exists to keep unreadable
     until every verdict is in.
+
+    ``parallel`` bounds how many of this case's pending runs execute at once, over
+    a thread pool rather than a rewrite: ``runner.execute`` already blocks on a
+    ``subprocess.run`` call, so a pool of threads over the existing blocking calls
+    is the whole of what parallelism needs here. Every run's arm was already drawn
+    in ``run_iteration`` before any of this starts, so running them out of order
+    touches no seed stream and reveals nothing -- a run still only ever sees its own
+    working directory. Judging stays a plain sequential loop below, unconditionally:
+    a judging call is one round trip about work already done, and parallelising it
+    would buy nothing this codebase measures.
     """
     where = f"case {case_index}/{cases_total} {slug}"
     names = sorted(arms, key=workspace.run_index)
@@ -440,7 +459,7 @@ def _run_case(
         else:
             pending.append(run_name)
 
-    for run_name in pending:
+    def spawn(run_name: str) -> tuple[str, Path]:
         bundle = bundles[arms[run_name]]
         record = runner.execute(
             adapter,
@@ -453,8 +472,18 @@ def _run_case(
             timeout_seconds=timeout_seconds,
         )
         grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
-        run_dirs[run_name] = record.run_dir
         progress(f"{where}: {run_name} {'ok' if record.ok else 'failed'}")
+        return run_name, record.run_dir
+
+    if pending:
+        if parallel > 1:
+            with ThreadPoolExecutor(max_workers=parallel) as pool:
+                for run_name, run_dir in pool.map(spawn, pending):
+                    run_dirs[run_name] = run_dir
+        else:
+            for run_name in pending:
+                run_name, run_dir = spawn(run_name)
+                run_dirs[run_name] = run_dir
 
     judge_failures = []
     for sequence, (pair, order) in enumerate(zip(pairs, orders, strict=True), start=1):

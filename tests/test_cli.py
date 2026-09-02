@@ -214,6 +214,39 @@ def test_iterate_passes_the_run_count_through(tmp_path, monkeypatch):
     assert benchmark["provenance"]["runs_per_arm"] == 2
 
 
+def test_iterate_passes_the_parallel_setting_through(tmp_path, monkeypatch):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "m", "--runs", "2", "--parallel", "2",
+    ]) == 0
+
+    benchmark = json.loads(
+        (workspace.workspace_for(skill) / "iteration-1" / "benchmark.json").read_text()
+    )
+    assert benchmark["provenance"]["parallel"] == 2
+
+
+def test_progress_lines_stay_whole_under_parallel_execution(tmp_path, monkeypatch, capsys):
+    """Two threads writing progress at once must never merge into one garbled line."""
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "m", "--runs", "4", "--parallel", "4",
+    ]) == 0
+    err = capsys.readouterr().err
+
+    for line in err.splitlines():
+        assert line.count(":") <= 1, f"a line looks merged with another: {line!r}"
+        assert line.startswith("case "), f"a line looks merged with another: {line!r}"
+
+
 def test_iterate_prints_progress_on_stderr_and_keeps_stdout_pure_json(
     tmp_path, monkeypatch, capsys
 ):

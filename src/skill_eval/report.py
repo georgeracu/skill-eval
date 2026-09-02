@@ -32,6 +32,8 @@ PROVENANCE_ORDER = (
     "sandbox",
     "network_isolated",
     "seed",
+    "runs_per_arm",
+    "parallel",
     "pack_hash",
     "bundle_hash",
     "snapshot_hash",

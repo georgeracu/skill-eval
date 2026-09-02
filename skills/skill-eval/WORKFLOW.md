@@ -96,8 +96,8 @@ In `cases only` mode, stop here.
 
 ```bash
 skill-eval iterate --skill <skill-path> --model <model> \
-  [--iteration N] [--baseline snapshot] [--runs N] [--bare] [--judge-model <model>] \
-  [--timeout <seconds>] [--judge-timeout <seconds>] [--seed <seed>]
+  [--iteration N] [--baseline snapshot] [--runs N] [--parallel N] [--bare] \
+  [--judge-model <model>] [--timeout <seconds>] [--judge-timeout <seconds>] [--seed <seed>]
 ```
 
 One call, because intermediate state is the only thing you could observe, and there is
@@ -131,7 +131,12 @@ provenance. Extending the pack means a new iteration number.
 
 `--runs N` runs each arm N times per case and pools the case's assertions across them, which
 is the only thing that separates a real effect from one flaky run. It costs N times the
-tokens, so agree it with the user the way the model is agreed. A degraded case is retried on
+tokens, so agree it with the user the way the model is agreed. `--parallel N` (default 1,
+sequential) executes up to N of a case's runs at once, over a thread pool, at higher `--runs`
+counts where the wait matters most; the case loop and the judge loop stay sequential and judge
+calls never parallelise. `time_seconds` in the results only compares meaningfully within one
+`--parallel` setting -- concurrent runs on the same machine contend for the same resources. A
+degraded case is retried on
 the next call. If a case degrades repeatedly, read its
 `timing.json`: `failure` says whether it timed out, exited non-zero, stopped early, or came
 back from a tool denial with nothing to grade. `permission_denials` is worth reading on a

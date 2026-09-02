@@ -51,6 +51,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     loop.add_argument(
+        "--parallel",
+        type=int,
+        default=1,
+        help=(
+            "how many of a case's runs to execute at once (default: 1, sequential); "
+            "the case loop and the judge loop stay sequential either way, and judge "
+            "calls never parallelise. time_seconds comparisons only hold within one "
+            "--parallel setting"
+        ),
+    )
+    loop.add_argument(
         "--adapter",
         default=adapters.DEFAULT_ADAPTER,
         help="the runtime that runs the arms (default: claude_code, the only calibrated "
@@ -177,6 +188,7 @@ def _iterate(args: argparse.Namespace) -> int:
         note=args.note,
         allow_input_drift=args.allow_input_drift,
         progress=_stderr_progress(),
+        parallel=args.parallel,
     )
     print(json.dumps({
         "iteration": outcome.iteration_dir.name,

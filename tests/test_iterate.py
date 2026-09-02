@@ -557,6 +557,85 @@ def test_the_judge_timeout_reaches_the_judge_call_and_not_the_run_call(tmp_path)
     assert seen["judge"] and all(value == 45.0 for value in seen["judge"])
 
 
+def test_parallel_execution_produces_identical_artefacts_to_sequential(tmp_path):
+    """A thread pool over the existing blocking calls should not change what gets
+    written -- only how many of a case's runs are in flight at once."""
+    sequential_root = tmp_path / "sequential"
+    parallel_root = tmp_path / "parallel"
+
+    _, _, sequential = run(sequential_root, runs=3, parallel=1)
+    _, _, parallel = run(parallel_root, runs=3, parallel=4)
+
+    def without_run_specific_provenance(benchmark):
+        excluded = {"parallel", "started_at"}
+        provenance = {k: v for k, v in benchmark["provenance"].items() if k not in excluded}
+        return {**benchmark, "provenance": provenance}
+
+    assert without_run_specific_provenance(sequential.benchmark) \
+        == without_run_specific_provenance(parallel.benchmark)
+    assert sequential.benchmark["provenance"]["parallel"] == 1
+    assert parallel.benchmark["provenance"]["parallel"] == 4
+
+
+def test_parallel_execution_does_not_disturb_the_rng_draws(tmp_path):
+    """Every run's arm is drawn up front in ``run_iteration``, before any run
+    executes, so running them out of order over a thread pool must not touch which
+    configuration any run holds."""
+    sequential_root = tmp_path / "sequential"
+    parallel_root = tmp_path / "parallel"
+
+    _, _, sequential = run(sequential_root, runs=4, parallel=1)
+    _, _, parallel = run(parallel_root, runs=4, parallel=3)
+
+    for case in harness.CASES:
+        seq_manifest = json.loads(
+            workspace.manifest_path(
+                workspace.case_dir(sequential.iteration_dir, case["id"])
+            ).read_text()
+        )
+        par_manifest = json.loads(
+            workspace.manifest_path(
+                workspace.case_dir(parallel.iteration_dir, case["id"])
+            ).read_text()
+        )
+        assert seq_manifest == par_manifest
+
+
+def test_parallel_bounds_how_many_run_calls_are_in_flight_at_once(tmp_path):
+    """Opt-in and bounded: --parallel N caps concurrency at N rather than firing every
+    pending run of a case at once."""
+    import threading
+    import time
+
+    lock = threading.Lock()
+    state = {"current": 0, "peak": 0}
+
+    class Slow(harness.Loop):
+        def run(self, spec):
+            if "## Attempt A" in spec.prompt:
+                return super().run(spec)
+            with lock:
+                state["current"] += 1
+                state["peak"] = max(state["peak"], state["current"])
+            time.sleep(0.05)
+            try:
+                return super().run(spec)
+            finally:
+                with lock:
+                    state["current"] -= 1
+
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:1]}
+    run(tmp_path, adapter=Slow(), pack=pack, runs=4, parallel=2)
+
+    assert state["peak"] <= 2
+    assert state["peak"] > 1, "the pool never actually overlapped two runs"
+
+
+def test_parallel_below_one_is_refused(tmp_path):
+    with pytest.raises(iterate.IterateError, match="--parallel"):
+        run(tmp_path, parallel=0)
+
+
 def test_progress_reports_each_run_and_judgement_without_naming_the_arm(tmp_path):
     lines = []
 

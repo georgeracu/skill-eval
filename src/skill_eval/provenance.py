@@ -126,6 +126,7 @@ def assemble(
     input_drift_allowed: list[str] | None = None,
     timeout_seconds: float | None = None,
     judge_timeout_seconds: float | None = None,
+    parallel: int = 1,
 ) -> dict:
     models, canonical = observed_models(iteration_dir)
     hashes = input_hashes or {}
@@ -147,6 +148,7 @@ def assemble(
         "network_isolated": False,
         "seed": seed,
         "runs_per_arm": runs_per_arm,
+        "parallel": parallel,
         "started_at": started_at,
         "pack_hash": hashes.get("pack"),
         "bundle_hash": hashes.get("bundle"),
