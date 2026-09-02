@@ -39,6 +39,7 @@ def render(benchmark: dict, iteration_name: str) -> str:
     lines = [f"# Eval results — {iteration_name}", ""]
     lines += _provenance(benchmark.get("provenance"))
     lines += _summary(benchmark)
+    lines += _regressions(benchmark)
     lines += _per_case(benchmark)
     lines += _per_check(benchmark)
     lines += _incomplete(benchmark)
@@ -159,6 +160,44 @@ def _run_to_run_spread(benchmark: dict) -> float | None:
         if len(values) > 1:
             spreads.append(statistics.pstdev(values))
     return round(max(spreads), 4) if spreads else None
+
+
+def _regressions(benchmark: dict) -> list[str]:
+    """Whether this change hurt anything, read straight off the checks rather than
+    a seventeen-row scan. Raw fractions rather than a threshold, because a one-run
+    gap at n=3 is noise and the fraction says so on its own -- a threshold would
+    only give the line a confidence it cannot back."""
+    baseline = benchmark.get("baseline")
+    if not baseline:
+        return []
+    regressions: list[str] = []
+    gains: list[str] = []
+    for case_name, runs in benchmark.get("cases", {}).items():
+        skill_checks = runs.get("with_skill", {}).get("checks")
+        base_checks = runs.get(baseline, {}).get("checks")
+        if not skill_checks or not base_checks:
+            continue
+        base_by_key = {(c["text"], c["occurrence"]): c for c in base_checks}
+        for check in skill_checks:
+            base = base_by_key.get((check["text"], check["occurrence"]))
+            if base is None:
+                continue
+            compare = check["passed"] * base["total"] - base["passed"] * check["total"]
+            if compare == 0:
+                continue
+            line = (
+                f"- `{case_name}` — {_cell(check['text'])}: "
+                f"{check['passed']}/{check['total']} vs {base['passed']}/{base['total']}"
+            )
+            (regressions if compare < 0 else gains).append(line)
+    if not regressions and not gains:
+        return []
+    lines = ["## Regressions and gains", ""]
+    if regressions:
+        lines += ["with_skill scored below baseline:", ""] + regressions + [""]
+    if gains:
+        lines += ["with_skill scored above baseline:", ""] + gains + [""]
+    return lines
 
 
 def _per_case(benchmark: dict) -> list[str]:

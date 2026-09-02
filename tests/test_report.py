@@ -257,6 +257,95 @@ def test_a_benchmark_recorded_before_checks_gets_no_per_check_section():
     assert "## Per check" not in report.render(BENCHMARK, "iteration-1")
 
 
+def test_a_regression_is_listed_with_raw_fractions():
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 0, "failed": 3,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 0, "total": 3},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 1, "failed": 2,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 1, "total": 3},
+                    ],
+                },
+            },
+        },
+    }
+
+    text = report.render(benchmark, "iteration-1")
+
+    assert "## Regressions and gains" in text
+    assert "with_skill scored below baseline:" in text
+    assert "- `happy-path` — Output includes: foo: 0/3 vs 1/3" in text
+
+
+def test_a_gain_is_listed_under_its_own_heading():
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 3, "failed": 0,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 3, "total": 3},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 1, "failed": 2,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 1, "total": 3},
+                    ],
+                },
+            },
+        },
+    }
+
+    text = report.render(benchmark, "iteration-1")
+
+    assert "with_skill scored above baseline:" in text
+    assert "- `happy-path` — Output includes: foo: 3/3 vs 1/3" in text
+    assert "scored below baseline" not in text
+
+
+def test_equal_fractions_are_not_a_regression_or_a_gain():
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 2, "failed": 1,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 2, "total": 3},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 2, "failed": 1,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 2, "total": 3},
+                    ],
+                },
+            },
+        },
+    }
+
+    assert "## Regressions and gains" not in report.render(benchmark, "iteration-1")
+
+
+def test_no_regressions_section_without_a_baseline():
+    benchmark = {**BENCHMARK, "baseline": None}
+    assert "## Regressions and gains" not in report.render(benchmark, "iteration-1")
+
+
+def test_no_regressions_section_when_neither_arm_has_checks():
+    assert "## Regressions and gains" not in report.render(BENCHMARK, "iteration-1")
+
+
 def test_two_checks_sharing_a_text_get_their_own_rows():
     with_checks = {
         **BENCHMARK,
