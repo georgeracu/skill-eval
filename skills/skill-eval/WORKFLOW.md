@@ -13,8 +13,10 @@ skill-eval preflight <skill-path>
 
 `doctor` reports the runtime binary, its version, whether it is authenticated, and — given
 `--model` — whether the response fields the harness reads are still present. It exits
-non-zero when the answer is no. Bare, it costs nothing and belongs here; with `--model` it
-spends one very small run, so save that for immediately before step 3.
+non-zero when the answer is no. Bare, it costs nothing and belongs here. The `--model` probe
+spends one very small run; fold it into step 3 instead with `iterate --preflight-probe`, which
+runs the same check before spawning anything and refuses to start on a failure, or run it here
+with `doctor --model` if you want the answer before committing to a pack.
 
 Neither command is a precondition for authoring cases. If the shell is unavailable, report
 that preflight could not be run and go on to step 2, which needs the target skill and
@@ -96,12 +98,20 @@ In `cases only` mode, stop here.
 
 ```bash
 skill-eval iterate --skill <skill-path> --model <model> \
-  [--iteration N] [--baseline snapshot] [--runs N] [--bare] [--judge-model <model>] \
-  [--timeout <seconds>] [--seed <seed>]
+  [--iteration N] [--baseline snapshot] [--runs N] [--parallel N] [--bare] \
+  [--judge-model <model>] [--timeout <seconds>] [--judge-timeout <seconds>] [--seed <seed>] \
+  [--preflight-probe]
 ```
 
 One call, because intermediate state is the only thing you could observe, and there is
-nothing to observe if it never exists. Per case the harness builds a sandbox for every run —
+nothing to observe if it never exists. Before spawning anything it prints a spend estimate to
+stderr -- cases × arms × runs × the mean runner tokens the last committed iteration for this
+skill spent per run -- or says plainly that no prior iteration is committed rather than
+inventing a number. `--preflight-probe` spends one small run confirming `--model` is reachable
+before that, and refuses to start on a failed probe. It then prints one line per run and per
+judging call to stderr as it goes, naming the case's slug and the run's own name and nothing
+about which arm either one is -- stdout stays pure JSON, printed once at the end. Per case the
+harness builds a sandbox for every run —
 two at `--runs 1`, and two more for each repetition above it — randomises which of them
 receive the skill, spawns them all, grades `must_include` / `must_not_include` /
 `expected_files` mechanically with `file:line` evidence, pairs each run with one from the
@@ -128,7 +138,12 @@ provenance. Extending the pack means a new iteration number.
 
 `--runs N` runs each arm N times per case and pools the case's assertions across them, which
 is the only thing that separates a real effect from one flaky run. It costs N times the
-tokens, so agree it with the user the way the model is agreed. A degraded case is retried on
+tokens, so agree it with the user the way the model is agreed. `--parallel N` (default 1,
+sequential) executes up to N of a case's runs at once, over a thread pool, at higher `--runs`
+counts where the wait matters most; the case loop and the judge loop stay sequential and judge
+calls never parallelise. `time_seconds` in the results only compares meaningfully within one
+`--parallel` setting -- concurrent runs on the same machine contend for the same resources. A
+degraded case is retried on
 the next call. If a case degrades repeatedly, read its
 `timing.json`: `failure` says whether it timed out, exited non-zero, stopped early, or came
 back from a tool denial with nothing to grade. `permission_denials` is worth reading on a
@@ -145,11 +160,13 @@ A case in `judge_failures` keeps its mechanical grading — unless it has none. 
 pack carries no assertions, so a judge failure leaves the case with nothing scored at all
 and it drops out of the benchmark into `cases_incomplete` under its opaque directory name.
 While the pack is assertion-free, re-run a judge-failed case rather than reporting a delta
-computed over fewer cases than you ran. A resume will not do it on its own: a run whose
-`grading.json` holds no assertions still counts as graded, so the case reads as complete and
-is skipped. Delete its `eval-<id>/` directory and call `iterate --iteration N` again — the
-draws are made before the resume check, so the case comes back with the arm assignment it
-already had.
+computed over fewer cases than you ran: call `iterate --iteration N` again. A case whose runs
+are all graded but whose judging failed does not read as complete — a run's own judging is
+part of what a resume checks now, not only whether it ran — so the same command re-judges the
+pairs that failed without re-running the runs that already succeeded, and no directory needs
+deleting. `--runs` above one gets the same granularity: a resume reuses whichever runs are
+already graded and only re-executes the ones that timed out, failed, or never ran, so one
+late run does not re-pay the ones that finished.
 
 The seed is minted once per iteration and recorded in `iteration.json` and in the provenance
 block, so the arm and label draws can be reproduced. Pass `--seed` only to reproduce a

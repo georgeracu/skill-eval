@@ -20,6 +20,11 @@ from .. import SkillEvalError
 
 DEFAULT_ADAPTER = "claude_code"
 DEFAULT_TIMEOUT = 900.0
+DEFAULT_JUDGE_TIMEOUT = 180.0
+"""A judge call is one short reply about work already done, not the work itself, so it
+does not need a run-sized budget. A hung judge call under the shared timeout held the
+whole pipeline for up to ``DEFAULT_TIMEOUT`` on every pair; this is the doctor probe's
+own timeout, already measured as enough for one small round trip."""
 
 ADAPTERS = {
     "fake": "skill_eval.adapters.fake:FakeAdapter",

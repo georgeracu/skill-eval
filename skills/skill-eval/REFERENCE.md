@@ -15,8 +15,23 @@ is right and this file is a bug.
 | `skill-eval feedback --skill <path> --iteration N` | Records notes from stdin verbatim; refuses to overwrite |
 | `skill-eval doctor [--model <model>] [--bare]` | Checks the runtime: binary, version, authentication, response shape |
 
-`iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--bare`,
-`--judge-model`, `--timeout <seconds>`, `--seed`, `--note` and `--allow-input-drift`.
+`iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--parallel N`,
+`--bare`, `--judge-model`, `--timeout <seconds>`, `--judge-timeout <seconds>`, `--seed`,
+`--note`, `--allow-input-drift` and `--preflight-probe`. Before spawning anything, `iterate`
+prints a spend estimate to stderr -- cases × arms × runs × the mean runner tokens the last
+committed `iteration-N.json` for this skill spent per run -- or states that no prior iteration
+is committed rather than inventing a number. `--preflight-probe` folds the `doctor --model`
+probe into `iterate` itself, spending one small run to confirm the model is reachable before
+anything else is, and refuses to start on a failed probe. `--timeout` bounds one run;
+`--judge-timeout` bounds one
+judging call separately (default 180s) -- a run-sized default on a judge call held the
+pipeline for that long on a single hang, and both values are recorded in provenance so a
+degraded case is interpretable later. `--parallel N` (default 1) executes up to N of a case's
+runs at once over a thread pool; the case loop and the judge loop stay sequential regardless,
+and judge calls never parallelise. `parallel` is recorded in provenance, and `time_seconds`
+comparisons only hold within one `--parallel` setting -- concurrent runs on one machine
+compete for the same resources, so compare deltas computed within a single iteration's
+setting rather than across iterations run at different values.
 `--note` records what the iteration is testing, in the operator's own words, and renders
 it near the top of the results file when given. Resuming `--iteration N` hashes the eval
 pack, the staged bundle and, on `--baseline snapshot`, the snapshot, and refuses when any
@@ -427,12 +442,15 @@ Printed above the table in the results file:
   "judge_model": ["claude-sonnet-5"],
   "judge_model_requested": "sonnet",
   "judge_tokens": 4620,
+  "timeout_seconds": 900.0,
+  "judge_timeout_seconds": 180.0,
   "label_pass_rates": {"A": {"passed": 5, "total": 9, "pass_rate": 0.5556},
                         "B": {"passed": 3, "total": 9, "pass_rate": 0.3333}},
   "sandbox": "tmpdir + acceptEdits",
   "network_isolated": false,
   "seed": "9f2c1ab4de705613",
   "runs_per_arm": 1,
+  "parallel": 1,
   "started_at": "2026-08-30T09:14:02.118301+00:00",
   "pack_hash": "b3c2...",
   "bundle_hash": "7fa1...",
@@ -451,7 +469,10 @@ context-window variant and two runs on different context windows would otherwise
 identical provenance and different scores. `sandbox` names the mechanism rather than
 asserting isolation, and `network_isolated` is stated rather than implied, because it is
 always `false`. `judge_tokens` sums every judging call's tokens across the iteration,
-including a retried call; dollar figures stay in the workspace. `label_pass_rates` tallies
+including a retried call; dollar figures stay in the workspace. `timeout_seconds` and
+`judge_timeout_seconds` are the budgets a run and a judging call ran under, recorded
+separately because a shared timeout does not say which one a degraded case ran into.
+`label_pass_rates` tallies
 pass rate by the judge's own A/B label across every run judged, as a canary for a residual
 label preference the randomisation does not average away at this sample size. `pack_hash`
 and `bundle_hash` -- and `snapshot_hash` on `--baseline snapshot` -- are content-only hashes

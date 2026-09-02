@@ -214,6 +214,106 @@ def test_iterate_passes_the_run_count_through(tmp_path, monkeypatch):
     assert benchmark["provenance"]["runs_per_arm"] == 2
 
 
+def test_iterate_refuses_to_start_on_a_failed_preflight_probe(tmp_path, monkeypatch, capsys):
+    import harness
+    from skill_eval.adapters import Check, Health
+
+    skill = harness.make_skill(tmp_path)
+
+    class Unhealthy(harness.Loop):
+        def check(self, model=None):
+            return Health(self.name, [Check("structured output", False, "probe failed")])
+
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: Unhealthy())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "m", "--preflight-probe",
+    ]) == 2
+    assert "preflight-probe failed" in capsys.readouterr().err
+
+
+def test_iterate_prints_a_spend_estimate_line_before_any_run(tmp_path, monkeypatch, capsys):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "m"]) == 0
+    err = capsys.readouterr().err
+
+    assert any(line.startswith("spend estimate:") for line in err.splitlines())
+
+
+def test_iterate_passes_the_parallel_setting_through(tmp_path, monkeypatch):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "m", "--runs", "2", "--parallel", "2",
+    ]) == 0
+
+    benchmark = json.loads(
+        (workspace.workspace_for(skill) / "iteration-1" / "benchmark.json").read_text()
+    )
+    assert benchmark["provenance"]["parallel"] == 2
+
+
+def test_progress_lines_stay_whole_under_parallel_execution(tmp_path, monkeypatch, capsys):
+    """Two threads writing progress at once must never merge into one garbled line."""
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "m", "--runs", "4", "--parallel", "4",
+    ]) == 0
+    err = capsys.readouterr().err
+
+    for line in err.splitlines():
+        assert line.count(":") <= 1, f"a line looks merged with another: {line!r}"
+        assert line.startswith(("case ", "spend estimate:")), \
+            f"a line looks merged with another: {line!r}"
+
+
+def test_iterate_prints_progress_on_stderr_and_keeps_stdout_pure_json(
+    tmp_path, monkeypatch, capsys
+):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "test-model"]) == 0
+    captured = capsys.readouterr()
+
+    printed = json.loads(captured.out)
+    assert printed["iteration"] == "iteration-1"
+    assert captured.err.strip()
+    for line in captured.err.splitlines():
+        assert "with_skill" not in line
+        assert "without_skill" not in line
+
+
+def test_iterate_passes_the_judge_timeout_through(tmp_path, monkeypatch):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "m", "--judge-timeout", "45",
+    ]) == 0
+
+    benchmark = json.loads(
+        (workspace.workspace_for(skill) / "iteration-1" / "benchmark.json").read_text()
+    )
+    assert benchmark["provenance"]["judge_timeout_seconds"] == 45.0
+    assert benchmark["provenance"]["timeout_seconds"] == 900.0
+
+
 def test_iterate_can_run_bare_because_that_is_the_way_out_of_an_ambient_conflict(tmp_path):
     """`preflight` reports the conflict and `doctor` names what reaches a run, but the
     remedy both of them point at was only reachable from `doctor`, so the one confound
@@ -265,3 +365,21 @@ def test_doctor_reports_whether_the_harness_is_reachable_by_name(monkeypatch, ca
     harness = next(check for check in payload["checks"] if check["name"] == "harness")
     assert harness["ok"] is True
     assert "not reachable by name" in harness["detail"]
+
+
+def test_iterate_surfaces_an_adapter_error_as_a_clean_refusal_not_a_traceback(
+    tmp_path, monkeypatch, capsys
+):
+    import harness
+    from skill_eval.adapters import AdapterError
+
+    skill = harness.make_skill(tmp_path)
+
+    class Unreachable(harness.Loop):
+        def run(self, spec):
+            raise AdapterError("claude is not on PATH; run skill-eval doctor")
+
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: Unreachable())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "test-model"]) == 2
+    assert "error: claude is not on PATH" in capsys.readouterr().err

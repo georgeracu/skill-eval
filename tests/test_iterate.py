@@ -7,6 +7,7 @@ import pytest
 
 import harness
 from skill_eval import iterate, judge, workspace
+from skill_eval.adapters import RunResult
 from skill_eval.adapters.fake import Canned
 
 MODEL = "test-model"
@@ -537,4 +538,335 @@ def test_provenance_names_the_grading_runtime_even_when_it_is_the_running_one(tm
     prov = outcome.benchmark["provenance"]
 
     assert prov["judge_adapter"] == prov["adapter"]
+
+
+def test_the_judge_timeout_reaches_the_judge_call_and_not_the_run_call(tmp_path):
+    """One shared timeout held a hung judge call for a run-sized budget; the two
+    calls have to carry their own values for that to be fixable independently."""
+    seen = {"run": [], "judge": []}
+
+    class Watching(harness.Loop):
+        def run(self, spec):
+            bucket = "judge" if "## Attempt A" in spec.prompt else "run"
+            seen[bucket].append(spec.timeout_seconds)
+            return super().run(spec)
+
+    run(tmp_path, adapter=Watching(), timeout_seconds=600.0, judge_timeout_seconds=45.0)
+
+    assert seen["run"] and all(value == 600.0 for value in seen["run"])
+    assert seen["judge"] and all(value == 45.0 for value in seen["judge"])
+
+
+def test_parallel_execution_produces_identical_artefacts_to_sequential(tmp_path):
+    """A thread pool over the existing blocking calls should not change what gets
+    written -- only how many of a case's runs are in flight at once."""
+    sequential_root = tmp_path / "sequential"
+    parallel_root = tmp_path / "parallel"
+
+    _, _, sequential = run(sequential_root, runs=3, parallel=1)
+    _, _, parallel = run(parallel_root, runs=3, parallel=4)
+
+    def without_run_specific_provenance(benchmark):
+        excluded = {"parallel", "started_at"}
+        provenance = {k: v for k, v in benchmark["provenance"].items() if k not in excluded}
+        return {**benchmark, "provenance": provenance}
+
+    assert without_run_specific_provenance(sequential.benchmark) \
+        == without_run_specific_provenance(parallel.benchmark)
+    assert sequential.benchmark["provenance"]["parallel"] == 1
+    assert parallel.benchmark["provenance"]["parallel"] == 4
+
+
+def test_parallel_execution_does_not_disturb_the_rng_draws(tmp_path):
+    """Every run's arm is drawn up front in ``run_iteration``, before any run
+    executes, so running them out of order over a thread pool must not touch which
+    configuration any run holds."""
+    sequential_root = tmp_path / "sequential"
+    parallel_root = tmp_path / "parallel"
+
+    _, _, sequential = run(sequential_root, runs=4, parallel=1)
+    _, _, parallel = run(parallel_root, runs=4, parallel=3)
+
+    for case in harness.CASES:
+        seq_manifest = json.loads(
+            workspace.manifest_path(
+                workspace.case_dir(sequential.iteration_dir, case["id"])
+            ).read_text()
+        )
+        par_manifest = json.loads(
+            workspace.manifest_path(
+                workspace.case_dir(parallel.iteration_dir, case["id"])
+            ).read_text()
+        )
+        assert seq_manifest == par_manifest
+
+
+def test_parallel_bounds_how_many_run_calls_are_in_flight_at_once(tmp_path):
+    """Opt-in and bounded: --parallel N caps concurrency at N rather than firing every
+    pending run of a case at once."""
+    import threading
+    import time
+
+    lock = threading.Lock()
+    state = {"current": 0, "peak": 0}
+
+    class Slow(harness.Loop):
+        def run(self, spec):
+            if "## Attempt A" in spec.prompt:
+                return super().run(spec)
+            with lock:
+                state["current"] += 1
+                state["peak"] = max(state["peak"], state["current"])
+            time.sleep(0.05)
+            try:
+                return super().run(spec)
+            finally:
+                with lock:
+                    state["current"] -= 1
+
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:1]}
+    run(tmp_path, adapter=Slow(), pack=pack, runs=4, parallel=2)
+
+    assert state["peak"] <= 2
+    assert state["peak"] > 1, "the pool never actually overlapped two runs"
+
+
+def test_parallel_below_one_is_refused(tmp_path):
+    with pytest.raises(iterate.IterateError, match="--parallel"):
+        run(tmp_path, parallel=0)
+
+
+def test_no_prior_iteration_refuses_to_invent_a_spend_estimate(tmp_path):
+    lines = []
+    run(tmp_path, progress=lines.append)
+
+    assert any("no earlier iteration is committed" in line for line in lines)
+    assert not any("spend estimate:" in line and "~=" in line for line in lines)
+
+
+def test_a_prior_iterations_token_mean_seeds_the_next_estimate(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)
+
+    lines = []
+    run(tmp_path, target=target, progress=lines.append)
+
+    assert any("spend estimate:" in line and "~=" in line for line in lines)
+
+
+def test_the_spend_estimate_never_sources_the_iteration_about_to_run(tmp_path):
+    """A resume of iteration N must not read iteration N's own partial summary as
+    though it were the prior iteration."""
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)  # iteration-1, committed
+    run(tmp_path, target=target, iteration=2)  # a fresh iteration-2, committed
+
+    lines = []
+    run(tmp_path, target=target, iteration=2, progress=lines.append)
+
+    assert any("iteration-1" in line for line in lines if "spend estimate:" in line)
+
+
+def test_a_failed_preflight_probe_refuses_to_start_and_spends_nothing(tmp_path):
+    from skill_eval.adapters import Check, Health
+
+    class Unhealthy(harness.Loop):
+        def check(self, model=None):
+            return Health(self.name, [Check("structured output", False, "probe failed")])
+
+    adapter = Unhealthy()
+    with pytest.raises(iterate.IterateError, match="preflight-probe failed"):
+        run(tmp_path, adapter=adapter, preflight_probe=True)
+
+    assert adapter.calls == []
+    assert adapter.judge_calls == []
+
+
+def test_a_healthy_preflight_probe_does_not_block_the_iteration(tmp_path):
+    _, _, outcome = run(tmp_path, preflight_probe=True)
+
+    assert outcome.benchmark["cases_incomplete"] == []
+
+
+def test_progress_reports_each_run_and_judgement_without_naming_the_arm(tmp_path):
+    lines = []
+
+    _, _, outcome = run(tmp_path, progress=lines.append)
+
+    assert any("run-1" in line for line in lines)
+    assert any("run-2" in line for line in lines)
+    assert any("judged pair" in line for line in lines)
+    assert any("release-note" in line for line in lines)
+    for line in lines:
+        assert "with_skill" not in line
+        assert "without_skill" not in line
+        assert "old_skill" not in line
+
+
+def test_progress_names_an_already_complete_case_as_skipped(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)
+
+    lines = []
+    run(tmp_path, target=target, iteration=1, progress=lines.append)
+
+    assert any("already complete, skipping" in line for line in lines)
+
+
+class _FailOnCall(harness.Loop):
+    """Every ordinary run call succeeds except the ``fail_at``-th one, which comes
+    back as a run that never happened. Judge calls are untouched and uncounted,
+    since the point of this double is to isolate resume behaviour for a specific
+    run without also perturbing which pairs get judged on the first pass."""
+
+    def __init__(self, fail_at, **kwargs):
+        super().__init__(**kwargs)
+        self.fail_at = fail_at
+        self.run_call_count = 0
+
+    def run(self, spec):
+        if "## Attempt A" in spec.prompt:
+            return super().run(spec)
+        self.run_call_count += 1
+        if self.run_call_count == self.fail_at:
+            return RunResult(failure="synthetic timeout", model=spec.model)
+        return super().run(spec)
+
+
+def test_a_resume_reuses_graded_runs_and_only_reruns_the_one_that_failed(tmp_path):
+    """--runs 3 pays for six run calls a case; one late failure used to re-pay every
+    run that had already finished."""
+    target = make_workspace(tmp_path)
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:1]}
+
+    first_adapter = _FailOnCall(fail_at=6)
+    _, _, first = run(tmp_path, target=target, pack=pack, runs=3, adapter=first_adapter)
+    assert first.degraded == ["release-note"]
+
+    second_adapter = harness.Loop()
+    _, _, second = run(
+        tmp_path, target=target, pack=pack, runs=3, iteration=1, adapter=second_adapter
+    )
+
+    assert len(second_adapter.calls) == 1, "only the failed run should have been re-executed"
+    assert second.degraded == []
+    assert "release-note" in second.benchmark["cases"]
+    assert second.benchmark["cases"]["release-note"]["with_skill"]["runs"] == 3
+
+
+def test_a_resume_rejudges_a_failed_pair_without_rerunning_its_runs(tmp_path):
+    """A case whose runs all succeeded but whose judging failed used to read as
+    complete and sit there forever, with hand-deleting the case directory as the
+    only documented way out."""
+    target = make_workspace(tmp_path)
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:1]}
+
+    class Mumbling(harness.Loop):
+        def judge(self, spec):
+            return RunResult(text="I would rather not say.", model=MODEL)
+
+    first_adapter = Mumbling()
+    _, _, first = run(tmp_path, target=target, pack=pack, adapter=first_adapter)
+    assert first.judge_failures
+    assert not iterate.complete(workspace.case_dir(first.iteration_dir, 1))
+
+    second_adapter = harness.Loop()
+    _, _, second = run(tmp_path, target=target, pack=pack, iteration=1, adapter=second_adapter)
+
+    assert second_adapter.calls == [], "no run should have been re-executed"
+    assert second_adapter.judge_calls, "the failed pair should have been rejudged"
+    assert second.judge_failures == []
+    assert "release-note" in second.benchmark["cases"]
+    assert second.benchmark["cases_incomplete"] == []
+
+
+def test_an_already_judged_pair_is_not_rejudged_on_resume(tmp_path):
+    """Rejudging a pair that already carries a verdict would spend tokens twice for
+    nothing: the manifest gate on ``complete`` used to be the only thing standing
+    between a corrupted or missing manifest and exactly that."""
+    target = make_workspace(tmp_path)
+    _, _, first = run(tmp_path, target=target)
+    workspace.manifest_path(workspace.case_dir(first.iteration_dir, 1)).unlink()
+
+    second_adapter = harness.Loop()
+    _, _, second = run(tmp_path, target=target, iteration=1, adapter=second_adapter)
+
+    assert second_adapter.calls == []
+    assert second_adapter.judge_calls == []
+    assert "release-note" in second.benchmark["cases"]
+
+
+def test_an_adapter_error_escapes_run_iteration_rather_than_being_recorded(tmp_path):
+    """A missing binary fails every remaining case identically, so the harness lets
+    ``AdapterError`` escape rather than grinding through the whole pack recording the
+    same unreachable-runtime failure case by case."""
+    from skill_eval.adapters import AdapterError
+
+    class Unreachable(harness.Loop):
+        def run(self, spec):
+            raise AdapterError("claude is not on PATH; run skill-eval doctor")
+
+    skill, space = make_workspace(tmp_path)
+    with pytest.raises(AdapterError, match="not on PATH"):
+        iterate.run_iteration(
+            skill=skill,
+            workspace_dir=space,
+            pack=harness.PACK,
+            adapter=Unreachable(),
+            model=MODEL,
+            seed="fixed",
+        )
+
+    iteration_dir = workspace.iteration_dir(space, 1)
+    assert not workspace.case_dir(iteration_dir, 2).exists()
+    assert not workspace.case_dir(iteration_dir, 3).exists()
+
+
+def test_an_adapter_error_under_parallel_execution_cancels_runs_not_yet_started(tmp_path):
+    """The sequential escape test above covers --parallel 1, where nothing is ever
+    in flight but the one run that failed. Under --parallel N the failing run's
+    siblings are dispatched to worker threads before the exception is known, so the
+    guarantee that matters here is narrower: whatever has not yet started must not
+    start once the runtime is known unreachable. Made robust to scheduling by
+    asserting fewer than every pending run executed, rather than an exact count."""
+    import threading
+    import time
+
+    from skill_eval.adapters import AdapterError
+
+    lock = threading.Lock()
+    state = {"calls": 0}
+
+    class DiesOnFirstCall(harness.Loop):
+        def run(self, spec):
+            if "## Attempt A" in spec.prompt:
+                return super().run(spec)
+            with lock:
+                state["calls"] += 1
+                mine = state["calls"]
+            if mine == 1:
+                raise AdapterError("claude is not on PATH; run skill-eval doctor")
+            time.sleep(0.05)
+            return super().run(spec)
+
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:1]}
+    skill, space = make_workspace(tmp_path)
+
+    with pytest.raises(AdapterError, match="not on PATH"):
+        iterate.run_iteration(
+            skill=skill,
+            workspace_dir=space,
+            pack=pack,
+            adapter=DiesOnFirstCall(),
+            model=MODEL,
+            seed="fixed",
+            runs=4,
+            parallel=4,
+        )
+
+    total_pending = 2 * 4  # two arms, four runs each
+    assert state["calls"] < total_pending, (
+        "a run queued behind the failure still executed after the runtime was known "
+        "unreachable"
+    )
 

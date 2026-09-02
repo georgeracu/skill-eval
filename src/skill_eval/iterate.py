@@ -21,6 +21,8 @@ printed and not derivable from any name until every verdict is in.
 
 import json
 import secrets
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,12 +39,18 @@ from . import (
     runner,
     workspace,
 )
-from .adapters import DEFAULT_TIMEOUT, Adapter
+from .adapters import DEFAULT_JUDGE_TIMEOUT, DEFAULT_TIMEOUT, Adapter
 
 BASELINES = ("none", "snapshot")
 BASELINE_CONFIG = {"none": "without_skill", "snapshot": "old_skill"}
 TREATMENT = "with_skill"
 STATE = "iteration.json"
+
+Progress = Callable[[str], None]
+
+
+def _silent(line: str) -> None:
+    pass
 
 
 class IterateError(SkillEvalError):
@@ -79,12 +87,31 @@ def manifest(case_dir: Path) -> dict | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _settled(run_dir: Path) -> bool:
+    """Whether this run needs nothing further: it ran, it is graded, and its pair
+    was judged. The three predicates a resume checks per run, named once so
+    ``complete`` and the per-run resume in ``_run_case`` cannot drift apart.
+    """
+    return (
+        workspace.is_graded(run_dir)
+        and not benchmark.failed(run_dir)
+        and workspace.is_judged(run_dir)
+    )
+
+
 def complete(case_dir: Path) -> bool:
     """Whether this case is finished and worth keeping.
 
     A manifest on its own is not enough. It is written for a degraded case too, so
     keying the resume on its existence made a timed-out case permanent: every later
     call skipped it, and the iteration published a smaller sample for good.
+
+    Nor is a run being graded enough on its own: ``grading.json`` is the mechanical
+    grading, written whether or not the judging that pairs with it ever produced a
+    verdict, so a case whose runs all succeeded but whose judging failed used to
+    read as complete and sit there forever -- the documented recovery was deleting
+    the case directory by hand. Requiring every run's own judging too is what lets
+    a resume find that case again and only redo the judging that failed.
     """
     recorded = manifest(case_dir)
     if recorded is None:
@@ -92,10 +119,7 @@ def complete(case_dir: Path) -> bool:
     runs = [name for name in recorded if workspace.is_run_name(name)]
     if not runs:
         return False
-    return all(
-        workspace.is_graded(case_dir / name) and not benchmark.failed(case_dir / name)
-        for name in runs
-    )
+    return all(_settled(case_dir / name) for name in runs)
 
 
 def degraded_cases(iteration_dir: Path) -> list[str]:
@@ -250,6 +274,29 @@ def resolve_state(
     return chosen
 
 
+def _spend_estimate(skill: Path, *, iteration_number: int, cases: int, runs: int, arms: int) -> str:
+    """A ballpark before anything is spawned, or an honest refusal rather than a
+    made-up number. Sourced from the last iteration this skill committed, because
+    nothing else on hand says what one run of this pack tends to cost -- failing
+    closed applies to an estimate the same as to a recorded result.
+    """
+    summary = report.latest_summary(skill, before=iteration_number)
+    if summary is None:
+        return "spend estimate: no earlier iteration is committed for this skill; skipping it"
+    mean_tokens = report.mean_runner_tokens(summary)
+    if mean_tokens is None:
+        return (
+            f"spend estimate: {summary.get('iteration', 'the prior iteration')} recorded no "
+            "runner token data; skipping it"
+        )
+    total = cases * arms * runs * mean_tokens
+    return (
+        f"spend estimate: {cases} case(s) x {arms} arm(s) x {runs} run(s) x "
+        f"~{mean_tokens:,.0f} runner token(s)/run (from {summary.get('iteration')}) "
+        f"~= ~{total:,.0f} runner tokens"
+    )
+
+
 def run_iteration(
     *,
     skill: Path,
@@ -264,14 +311,22 @@ def run_iteration(
     runs: int = 1,
     seed: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT,
+    judge_timeout_seconds: float = DEFAULT_JUDGE_TIMEOUT,
     note: str | None = None,
     allow_input_drift: bool = False,
     clock=_now,
+    progress: Progress = _silent,
+    parallel: int = 1,
+    preflight_probe: bool = False,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
     if runs < 1:
         raise IterateError(f"--runs is how many times each arm runs each case, not {runs}")
+    if parallel < 1:
+        raise IterateError(
+            f"--parallel is how many of a case's runs to execute at once, not {parallel}"
+        )
     snapshot = workspace.snapshot_path(workspace_dir)
     if baseline == "snapshot" and not snapshot.is_dir():
         raise IterateError(
@@ -287,7 +342,16 @@ def run_iteration(
     # lets two runners be compared at all. Defaults to the runner's own when unnamed.
     judge_adapter = judge_adapter or adapter
 
+    if preflight_probe:
+        health = adapter.check(model=model)
+        if not health.ok:
+            failing = "; ".join(f"{c.name}: {c.detail}" for c in health.checks if not c.ok)
+            raise IterateError(f"--preflight-probe failed, refusing to start: {failing}")
+
     number = iteration if iteration is not None else workspace.next_iteration(workspace_dir)
+    progress(_spend_estimate(
+        skill, iteration_number=number, cases=len(pack["evals"]), runs=runs, arms=len(configs)
+    ))
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
     workspace.record_note(iteration_dir, note)
@@ -298,7 +362,8 @@ def run_iteration(
     arms_rng, labels_rng = streams(seed)
 
     judge_failures, skipped = [], []
-    for case in pack["evals"]:
+    cases_total = len(pack["evals"])
+    for case_index, case in enumerate(pack["evals"], start=1):
         slug = case_slug(case)
         case_dir = workspace.case_dir(iteration_dir, case["id"])
         arms = workspace.assign_arms(configs, arms_rng, runs=runs)
@@ -309,6 +374,7 @@ def run_iteration(
         # still to run, and the recorded seed would not reproduce them.
         if complete(case_dir):
             skipped.append(slug)
+            progress(f"case {case_index}/{cases_total} {slug}: already complete, skipping")
             continue
 
         judge_failures += _run_case(
@@ -325,6 +391,11 @@ def run_iteration(
             skill=skill,
             bundles=bundles,
             timeout_seconds=timeout_seconds,
+            judge_timeout_seconds=judge_timeout_seconds,
+            progress=progress,
+            case_index=case_index,
+            cases_total=cases_total,
+            parallel=parallel,
         )
 
     result = benchmark.aggregate(iteration_dir)
@@ -345,6 +416,9 @@ def run_iteration(
         started_at=final_state.get("started_at") or "unknown",
         input_hashes=final_state.get("input_hashes") or input_hashes,
         input_drift_allowed=final_state.get("input_drift_allowed") or [],
+        timeout_seconds=timeout_seconds,
+        judge_timeout_seconds=judge_timeout_seconds,
+        parallel=parallel,
     )
     recorded_note = workspace.read_note(iteration_dir)
     if recorded_note:
@@ -379,6 +453,11 @@ def _run_case(
     skill: Path,
     bundles: dict[str, Path | None],
     timeout_seconds: float,
+    judge_timeout_seconds: float,
+    progress: Progress = _silent,
+    case_index: int = 1,
+    cases_total: int = 1,
+    parallel: int = 1,
 ) -> list[str]:
     """Run both arms of one case, grade and judge them, and write its manifest.
 
@@ -386,9 +465,34 @@ def _run_case(
     them stay in ``run_iteration``, which owns the two streams and has already
     decided this case is not being skipped. Returns the ``"{slug}: {reason}"``
     entries for whichever pairs the judge failed to grade.
+
+    ``progress`` is told the case's slug and each run's own name -- never which
+    configuration a run held, the one fact this module exists to keep unreadable
+    until every verdict is in.
+
+    ``parallel`` bounds how many of this case's pending runs execute at once, over
+    a thread pool rather than a rewrite: ``runner.execute`` already blocks on a
+    ``subprocess.run`` call, so a pool of threads over the existing blocking calls
+    is the whole of what parallelism needs here. Every run's arm was already drawn
+    in ``run_iteration`` before any of this starts, so running them out of order
+    touches no seed stream and reveals nothing -- a run still only ever sees its own
+    working directory. Judging stays a plain sequential loop below, unconditionally:
+    a judging call is one round trip about work already done, and parallelising it
+    would buy nothing this codebase measures.
     """
+    where = f"case {case_index}/{cases_total} {slug}"
+    names = sorted(arms, key=workspace.run_index)
     run_dirs = {}
-    for run_name in sorted(arms, key=workspace.run_index):
+    pending = []
+    for run_name in names:
+        run_dir = case_dir / run_name
+        if workspace.is_graded(run_dir) and not benchmark.failed(run_dir):
+            run_dirs[run_name] = run_dir
+            progress(f"{where}: {run_name} reused from an earlier pass")
+        else:
+            pending.append(run_name)
+
+    def spawn(run_name: str) -> tuple[str, Path]:
         bundle = bundles[arms[run_name]]
         record = runner.execute(
             adapter,
@@ -401,13 +505,39 @@ def _run_case(
             timeout_seconds=timeout_seconds,
         )
         grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
-        run_dirs[run_name] = record.run_dir
+        progress(f"{where}: {run_name} {'ok' if record.ok else 'failed'}")
+        return run_name, record.run_dir
+
+    if pending:
+        if parallel > 1:
+            with ThreadPoolExecutor(max_workers=parallel) as pool:
+                # ``pool.map`` submits every pending run up front and only raises when
+                # its generator is walked past the failed one, by which point every
+                # later run is already dispatched and spending -- an AdapterError three
+                # runs in still let the rest execute. Submitting by hand and cancelling
+                # on the way out is what actually stops the runs that have not started.
+                futures = {pool.submit(spawn, name): name for name in pending}
+                try:
+                    for future in as_completed(futures):
+                        run_name, run_dir = future.result()
+                        run_dirs[run_name] = run_dir
+                except BaseException:
+                    for f in futures:
+                        f.cancel()
+                    raise
+        else:
+            for run_name in pending:
+                run_name, run_dir = spawn(run_name)
+                run_dirs[run_name] = run_dir
 
     judge_failures = []
     for sequence, (pair, order) in enumerate(zip(pairs, orders, strict=True), start=1):
         if any(not workspace.is_graded(run_dirs[name]) for name in pair):
             continue
         if any(benchmark.failed(run_dirs[name]) for name in pair):
+            continue
+        if all(workspace.is_judged(run_dirs[name]) for name in pair):
+            progress(f"{where}: pair {sequence}/{len(pairs)} already judged")
             continue
         judgement = judge.judge_case(
             judge_adapter,
@@ -416,7 +546,10 @@ def _run_case(
             model=judge_model,
             order=order,
             sequence=sequence,
-            timeout_seconds=timeout_seconds,
+            timeout_seconds=judge_timeout_seconds,
+        )
+        progress(
+            f"{where}: judged pair {sequence}/{len(pairs)} {'ok' if judgement.ok else 'failed'}"
         )
         if judgement.ok:
             judge.write(judgement, case, run_dirs)

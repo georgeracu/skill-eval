@@ -4,6 +4,7 @@ import argparse
 import json
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 from . import (
@@ -50,6 +51,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     loop.add_argument(
+        "--parallel",
+        type=int,
+        default=1,
+        help=(
+            "how many of a case's runs to execute at once (default: 1, sequential); "
+            "the case loop and the judge loop stay sequential either way, and judge "
+            "calls never parallelise. time_seconds comparisons only hold within one "
+            "--parallel setting"
+        ),
+    )
+    loop.add_argument(
         "--adapter",
         default=adapters.DEFAULT_ADAPTER,
         help="the runtime that runs the arms (default: claude_code, the only calibrated "
@@ -77,6 +89,17 @@ def build_parser() -> argparse.ArgumentParser:
         "comparable at all",
     )
     loop.add_argument("--timeout", type=float, default=adapters.DEFAULT_TIMEOUT)
+    loop.add_argument(
+        "--judge-timeout",
+        dest="judge_timeout",
+        type=float,
+        default=adapters.DEFAULT_JUDGE_TIMEOUT,
+        help=(
+            "how long one judging call may run (default: "
+            f"{adapters.DEFAULT_JUDGE_TIMEOUT:g}s); separate from --timeout so a hung "
+            "judge call does not hold the pipeline for a run-sized budget"
+        ),
+    )
     loop.add_argument("--seed", help="reproduce an earlier iteration's arm and label draws")
     loop.add_argument(
         "--note",
@@ -90,6 +113,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="permit resuming an iteration whose eval pack, skill bundle or snapshot has "
         "changed since it started; the drift is named in the refusal and, with this flag, "
         "recorded in provenance instead",
+    )
+    loop.add_argument(
+        "--preflight-probe",
+        dest="preflight_probe",
+        action="store_true",
+        help="spend one small run confirming --model is reachable before anything else is "
+        "spawned; refuses to start on a failed probe rather than spending on the cases",
     )
     loop.set_defaults(handler=_iterate)
 
@@ -161,8 +191,12 @@ def _iterate(args: argparse.Namespace) -> int:
         runs=args.runs,
         seed=args.seed,
         timeout_seconds=args.timeout,
+        judge_timeout_seconds=args.judge_timeout,
         note=args.note,
         allow_input_drift=args.allow_input_drift,
+        progress=_stderr_progress(),
+        parallel=args.parallel,
+        preflight_probe=args.preflight_probe,
     )
     print(json.dumps({
         "iteration": outcome.iteration_dir.name,
@@ -230,6 +264,23 @@ def _doctor(args: argparse.Namespace) -> int:
     health = adapters.Health(adapter=health.adapter, checks=[_harness(), *health.checks])
     print(json.dumps(health.as_dict(), indent=2))
     return 0 if health.ok else 1
+
+
+def _stderr_progress():
+    """One line per call, on stderr, never interleaved with another.
+
+    stdout stays pure JSON, printed once at the end; a lock is needed because the
+    calls this feeds may come from more than one thread at once once cases can run
+    their arms in parallel, and one write per line is what keeps two lines from
+    landing merged into one.
+    """
+    lock = threading.Lock()
+
+    def emit(line: str) -> None:
+        with lock:
+            print(line, file=sys.stderr)
+
+    return emit
 
 
 def _harness() -> adapters.Check:
