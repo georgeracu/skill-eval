@@ -107,7 +107,7 @@ receive the skill, spawns them all, grades `must_include` / `must_not_include` /
 `expected_files` mechanically with `file:line` evidence, pairs each run with one from the
 other arm and hands each pair to a blind judge for the expected outcome, and only then writes
 the manifest that records which run was which.
-Across cases it aggregates and renders `evals/results/iteration-N.md`.
+Across cases it aggregates and renders `evals/results/iteration-N.md`, with `iteration-N.json` beside it -- the run_summary and per-check numbers, keyed on the pack hash and the baseline arm, for a consumer that wants the numbers rather than the prose.
 
 Read the JSON it prints:
 
@@ -119,9 +119,12 @@ Read the JSON it prints:
   than restarts, so a partial iteration can be finished with the same command.
 
 `--iteration N` finishes an unfinished iteration; it does not re-open a published one.
-Pointing it at a completed iteration after extending the pack keeps the old seed, runs only
-the new cases, and overwrites `iteration-N.md` in the user's repository with a benchmark
-spanning two versions of the pack. Extending the pack means a new iteration number.
+It hashes the eval pack, the staged bundle and, on `--baseline snapshot`, the snapshot at
+the start of the call and compares them against what the iteration started against: if the
+pack was extended, the skill edited, or the snapshot mutated since, it refuses rather than
+running some cases against one version and the rest against another. `--allow-input-drift`
+permits a deliberate resume anyway, and the fact that it was needed is recorded in
+provenance. Extending the pack means a new iteration number.
 
 `--runs N` runs each arm N times per case and pools the case's assertions across them, which
 is the only thing that separates a real effect from one flaky run. It costs N times the
@@ -206,3 +209,21 @@ Snapshot **before** the diff is applied. The snapshot becomes the baseline arm f
 N+1 under `--baseline snapshot`, which is what makes the next number a measurement of the
 change rather than of the skill as a whole. `--baseline snapshot` refuses to run when no
 snapshot exists rather than quietly falling back to a no-skill baseline.
+
+## Measuring your pack's noise floor (A/A)
+
+Before trusting a delta, know how big a delta this pack can even resolve. Snapshot the
+skill with no changes and run against that snapshot as the baseline: both arms then carry
+identical content, and whatever delta comes back is pure run-to-run noise rather than a
+skill effect.
+
+```bash
+skill-eval snapshot --skill <skill-path>
+skill-eval iterate --skill <skill-path> --model <model> --baseline snapshot --runs 3
+```
+
+Read that iteration's pass-rate delta as the floor: a later iteration's delta smaller than
+it is not distinguishable from noise on this pack, at this run count. Every delta line
+also carries a caption stating the sample it rests on and, when `--runs` is above one, the
+run-to-run spread already visible within a single arm's own repeated runs -- the same
+quantity an A/A pair measures, read off the record rather than a dedicated run.

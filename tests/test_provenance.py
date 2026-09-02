@@ -75,6 +75,71 @@ def test_an_adapter_that_cannot_report_its_version_says_unknown(tmp_path):
     assert outcome.benchmark["provenance"]["runtime_version"] == "unknown"
 
 
+def test_judge_tokens_are_summed_across_every_judging_call(tmp_path):
+    """The fake judge bills 500 input and 60 output tokens a call, one call a case
+    at --runs 1, three cases in the pack."""
+    outcome = make_iteration(tmp_path)
+
+    assert outcome.benchmark["provenance"]["judge_tokens"] == 560 * 3
+
+
+def test_judge_tokens_are_read_back_from_disk(tmp_path):
+    outcome = make_iteration(tmp_path)
+
+    assert provenance.observed_judge_tokens(outcome.iteration_dir) == 560 * 3
+
+
+def test_judge_tokens_are_tallied_from_hand_written_records(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    case = iteration / "eval-1"
+    case.mkdir(parents=True)
+    (case / "judge-1.json").write_text(json.dumps({
+        "calls": [{"total_tokens": 100, "failure": "no verdict"}, {"total_tokens": 250}],
+        "failure": None,
+    }), encoding="utf-8")
+    (case / "judge-2.json").write_text(json.dumps({
+        "calls": [{"total_tokens": 75}], "failure": None,
+    }), encoding="utf-8")
+
+    assert provenance.observed_judge_tokens(iteration) == 425
+
+
+def test_label_pass_rates_are_tallied_from_the_judge_gradings(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    case = iteration / "eval-1"
+    for name, label, passed in (("run-1", "A", True), ("run-2", "B", False), ("run-3", "A", False)):
+        run_dir = case / name
+        run_dir.mkdir(parents=True)
+        (run_dir / "judge_grading.json").write_text(json.dumps({
+            "assertion_results": [{"text": "x", "passed": passed}],
+            "judged_by": {"model": "m", "label": label},
+        }), encoding="utf-8")
+
+    assert provenance.observed_label_pass_rates(iteration) == {
+        "A": {"passed": 1, "total": 2, "pass_rate": 0.5},
+        "B": {"passed": 0, "total": 1, "pass_rate": 0.0},
+    }
+
+
+def test_label_pass_rates_ignore_a_run_with_no_readable_verdict(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    run_dir = iteration / "eval-1" / "run-1"
+    run_dir.mkdir(parents=True)
+    (run_dir / "judge_grading.json").write_text("{ not json", encoding="utf-8")
+
+    assert provenance.observed_label_pass_rates(iteration) == {}
+
+
+def test_label_pass_rates_land_in_provenance_after_every_verdict_is_written(tmp_path):
+    """Blindness is not weakened by this: it aggregates over labels only, and only
+    once every judge_grading.json in the iteration already exists."""
+    outcome = make_iteration(tmp_path)
+    tally = outcome.benchmark["provenance"]["label_pass_rates"]
+
+    assert set(tally) <= {"A", "B"}
+    assert sum(v["total"] for v in tally.values()) == 6
+
+
 def test_the_block_is_printed_above_the_numbers(tmp_path):
     outcome = make_iteration(tmp_path)
     rendered = outcome.results_path.read_text(encoding="utf-8")

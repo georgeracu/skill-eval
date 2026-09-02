@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -440,6 +441,132 @@ def test_an_arm_assignment_can_repeat_each_configuration(tmp_path):
 def test_an_arm_assignment_needs_at_least_one_run(tmp_path):
     with pytest.raises(workspace.WorkspaceError):
         workspace.assign_arms(["with_skill", "without_skill"], Random(1), runs=0)
+
+
+def test_hash_tree_ignores_mtime(tmp_path):
+    tree = tmp_path / "skill"
+    (tree / "evals").mkdir(parents=True)
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    first = workspace.hash_tree(tree)
+
+    os.utime(tree / "SKILL.md", (0, 0))
+
+    assert workspace.hash_tree(tree) == first
+
+
+def test_hash_tree_changes_with_content(tmp_path):
+    tree = tmp_path / "skill"
+    tree.mkdir()
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    first = workspace.hash_tree(tree)
+
+    (tree / "SKILL.md").write_text("# y\n", encoding="utf-8")
+
+    assert workspace.hash_tree(tree) != first
+
+
+def test_hash_tree_excludes_the_pack_directory_at_the_root(tmp_path):
+    tree = tmp_path / "skill"
+    (tree / "evals").mkdir(parents=True)
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    before = workspace.hash_tree(tree)
+
+    (tree / "evals" / "evals.json").write_text("{}\n", encoding="utf-8")
+
+    assert workspace.hash_tree(tree) == before
+
+
+def test_hash_tree_does_not_ignore_a_nested_evals_directory(tmp_path):
+    """Only the pack at the bundle's own root is excluded; an unrelated evals/
+    deeper in the tree is part of the skill's content."""
+    tree = tmp_path / "skill"
+    (tree / "reference" / "evals").mkdir(parents=True)
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    before = workspace.hash_tree(tree)
+
+    (tree / "reference" / "evals" / "notes.md").write_text("x\n", encoding="utf-8")
+
+    assert workspace.hash_tree(tree) != before
+
+
+def test_hash_tree_changes_when_a_symlinked_file_is_repointed(tmp_path):
+    tree = tmp_path / "skill"
+    tree.mkdir()
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    (tree / "a.txt").write_text("content A\n", encoding="utf-8")
+    (tree / "b.txt").write_text("content B\n", encoding="utf-8")
+    link = tree / "linked.txt"
+    link.symlink_to("a.txt")
+    first = workspace.hash_tree(tree)
+
+    link.unlink()
+    link.symlink_to("b.txt")
+
+    assert workspace.hash_tree(tree) != first
+
+
+def test_hash_tree_is_equal_for_two_trees_whose_symlinks_share_a_target(tmp_path):
+    for name in ("one", "two"):
+        tree = tmp_path / name
+        tree.mkdir()
+        (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+        (tree / "a.txt").write_text("content A\n", encoding="utf-8")
+        (tree / "linked.txt").symlink_to("a.txt")
+
+    assert workspace.hash_tree(tmp_path / "one") == workspace.hash_tree(tmp_path / "two")
+
+
+def test_hash_tree_changes_when_a_symlinked_directory_is_repointed(tmp_path):
+    tree = tmp_path / "skill"
+    (tree / "dir-a").mkdir(parents=True)
+    (tree / "dir-a" / "f.txt").write_text("a\n", encoding="utf-8")
+    (tree / "dir-b").mkdir(parents=True)
+    (tree / "dir-b" / "f.txt").write_text("b\n", encoding="utf-8")
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    link = tree / "linked-dir"
+    link.symlink_to("dir-a")
+    first = workspace.hash_tree(tree)
+
+    link.unlink()
+    link.symlink_to("dir-b")
+
+    assert workspace.hash_tree(tree) != first
+
+
+def test_hash_file_changes_with_content(tmp_path):
+    path = tmp_path / "evals.json"
+    path.write_text("{}\n", encoding="utf-8")
+    first = workspace.hash_file(path)
+
+    path.write_text('{"a": 1}\n', encoding="utf-8")
+
+    assert workspace.hash_file(path) != first
+
+
+def test_a_recorded_note_reads_back(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    iteration.mkdir()
+    workspace.record_note(iteration, "testing the missing-preflight fix")
+
+    assert workspace.read_note(iteration) == "testing the missing-preflight fix"
+
+
+def test_no_note_file_is_written_when_none_is_given(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    iteration.mkdir()
+    workspace.record_note(iteration, None)
+
+    assert workspace.read_note(iteration) is None
+    assert not (iteration / workspace.NOTE).exists()
+
+
+def test_a_later_note_overwrites_the_recorded_one(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    iteration.mkdir()
+    workspace.record_note(iteration, "first")
+    workspace.record_note(iteration, "second")
+
+    assert workspace.read_note(iteration) == "second"
 
 
 def test_run_numbers_sort_by_number_and_not_by_name():

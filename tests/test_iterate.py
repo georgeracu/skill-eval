@@ -32,6 +32,18 @@ def run(tmp_path, adapter=None, **kwargs):
     )
 
 
+def test_the_summary_json_lands_beside_the_results_file(tmp_path):
+    skill, space, outcome = run(tmp_path)
+
+    assert outcome.summary_path == skill / "evals" / "results" / "iteration-1.json"
+    written = json.loads(outcome.summary_path.read_text(encoding="utf-8"))
+    assert written["iteration"] == "iteration-1"
+    assert written["pack_hash"] == outcome.benchmark["provenance"]["pack_hash"]
+    assert written["baseline"] == outcome.benchmark["baseline"]
+    assert written["run_summary"] == outcome.benchmark["run_summary"]
+    assert "release-note" in written["cases"]
+
+
 def test_three_cases_produce_every_artefact(tmp_path):
     """The phase 3 gate."""
     skill, space, outcome = run(tmp_path)
@@ -236,6 +248,91 @@ def test_the_published_seed_reproduces_the_arms_across_a_resume(tmp_path):
     }
 
 
+def test_input_hashes_are_recorded_in_provenance(tmp_path):
+    _, _, outcome = run(tmp_path)
+    prov = outcome.benchmark["provenance"]
+
+    assert prov["pack_hash"]
+    assert prov["bundle_hash"]
+    assert "snapshot_hash" not in prov
+    assert prov["input_drift_allowed"] == []
+
+
+def test_a_resume_after_the_pack_changed_is_refused(tmp_path):
+    target = make_workspace(tmp_path)
+    skill, space = target
+    run(tmp_path, target=target)
+    pack_path = skill / "evals" / "evals.json"
+    pack_path.write_text(pack_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+
+    with pytest.raises(iterate.IterateError, match="pack"):
+        run(tmp_path, target=target, iteration=1)
+
+
+def test_a_resume_after_the_bundle_changed_is_refused(tmp_path):
+    target = make_workspace(tmp_path)
+    skill, space = target
+    run(tmp_path, target=target)
+    (skill / "SKILL.md").write_text("# example-formatter, changed\n", encoding="utf-8")
+
+    with pytest.raises(iterate.IterateError, match="bundle"):
+        run(tmp_path, target=target, iteration=1)
+
+
+def test_a_resume_after_the_snapshot_changed_since_it_was_taken_is_refused(tmp_path):
+    skill, space = make_workspace(tmp_path)
+    workspace.snapshot(skill, space)
+    run(tmp_path, target=(skill, space), baseline="snapshot")
+    (workspace.snapshot_path(space) / "SKILL.md").write_text("# mutated\n", encoding="utf-8")
+
+    with pytest.raises(iterate.IterateError, match="snapshot"):
+        run(tmp_path, target=(skill, space), baseline="snapshot", iteration=1)
+
+
+def test_a_resume_after_drift_is_permitted_with_the_override(tmp_path):
+    target = make_workspace(tmp_path)
+    skill, space = target
+    run(tmp_path, target=target)
+    (skill / "SKILL.md").write_text("# example-formatter, changed\n", encoding="utf-8")
+
+    _, _, outcome = run(tmp_path, target=target, iteration=1, allow_input_drift=True)
+
+    assert outcome.benchmark["provenance"]["input_drift_allowed"] == ["bundle"]
+
+
+def test_the_override_fact_is_stable_across_a_further_resume(tmp_path):
+    target = make_workspace(tmp_path)
+    skill, space = target
+    run(tmp_path, target=target)
+    (skill / "SKILL.md").write_text("# example-formatter, changed\n", encoding="utf-8")
+    run(tmp_path, target=target, iteration=1, allow_input_drift=True)
+
+    _, _, outcome = run(tmp_path, target=target, iteration=1, allow_input_drift=True)
+
+    assert outcome.benchmark["provenance"]["input_drift_allowed"] == ["bundle"]
+
+
+def test_no_drift_is_reported_when_nothing_changed_between_calls(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)
+
+    _, _, outcome = run(tmp_path, target=target, iteration=1)
+
+    assert outcome.benchmark["provenance"]["input_drift_allowed"] == []
+
+
+def test_resolve_state_mints_started_at_from_the_injected_clock(tmp_path):
+    iteration_dir = tmp_path / "iteration-1"
+    iteration_dir.mkdir()
+
+    iterate.resolve_state(
+        iteration_dir, "fixed", 1, {}, clock=lambda: "2026-06-01T00:00:00+00:00"
+    )
+
+    state = iterate.read_state(iteration_dir)
+    assert state["started_at"] == "2026-06-01T00:00:00+00:00"
+
+
 def test_a_second_seed_on_the_same_iteration_is_refused(tmp_path):
     target = make_workspace(tmp_path)
     run(tmp_path, target=target, seed="first")
@@ -367,7 +464,53 @@ def test_the_run_count_is_recorded_beside_the_seed(tmp_path):
     skill, space, outcome = run(tmp_path, runs=2)
 
     state = json.loads((outcome.iteration_dir / iterate.STATE).read_text())
-    assert state == {"seed": "fixed", "runs": 2}
+    assert state["seed"] == "fixed"
+    assert state["runs"] == 2
+
+
+def test_started_at_is_minted_once_and_stable_across_a_resume(tmp_path):
+    target = make_workspace(tmp_path)
+    _, _, first = run(tmp_path, target=target, clock=lambda: "2026-01-01T00:00:00+00:00")
+
+    assert first.benchmark["provenance"]["started_at"] == "2026-01-01T00:00:00+00:00"
+
+    _, _, second = run(
+        tmp_path, target=target, iteration=1, clock=lambda: "2026-02-02T00:00:00+00:00"
+    )
+
+    assert second.benchmark["provenance"]["started_at"] == "2026-01-01T00:00:00+00:00"
+
+
+def test_started_at_never_reaches_the_rendered_markdown(tmp_path):
+    _, _, outcome = run(tmp_path, clock=lambda: "2026-01-01T00:00:00+00:00")
+    rendered = outcome.results_path.read_text(encoding="utf-8")
+
+    assert "started_at" not in rendered
+    assert "2026-01-01" not in rendered
+
+
+def test_a_note_given_at_iterate_time_lands_in_the_results_file(tmp_path):
+    _, _, outcome = run(tmp_path, note="checking the missing-preflight fix")
+
+    assert outcome.benchmark["note"] == "checking the missing-preflight fix"
+    assert "checking the missing-preflight fix" in outcome.results_path.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_no_note_key_when_none_was_given(tmp_path):
+    _, _, outcome = run(tmp_path)
+
+    assert "note" not in outcome.benchmark
+
+
+def test_a_note_given_on_a_later_call_still_lands_after_a_resume(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)
+
+    _, _, second = run(tmp_path, target=target, iteration=1, note="added after the fact")
+
+    assert second.benchmark["note"] == "added after the fact"
 
 
 def test_the_judge_can_run_on_a_different_runtime_from_the_runs(tmp_path):

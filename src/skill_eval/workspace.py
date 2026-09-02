@@ -8,6 +8,7 @@ tell is whether that skill is the current one or the snapshot it is being
 compared against, which is why staging normalises the name and the timestamps.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -31,6 +32,7 @@ MANIFEST = "manifest.json"
 GRADING = "grading.json"
 JUDGE_GRADING = "judge_grading.json"
 TIMING = "timing.json"
+NOTE = "note.json"
 
 STAGED_MTIME = 946684800.0
 """2000-01-01Z. Staged bundles get one timestamp, because otherwise the current
@@ -126,6 +128,63 @@ def assign_arms(configs: list[str], rng: Random, runs: int = 1) -> dict[str, str
     shuffled = list(configs) * runs
     rng.shuffle(shuffled)
     return {f"{RUN_PREFIX}{index}": config for index, config in enumerate(shuffled, start=1)}
+
+
+def hash_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def hash_tree(root: Path) -> str:
+    """Content-only hash of a directory tree: sorted relative paths, file bytes
+    or link target, nothing else. Mtimes and permissions never enter it, so a
+    checkout freshly cloned or freshly touched hashes the same as the one it was
+    copied from. Excludes the pack directory at the tree's own root the same way
+    staging does, since staging never sees it either -- hashing it in would make
+    editing the eval pack read as a drift in the bundle it is meant to be
+    independent of.
+
+    A symlink is hashed by its own relative link target rather than dereferenced,
+    because ``build_sandbox`` stages one with ``shutil.copytree(symlinks=True)``:
+    the staged bundle carries the link, not whatever it happened to point at on
+    the machine that ran ``iterate``, and hashing the target's content would both
+    miss a repointed link and drift the same tree read from two checkouts whose
+    link targets exist on different paths.
+    """
+    digest = hashlib.sha256()
+    for relative in sorted(_tree_files(root)):
+        path = root / relative
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        if path.is_symlink():
+            digest.update(b"symlink:" + os.readlink(path).encode("utf-8"))
+        else:
+            digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _tree_files(root: Path) -> list[str]:
+    """Every regular file and symlink under ``root``, relative and as a plain
+    string. A symlinked directory is recorded as one entry, by its own path, and
+    not descended into -- ``os.walk(followlinks=False)`` already does not recurse
+    into it, matching a staged bundle, which carries it as a link rather than a
+    walked tree."""
+    ignore = _ignore_pack(root)
+    found = []
+    for parent, dirs, names in os.walk(root, followlinks=False):
+        skip = ignore(parent, dirs + names)
+        linked_dirs = [d for d in dirs if d not in skip and (Path(parent) / d).is_symlink()]
+        for name in linked_dirs:
+            found.append(str((Path(parent) / name).relative_to(root)))
+        dirs[:] = [d for d in dirs if d not in skip and d not in linked_dirs]
+        for name in names:
+            if name in skip:
+                continue
+            path = Path(parent) / name
+            if not path.is_symlink() and not path.is_file():
+                continue
+            found.append(str(path.relative_to(root)))
+    return found
 
 
 @dataclass(frozen=True)
@@ -370,6 +429,31 @@ def is_graded(run_dir: Path) -> bool:
     except (json.JSONDecodeError, OSError):
         return False
     return isinstance(grading, dict) and isinstance(grading.get("assertion_results"), list)
+
+
+def record_note(iteration: Path, note: str | None) -> None:
+    """The operator's hypothesis for this iteration, when they gave one.
+
+    A separate small file rather than a field on ``iteration.json``, so it carries
+    none of that file's mint-once-refuse-drift discipline: the note describes what
+    is being tested, not a correctness invariant, and the operator may want to add
+    or correct it on a later call for the same iteration.
+    """
+    if note is None:
+        return
+    (iteration / NOTE).write_text(json.dumps({"note": note}, indent=2) + "\n", encoding="utf-8")
+
+
+def read_note(iteration: Path) -> str | None:
+    path = iteration / NOTE
+    if not path.is_file():
+        return None
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    note = parsed.get("note") if isinstance(parsed, dict) else None
+    return note if isinstance(note, str) and note.strip() else None
 
 
 def snapshot(skill_path: Path, workspace: Path) -> Path:

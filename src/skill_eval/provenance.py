@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import __version__, workspace
 from .adapters import Adapter
+from .adapters._shared import as_int
 
 
 def observed_models(iteration_dir: Path) -> tuple[list[str], list[str]]:
@@ -48,6 +49,60 @@ def observed_judge_models(iteration_dir: Path) -> list[str]:
     return sorted(found)
 
 
+def observed_judge_tokens(iteration_dir: Path) -> int:
+    """Every token spent judging this iteration, tokens in cost out.
+
+    Summed over every call in every ``judge-N.json``, including a call that was
+    asked again after an unreadable reply: the retry spent tokens too, and it is
+    already in the same file's ``calls`` list, so no extra recording is needed to
+    reach it. Dollar figures stay in the workspace, since they tie a committed
+    record to one vendor's pricing on one day; tokens are what the committed
+    record can carry.
+    """
+    total = 0
+    for case in workspace.case_dirs(iteration_dir):
+        for path in case.glob("judge-*.json"):
+            record = _load(path)
+            calls = record.get("calls")
+            if not isinstance(calls, list):
+                continue
+            for call in calls:
+                if isinstance(call, dict):
+                    total += as_int(call.get("total_tokens"))
+    return total
+
+
+def observed_label_pass_rates(iteration_dir: Path) -> dict[str, dict]:
+    """Pass rate tallied by the judge's own A/B label, across every run judged.
+
+    Label order is drawn independently of the arm assignment, so a drift here is
+    a property of the judge rather than of either arm -- a residual position
+    preference that nine pairs is too few to average away on its own. Computed
+    once every verdict in the iteration is written, from ``judged_by.label`` in
+    each run's own ``judge_grading.json``, so it aggregates after blindness has
+    already done its job rather than weakening it.
+    """
+    tally: dict[str, list[int]] = {}
+    for run_dir in _run_dirs(iteration_dir):
+        grading = _load(run_dir / workspace.JUDGE_GRADING)
+        judged_by = grading.get("judged_by")
+        label = judged_by.get("label") if isinstance(judged_by, dict) else None
+        results = grading.get("assertion_results")
+        if not isinstance(label, str) or not label or not isinstance(results, list):
+            continue
+        passed = sum(1 for r in results if isinstance(r, dict) and r.get("passed"))
+        total = len(results)
+        if total == 0:
+            continue
+        counts = tally.setdefault(label, [0, 0])
+        counts[0] += passed
+        counts[1] += total
+    return {
+        label: {"passed": passed, "total": total, "pass_rate": round(passed / total, 4)}
+        for label, (passed, total) in sorted(tally.items())
+    }
+
+
 def _run_dirs(iteration_dir: Path):
     for case in workspace.case_dirs(iteration_dir):
         yield from workspace.existing_run_dirs(case)
@@ -66,9 +121,13 @@ def assemble(
     cases_degraded: list[str],
     judge_failures: list[str],
     runs_per_arm: int = 1,
+    started_at: str = "unknown",
+    input_hashes: dict[str, str] | None = None,
+    input_drift_allowed: list[str] | None = None,
 ) -> dict:
     models, canonical = observed_models(iteration_dir)
-    return {
+    hashes = input_hashes or {}
+    result = {
         "harness_version": __version__,
         "adapter": adapter.name,
         "runtime_version": _version(adapter),
@@ -78,15 +137,24 @@ def assemble(
         "judge_adapter": (judge_adapter or adapter).name,
         "judge_model": observed_judge_models(iteration_dir),
         "judge_model_requested": judge_model,
+        "judge_tokens": observed_judge_tokens(iteration_dir),
+        "label_pass_rates": observed_label_pass_rates(iteration_dir),
         "sandbox": adapter.sandbox,
         "network_isolated": False,
         "seed": seed,
         "runs_per_arm": runs_per_arm,
+        "started_at": started_at,
+        "pack_hash": hashes.get("pack"),
+        "bundle_hash": hashes.get("bundle"),
         "cases_total": cases_total,
         "cases_included": cases_included,
         "cases_degraded": sorted(cases_degraded),
         "judge_failures": sorted(judge_failures),
+        "input_drift_allowed": sorted(input_drift_allowed) if input_drift_allowed else [],
     }
+    if "snapshot" in hashes:
+        result["snapshot_hash"] = hashes["snapshot"]
+    return result
 
 
 def _version(adapter: Adapter) -> str:

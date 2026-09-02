@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from skill_eval import SkillEvalError, report
@@ -41,6 +43,68 @@ def test_provenance_precedes_the_numbers():
     assert "| cases_degraded | none |" in text
 
 
+def test_old_skill_gets_a_legend_line():
+    benchmark = {**BENCHMARK, "run_summary": {**BENCHMARK["run_summary"], "old_skill": {
+        "pass_rate": {"mean": 0.5, "stddev": 0.0, "n": 2},
+        "time_seconds": None, "tokens": None,
+    }}}
+    assert "old_skill is the snapshot taken before the last accepted diff" in report.render(
+        benchmark, "iteration-1"
+    )
+
+
+def test_no_old_skill_legend_when_the_config_is_absent():
+    assert "snapshot taken before" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_hypothesis_note_renders_near_the_top_when_given():
+    text = report.render({**BENCHMARK, "note": "tighten the missing-preflight step"}, "iteration-1")
+    assert "**What this iteration tests:** tighten the missing-preflight step" in text
+    assert text.index("What this iteration tests") < text.index("## Provenance")
+
+
+def test_no_hypothesis_line_when_no_note_was_given():
+    assert "What this iteration tests" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_per_case_configs_render_in_a_stable_order_across_cases():
+    """Two cases whose manifests happened to name the arms in opposite orders must
+    still list with_skill above the baseline in both rows."""
+    benchmark = {
+        "run_summary": {},
+        "baseline": "without_skill",
+        "cases_incomplete": [],
+        "cases": {
+            "first": {
+                "without_skill": {"passed": 1, "failed": 1},
+                "with_skill": {"passed": 2, "failed": 0},
+            },
+            "second": {
+                "with_skill": {"passed": 2, "failed": 0},
+                "without_skill": {"passed": 0, "failed": 2},
+            },
+        },
+    }
+
+    lines = report._per_case(benchmark)
+    order = [line for line in lines if line.startswith("| first") or line.startswith("| second")]
+
+    assert order == [
+        "| first | with_skill | 2 | 0 | - |",
+        "| first | without_skill | 1 | 1 | - |",
+        "| second | with_skill | 2 | 0 | - |",
+        "| second | without_skill | 0 | 2 | - |",
+    ]
+
+
+def test_started_at_is_excluded_from_the_rendered_provenance_table():
+    text = report.render(
+        {**BENCHMARK, "provenance": {**PROVENANCE, "started_at": "2026-01-01T00:00:00+00:00"}},
+        "iteration-1",
+    )
+    assert "started_at" not in text
+
+
 def test_a_missing_provenance_block_is_stated_not_omitted():
     text = report.render(BENCHMARK, "iteration-1")
     assert "No provenance was recorded" in text
@@ -49,9 +113,20 @@ def test_a_missing_provenance_block_is_stated_not_omitted():
 def test_summary_and_delta_render():
     text = report.render(BENCHMARK, "iteration-1")
     assert "# Eval results — iteration-1" in text
-    assert "| with_skill | 0.8 (±0.2, n=2) | 45.0 (±5.0, n=2) | 4500 (±500, n=2) |" in text
-    assert "| without_skill | 0.4 (±0.0, n=2) | — | 2500 (±500, n=2) |" in text
+    assert "| with_skill | 0.8 (±0.2, n=2) | 45.0 (±5.0, n=2) | 4,500 (±500, n=2) |" in text
+    assert "| without_skill | 0.4 (±0.0, n=2) | — | 2,500 (±500, n=2) |" in text
     assert "**Delta (with_skill − without_skill):** pass_rate +0.4000, tokens +2,000" in text
+
+
+def test_token_means_do_not_carry_false_decimal_precision():
+    benchmark = {**BENCHMARK, "run_summary": {**BENCHMARK["run_summary"], "with_skill": {
+        "pass_rate": {"mean": 0.8, "stddev": 0.2, "n": 3},
+        "time_seconds": {"mean": 45.0, "stddev": 5.0, "n": 3},
+        "tokens": {"mean": 4666.6667, "stddev": 333.3333, "n": 3},
+    }}}
+    text = report.render(benchmark, "iteration-1")
+    assert "4,667" in text
+    assert "4666.6667" not in text
 
 
 def test_per_case_rows_render():
@@ -68,6 +143,63 @@ def test_incomplete_cases_are_named_rather_than_dropped():
 
 def test_no_excluded_section_when_every_case_completed():
     assert "Excluded from the aggregate" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_summary_slice_carries_run_summary_and_the_per_check_numbers():
+    benchmark = {
+        **BENCHMARK,
+        "provenance": {"pack_hash": "abc123"},
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 3, "failed": 0, "total": 3, "pass_rate": 1.0,
+                    "duration_ms": 900, "total_tokens": 100, "runs": 1,
+                    "per_run": [{"passed": 3, "total": 3, "pass_rate": 1.0}],
+                    "checks": [{"text": "x", "occurrence": 0, "passed": 3, "total": 3}],
+                },
+            },
+        },
+    }
+
+    slice_ = report.summary_slice(benchmark, "iteration-2")
+
+    assert slice_["iteration"] == "iteration-2"
+    assert slice_["pack_hash"] == "abc123"
+    assert slice_["baseline"] == "without_skill"
+    assert slice_["run_summary"] == benchmark["run_summary"]
+    assert slice_["cases"]["happy-path"]["with_skill"] == {
+        "passed": 3, "failed": 0, "total": 3, "pass_rate": 1.0,
+        "checks": [{"text": "x", "occurrence": 0, "passed": 3, "total": 3}],
+    }
+    assert "duration_ms" not in slice_["cases"]["happy-path"]["with_skill"]
+    assert "per_run" not in slice_["cases"]["happy-path"]["with_skill"]
+
+
+def test_summary_slice_has_no_pack_hash_when_provenance_carries_none():
+    assert report.summary_slice(BENCHMARK, "iteration-1")["pack_hash"] is None
+
+
+def test_write_summary_lands_beside_the_results_file(tmp_path):
+    skill = tmp_path / "example-formatter"
+    skill.mkdir()
+
+    path = report.write_summary(skill, "iteration-2", BENCHMARK)
+
+    assert path == skill / "evals" / "results" / "iteration-2.json"
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert written["iteration"] == "iteration-2"
+
+
+def test_write_summary_refuses_a_results_directory_that_leaves_the_skill(tmp_path):
+    skill = tmp_path / "example-formatter"
+    (skill / "evals").mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (skill / "evals" / "results").symlink_to(elsewhere)
+
+    with pytest.raises(SkillEvalError, match="does not stay inside"):
+        report.write_summary(skill, "iteration-1", BENCHMARK)
+    assert list(elsewhere.iterdir()) == []
 
 
 def test_write_creates_parent_directories(tmp_path):
@@ -140,6 +272,20 @@ def test_the_writer_refuses_a_results_path_occupied_by_a_file(tmp_path):
         report.write_results(skill, "iteration-1", BENCHMARK)
 
 
+def test_a_label_pass_rate_block_renders_readably(tmp_path):
+    benchmark = dict(BENCHMARK, provenance={
+        "label_pass_rates": {
+            "A": {"passed": 5, "total": 9, "pass_rate": 0.5556},
+            "B": {"passed": 3, "total": 9, "pass_rate": 0.3333},
+        },
+    })
+    text = report.render(benchmark, "iteration-1")
+
+    row = next(line for line in text.splitlines() if "label_pass_rates" in line)
+    assert "A: 0.5556 (5/9)" in row
+    assert "B: 0.3333 (3/9)" in row
+
+
 def test_a_pipe_in_a_provenance_value_does_not_split_the_row(tmp_path):
     benchmark = dict(BENCHMARK, provenance={"judge_failures": ["one-change: exit 1 | broken"]})
     rendered = report.render(benchmark, "iteration-1")
@@ -183,6 +329,79 @@ def test_a_case_with_no_per_run_still_fills_its_cell():
     assert "| happy-path | with_skill | 5 | 0 | - |" in table
 
 
+def test_delta_caption_states_the_sample_framing():
+    text = report.render(BENCHMARK, "iteration-1")
+    assert "*measured over 2 cases × 1 run.*" in text
+
+
+def test_delta_caption_states_the_observed_spread_when_runs_repeat():
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 3, "failed": 1,
+                    "per_run": [
+                        {"passed": 1, "total": 2, "pass_rate": 0.5},
+                        {"passed": 2, "total": 2, "pass_rate": 1.0},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 0, "failed": 4,
+                    "per_run": [
+                        {"passed": 0, "total": 2, "pass_rate": 0.0},
+                        {"passed": 0, "total": 2, "pass_rate": 0.0},
+                    ],
+                },
+            },
+        },
+    }
+    text = report.render(benchmark, "iteration-1")
+    assert "measured over 1 case × 2 runs" in text
+    assert "Run-to-run spread observed this iteration" in text
+    assert "pass_rate ±0.2500" in text
+
+
+def test_delta_caption_does_not_pool_run_to_run_noise_across_cases():
+    """Two perfectly reproducible cases -- one always 1.0, one always 0.0 -- must
+    not pool to a spread of 0.5. That number is case-to-case difficulty
+    variance, not run-to-run noise, and reporting it as the floor would let an
+    operator dismiss a real delta as noise the pack cannot actually produce."""
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "case-one": {
+                "with_skill": {
+                    "passed": 4, "failed": 0,
+                    "per_run": [
+                        {"passed": 2, "total": 2, "pass_rate": 1.0},
+                        {"passed": 2, "total": 2, "pass_rate": 1.0},
+                    ],
+                },
+            },
+            "case-two": {
+                "with_skill": {
+                    "passed": 0, "failed": 4,
+                    "per_run": [
+                        {"passed": 0, "total": 2, "pass_rate": 0.0},
+                        {"passed": 0, "total": 2, "pass_rate": 0.0},
+                    ],
+                },
+            },
+        },
+    }
+
+    text = report.render(benchmark, "iteration-1")
+
+    assert "±0.5000" not in text
+    assert "pass_rate ±0.0000" in text
+
+
+def test_delta_caption_omits_spread_with_only_one_run_an_arm():
+    text = report.render(BENCHMARK, "iteration-1")
+    assert "Run-to-run spread" not in text
+
+
 def test_the_per_check_table_tracks_each_clause_across_arms():
     with_checks = {
         **BENCHMARK,
@@ -217,6 +436,95 @@ def test_the_per_check_table_tracks_each_clause_across_arms():
 
 def test_a_benchmark_recorded_before_checks_gets_no_per_check_section():
     assert "## Per check" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_a_regression_is_listed_with_raw_fractions():
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 0, "failed": 3,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 0, "total": 3},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 1, "failed": 2,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 1, "total": 3},
+                    ],
+                },
+            },
+        },
+    }
+
+    text = report.render(benchmark, "iteration-1")
+
+    assert "## Regressions and gains" in text
+    assert "with_skill scored below baseline:" in text
+    assert "- `happy-path` — Output includes: foo: 0/3 vs 1/3" in text
+
+
+def test_a_gain_is_listed_under_its_own_heading():
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 3, "failed": 0,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 3, "total": 3},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 1, "failed": 2,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 1, "total": 3},
+                    ],
+                },
+            },
+        },
+    }
+
+    text = report.render(benchmark, "iteration-1")
+
+    assert "with_skill scored above baseline:" in text
+    assert "- `happy-path` — Output includes: foo: 3/3 vs 1/3" in text
+    assert "scored below baseline" not in text
+
+
+def test_equal_fractions_are_not_a_regression_or_a_gain():
+    benchmark = {
+        **BENCHMARK,
+        "cases": {
+            "happy-path": {
+                "with_skill": {
+                    "passed": 2, "failed": 1,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 2, "total": 3},
+                    ],
+                },
+                "without_skill": {
+                    "passed": 2, "failed": 1,
+                    "checks": [
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 2, "total": 3},
+                    ],
+                },
+            },
+        },
+    }
+
+    assert "## Regressions and gains" not in report.render(benchmark, "iteration-1")
+
+
+def test_no_regressions_section_without_a_baseline():
+    benchmark = {**BENCHMARK, "baseline": None}
+    assert "## Regressions and gains" not in report.render(benchmark, "iteration-1")
+
+
+def test_no_regressions_section_when_neither_arm_has_checks():
+    assert "## Regressions and gains" not in report.render(BENCHMARK, "iteration-1")
 
 
 def test_two_checks_sharing_a_text_get_their_own_rows():

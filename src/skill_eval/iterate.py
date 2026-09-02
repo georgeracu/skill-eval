@@ -22,10 +22,21 @@ printed and not derivable from any name until every verdict is in.
 import json
 import secrets
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from random import Random
 
-from . import SkillEvalError, benchmark, grade, judge, provenance, report, runner, workspace
+from . import (
+    SkillEvalError,
+    benchmark,
+    evalpack,
+    grade,
+    judge,
+    provenance,
+    report,
+    runner,
+    workspace,
+)
 from .adapters import DEFAULT_TIMEOUT, Adapter
 
 BASELINES = ("none", "snapshot")
@@ -43,6 +54,7 @@ class Outcome:
     iteration_dir: Path
     results_path: Path
     benchmark: dict
+    summary_path: Path | None = None
     degraded: list[str] = field(default_factory=list)
     judge_failures: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
@@ -119,7 +131,51 @@ def judging_pairs(arms: dict[str, str], configs: list[str]) -> list[tuple[str, .
     return [tuple(pair) for pair in zip(*(by_config[config] for config in configs), strict=True)]
 
 
-def resolve_state(iteration_dir: Path, seed: str | None, runs: int) -> str:
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def read_state(iteration_dir: Path) -> dict:
+    path = iteration_dir / STATE
+    if not path.is_file():
+        return {}
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def compute_input_hashes(skill: Path, snapshot: Path) -> dict[str, str]:
+    """The hashes that decide whether an iteration is being resumed on the terms
+    it started on: the eval pack that scored it, the bundle that was staged for
+    the with-skill arm, and -- when one exists -- the snapshot staged as the
+    baseline. Content-only, so a checkout on a different machine or a fresh clone
+    hashes the same as the one an iteration actually ran against.
+    """
+    hashes = {
+        "pack": workspace.hash_file(evalpack.pack_path(skill)),
+        "bundle": workspace.hash_tree(skill),
+    }
+    if snapshot.is_dir():
+        hashes["snapshot"] = workspace.hash_tree(snapshot)
+    return hashes
+
+
+def _drifted_inputs(recorded: dict, current: dict) -> list[str]:
+    names = set(recorded) | set(current)
+    return sorted(name for name in names if recorded.get(name) != current.get(name))
+
+
+def resolve_state(
+    iteration_dir: Path,
+    seed: str | None,
+    runs: int,
+    input_hashes: dict[str, str],
+    *,
+    allow_input_drift: bool = False,
+    clock=_now,
+) -> str:
     """The seed this iteration draws from, minted once and reused on resume.
 
     A resumed call that minted a fresh one published a seed that reproduced none of
@@ -132,15 +188,21 @@ def resolve_state(iteration_dir: Path, seed: str | None, runs: int) -> str:
     manifest, and left the old one in place describing runs that no longer matched it
     -- and the next resume at the original count skipped the case as finished and
     scored it against that stale manifest.
+
+    ``started_at`` is minted alongside the seed, on the same terms: written once, at
+    the call that first creates the state, and left untouched by every resume after
+    it. ``clock`` exists so a test can freeze it rather than asserting against the
+    wall clock.
+
+    ``input_hashes`` is minted the same way and then checked on every later call: a
+    pack extended after this iteration started, a bundle edited mid-run, or a
+    snapshot mutated after it was staged all make the runs already on disk describe
+    something other than what a resumed call would score. Refusing is the default;
+    ``allow_input_drift`` permits a deliberate resume anyway, and the drifted names
+    are recorded in the state so the override itself is on the record.
     """
     path = iteration_dir / STATE
-    state = {}
-    if path.is_file():
-        try:
-            parsed = json.loads(path.read_text(encoding="utf-8"))
-            state = parsed if isinstance(parsed, dict) else {}
-        except (OSError, json.JSONDecodeError):
-            state = {}
+    state = read_state(iteration_dir)
     recorded = state.get("seed")
     recorded_runs = state.get("runs")
     if isinstance(recorded, str) and recorded:
@@ -155,9 +217,36 @@ def resolve_state(iteration_dir: Path, seed: str | None, runs: int) -> str:
                 f"with --runs {runs} would assign the arms differently from the runs "
                 "already on disk. Finish it as it started, or start a new iteration"
             )
+        recorded_hashes = state.get("input_hashes")
+        if isinstance(recorded_hashes, dict):
+            drifted = _drifted_inputs(recorded_hashes, input_hashes)
+            if drifted:
+                if not allow_input_drift:
+                    raise IterateError(
+                        f"{iteration_dir.name} started against a different version of: "
+                        f"{', '.join(drifted)}; resuming would score some runs under one "
+                        "version and some under another. Pass --allow-input-drift to "
+                        "resume anyway, or start a new iteration"
+                    )
+                already = set(state.get("input_drift_allowed") or [])
+                if not already.issuperset(drifted):
+                    state["input_drift_allowed"] = sorted(already | set(drifted))
+                    path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
         return recorded
     chosen = seed or secrets.token_hex(8)
-    path.write_text(json.dumps({"seed": chosen, "runs": runs}, indent=2) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "seed": chosen,
+                "runs": runs,
+                "started_at": clock(),
+                "input_hashes": input_hashes,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     return chosen
 
 
@@ -175,6 +264,9 @@ def run_iteration(
     runs: int = 1,
     seed: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT,
+    note: str | None = None,
+    allow_input_drift: bool = False,
+    clock=_now,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
@@ -198,7 +290,11 @@ def run_iteration(
     number = iteration if iteration is not None else workspace.next_iteration(workspace_dir)
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
-    seed = resolve_state(iteration_dir, seed, runs)
+    workspace.record_note(iteration_dir, note)
+    input_hashes = compute_input_hashes(skill, snapshot)
+    seed = resolve_state(
+        iteration_dir, seed, runs, input_hashes, allow_input_drift=allow_input_drift, clock=clock
+    )
     arms_rng, labels_rng = streams(seed)
 
     judge_failures, skipped = [], []
@@ -233,6 +329,7 @@ def run_iteration(
 
     result = benchmark.aggregate(iteration_dir)
     degraded = degraded_cases(iteration_dir)
+    final_state = read_state(iteration_dir)
     result["provenance"] = provenance.assemble(
         adapter,
         iteration_dir,
@@ -245,14 +342,22 @@ def run_iteration(
         cases_degraded=degraded,
         judge_failures=judge_failures,
         runs_per_arm=runs,
+        started_at=final_state.get("started_at") or "unknown",
+        input_hashes=final_state.get("input_hashes") or input_hashes,
+        input_drift_allowed=final_state.get("input_drift_allowed") or [],
     )
+    recorded_note = workspace.read_note(iteration_dir)
+    if recorded_note:
+        result["note"] = recorded_note
     benchmark.write(iteration_dir, result)
     results_path = report.write_results(skill, iteration_dir.name, result)
+    summary_path = report.write_summary(skill, iteration_dir.name, result)
 
     return Outcome(
         iteration_dir=iteration_dir,
         results_path=results_path,
         benchmark=result,
+        summary_path=summary_path,
         degraded=degraded,
         judge_failures=judge_failures,
         skipped=skipped,

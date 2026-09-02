@@ -5,10 +5,12 @@ coverage that produced it is unreadable six months later and uncomparable
 between two people.
 """
 
+import json
+import statistics
 from pathlib import Path
 
 from . import SkillEvalError
-from .benchmark import METRICS
+from .benchmark import CONFIGS, METRICS
 
 RESULTS_DIR = Path("evals") / "results"
 
@@ -24,24 +26,49 @@ PROVENANCE_ORDER = (
     "runner_model_requested",
     "judge_model",
     "judge_model_requested",
+    "judge_tokens",
     "sandbox",
     "network_isolated",
     "seed",
+    "pack_hash",
+    "bundle_hash",
+    "snapshot_hash",
+    "input_drift_allowed",
     "cases_total",
     "cases_included",
     "cases_degraded",
     "judge_failures",
+    "label_pass_rates",
 )
+
+RESULTS_EXCLUDED = frozenset({"started_at"})
+"""Fields recorded in provenance but kept out of the committed results file.
+``started_at`` is workspace record-keeping, not part of what a reader compares
+between iterations, and rendering it would break the byte-stability a re-render
+of the same benchmark is expected to hold."""
 
 
 def render(benchmark: dict, iteration_name: str) -> str:
     lines = [f"# Eval results — {iteration_name}", ""]
+    lines += _hypothesis(benchmark.get("note"))
     lines += _provenance(benchmark.get("provenance"))
     lines += _summary(benchmark)
+    lines += _regressions(benchmark)
     lines += _per_case(benchmark)
     lines += _per_check(benchmark)
     lines += _incomplete(benchmark)
     return "\n".join(lines)
+
+
+def _hypothesis(note: object) -> list[str]:
+    """What this iteration is testing, when the operator said so at iterate time.
+
+    There is nothing in the workspace or the record that already answers this --
+    the seed, the model, the pack hash all say how the iteration ran, not why it was
+    run -- so it is an optional free-text note rather than something derived."""
+    if not isinstance(note, str) or not note.strip():
+        return []
+    return [f"**What this iteration tests:** {note.strip()}", ""]
 
 
 def write(benchmark: dict, iteration_name: str, out_path: Path) -> Path:
@@ -54,14 +81,16 @@ def results_path(skill: Path, iteration_name: str) -> Path:
     return skill / RESULTS_DIR / f"{iteration_name}.md"
 
 
-def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
-    """The harness's only write path into the target skill.
+def summary_path(skill: Path, iteration_name: str) -> Path:
+    return skill / RESULTS_DIR / f"{iteration_name}.json"
 
-    Everything else the harness produces lands in the sibling workspace. The target
-    is someone's source tree and the proposed change to it is a human action at a
-    gate, so the writer resolves the path and refuses anything that is not a file
-    directly under ``evals/results/`` -- including the case where that directory is
-    a link out of the skill entirely.
+
+def _resolve_write_path(skill: Path, iteration_name: str, suffix: str) -> Path:
+    """The one write path into the target skill, shared by every writer that lands
+    in ``evals/results/``. The target is someone's source tree and the proposed
+    change to it is a human action at a gate, so this refuses anything that is not
+    a file directly under ``evals/results/`` -- including the case where that
+    directory is a link out of the skill entirely.
     """
     allowed = (skill / RESULTS_DIR).resolve()
     if not allowed.is_relative_to(skill.resolve()):
@@ -69,12 +98,62 @@ def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
     for part in (skill / RESULTS_DIR, skill / RESULTS_DIR.parent):
         if part.exists() and not part.is_dir():
             raise SkillEvalError(f"{part} is not a directory; refusing to write")
-    path = results_path(skill, iteration_name)
+    path = skill / RESULTS_DIR / f"{iteration_name}{suffix}"
     if path.parent.exists() and path.resolve().parent != allowed:
         raise SkillEvalError(f"refusing to write outside {allowed}")
-    if path.name != f"{iteration_name}.md" or "/" in iteration_name:
+    if path.name != f"{iteration_name}{suffix}" or "/" in iteration_name:
         raise SkillEvalError(f"{iteration_name!r} is not an iteration name")
+    return path
+
+
+def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
+    """The harness's only write path into the target skill's committed prose.
+
+    Everything else the harness produces lands in the sibling workspace.
+    """
+    path = _resolve_write_path(skill, iteration_name, ".md")
     return write(benchmark, iteration_name, path)
+
+
+def summary_slice(benchmark: dict, iteration_name: str) -> dict:
+    """The run_summary and per-check numbers, and nothing built to render a trend
+    from them -- committing the honest slice is the whole job. Comparability is
+    keyed on the pack hash and the baseline arm: either changing means a later
+    reader is comparing two different experiments, so both travel with the slice
+    rather than being left for the reader to notice missing.
+    """
+    provenance = benchmark.get("provenance") or {}
+    cases = {
+        case_name: {
+            config: {
+                "passed": run.get("passed"),
+                "failed": run.get("failed"),
+                "total": run.get("total"),
+                "pass_rate": run.get("pass_rate"),
+                "checks": run.get("checks", []),
+            }
+            for config, run in runs.items()
+        }
+        for case_name, runs in benchmark.get("cases", {}).items()
+    }
+    return {
+        "iteration": iteration_name,
+        "pack_hash": provenance.get("pack_hash"),
+        "baseline": benchmark.get("baseline"),
+        "run_summary": benchmark.get("run_summary", {}),
+        "cases": cases,
+        "cases_incomplete": benchmark.get("cases_incomplete", []),
+    }
+
+
+def write_summary(skill: Path, iteration_name: str, benchmark: dict) -> Path:
+    """``iteration-N.json`` beside ``iteration-N.md`` -- the same write path, the
+    same target, the same gate; only the shape of what lands there differs."""
+    path = _resolve_write_path(skill, iteration_name, ".json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(summary_slice(benchmark, iteration_name), indent=2) + "\n"
+    path.write_text(payload, encoding="utf-8")
+    return path
 
 
 def _provenance(provenance: dict | None) -> list[str]:
@@ -83,24 +162,34 @@ def _provenance(provenance: dict | None) -> list[str]:
         return lines + ["No provenance was recorded for this iteration.", ""]
     lines += ["| Field | Value |", "| --- | --- |"]
     ordered = [k for k in PROVENANCE_ORDER if k in provenance]
-    ordered += [k for k in provenance if k not in PROVENANCE_ORDER]
+    ordered += [k for k in provenance if k not in PROVENANCE_ORDER and k not in RESULTS_EXCLUDED]
     for field in ordered:
         lines.append(f"| {field} | {_cell(provenance[field])} |")
     return lines + [""]
 
 
+CELL_FORMAT = {"tokens": ",.0f"}
+"""Tokens are whole by nature; printing a stat block's raw round(...,4) mean shows
+four decimal places of precision the count never had. Pass rate and time keep
+their own formatting -- a ratio and a duration are meaningfully fractional."""
+
+
 def _summary(benchmark: dict) -> list[str]:
     summary = benchmark["run_summary"]
     baseline = benchmark.get("baseline")
-    lines = ["## Summary", "", "| Configuration | Pass rate | Time (s) | Tokens |",
-             "| --- | --- | --- | --- |"]
+    lines = ["## Summary", ""]
+    if "old_skill" in summary:
+        lines += [
+            "_old_skill is the snapshot taken before the last accepted diff._", "",
+        ]
+    lines += ["| Configuration | Pass rate | Time (s) | Tokens |", "| --- | --- | --- | --- |"]
     for config, stats in summary.items():
         if config == "delta":
             continue
         cells = []
         for metric in METRICS:
             block = stats.get(metric)
-            cells.append(f"{block['mean']} (±{block['stddev']}, n={block['n']})" if block else "—")
+            cells.append(_stat_cell(block, metric) if block else "—")
         lines.append(f"| {config} | {cells[0]} | {cells[1]} | {cells[2]} |")
 
     delta = summary.get("delta")
@@ -109,19 +198,127 @@ def _summary(benchmark: dict) -> list[str]:
             f"{metric} {value:{DELTA_FORMAT.get(metric, DEFAULT_FORMAT)}}"
             for metric, value in delta.items()
         )
-        lines += ["", f"**Delta (with_skill − {baseline}):** {rendered}"]
+        caption = _delta_caption(benchmark)
+        lines += ["", f"**Delta (with_skill − {baseline}):** {rendered}", "", caption]
     return lines + [""]
+
+
+def _stat_cell(block: dict, metric: str) -> str:
+    fmt = CELL_FORMAT.get(metric)
+    mean = f"{block['mean']:{fmt}}" if fmt else block["mean"]
+    stddev = f"{block['stddev']:{fmt}}" if fmt else block["stddev"]
+    return f"{mean} (±{stddev}, n={block['n']})"
+
+
+def _delta_caption(benchmark: dict) -> str:
+    """What the delta above can and cannot resolve, stated beside it rather than
+    as a confidence interval: three case-level pairs cannot reach significance by a
+    sign test, and pooling to nine treats runs within a case as independent when
+    they are not. What is honest instead is the sample it rests on, and -- when the
+    record carries more than one run of an arm -- the spread already visible in
+    runs of identical content, which is what an A/A pack measures on purpose."""
+    cases = benchmark.get("cases") or {}
+    n_cases = len(cases)
+    run_lengths = [
+        len(run["per_run"])
+        for case in cases.values()
+        for run in case.values()
+        if run.get("per_run")
+    ]
+    n_runs = max(run_lengths, default=1)
+    framing = (
+        f"measured over {n_cases} case{'' if n_cases == 1 else 's'} "
+        f"× {n_runs} run{'' if n_runs == 1 else 's'}"
+    )
+    spread = _run_to_run_spread(benchmark)
+    if spread is None:
+        return f"*{framing}.*"
+    return (
+        f"*{framing}. Run-to-run spread observed this iteration on identical content "
+        f"(same arm, repeated): pass_rate ±{spread:.4f} -- see the A/A recipe in "
+        "WORKFLOW.md to measure your own pack's floor.*"
+    )
+
+
+def _run_to_run_spread(benchmark: dict) -> float | None:
+    """The largest run-to-run spread seen within any one case's one arm.
+
+    Pooled across cases this conflates two different things: how much a single
+    case's repeated runs wobble on identical content, and how much cases differ
+    from each other in difficulty. Two perfectly reproducible cases -- one that
+    always scores 1.0, one that always scores 0.0 -- pool to a spread of 0.5 with
+    zero actual run-to-run noise in either, which is exactly the number this
+    caption exists to keep an operator from mistaking for the floor. Computed per
+    case per arm instead, and only the largest reported, since a mixed set of
+    cases only some of which repeat is still bounded by whichever one wobbles most.
+    """
+    cases = benchmark.get("cases") or {}
+    spreads = []
+    for config in ("with_skill", benchmark.get("baseline")):
+        if not config:
+            continue
+        for case in cases.values():
+            values = [entry["pass_rate"] for entry in (case.get(config, {}).get("per_run") or [])]
+            if len(values) > 1:
+                spreads.append(statistics.pstdev(values))
+    return round(max(spreads), 4) if spreads else None
+
+
+def _regressions(benchmark: dict) -> list[str]:
+    """Whether this change hurt anything, read straight off the checks rather than
+    a seventeen-row scan. Raw fractions rather than a threshold, because a one-run
+    gap at n=3 is noise and the fraction says so on its own -- a threshold would
+    only give the line a confidence it cannot back."""
+    baseline = benchmark.get("baseline")
+    if not baseline:
+        return []
+    regressions: list[str] = []
+    gains: list[str] = []
+    for case_name, runs in benchmark.get("cases", {}).items():
+        skill_checks = runs.get("with_skill", {}).get("checks")
+        base_checks = runs.get(baseline, {}).get("checks")
+        if not skill_checks or not base_checks:
+            continue
+        base_by_key = {(c["text"], c["occurrence"]): c for c in base_checks}
+        for check in skill_checks:
+            base = base_by_key.get((check["text"], check["occurrence"]))
+            if base is None:
+                continue
+            compare = check["passed"] * base["total"] - base["passed"] * check["total"]
+            if compare == 0:
+                continue
+            line = (
+                f"- `{case_name}` — {_cell(check['text'])}: "
+                f"{check['passed']}/{check['total']} vs {base['passed']}/{base['total']}"
+            )
+            (regressions if compare < 0 else gains).append(line)
+    if not regressions and not gains:
+        return []
+    lines = ["## Regressions and gains", ""]
+    if regressions:
+        lines += ["with_skill scored below baseline:", ""] + regressions + [""]
+    if gains:
+        lines += ["with_skill scored above baseline:", ""] + gains + [""]
+    return lines
 
 
 def _per_case(benchmark: dict) -> list[str]:
     lines = ["## Per case", "", "| Case | Configuration | Passed | Failed | Runs |",
              "| --- | --- | --- | --- | --- |"]
     for case_name, runs in benchmark["cases"].items():
-        for config, run in runs.items():
+        for config in _ordered_configs(runs):
+            run = runs[config]
             lines.append(
                 f"| {case_name} | {config} | {run['passed']} | {run['failed']} | {_runs(run)} |"
             )
     return lines + [""]
+
+
+def _ordered_configs(configs) -> list[str]:
+    """``with_skill`` before the baseline, every time -- a case's own dict order
+    follows whichever run happened to be first in its manifest, and that flips
+    between cases, which read as the table losing its own convention row to row."""
+    return [c for c in CONFIGS if c in configs] + [c for c in configs if c not in CONFIGS]
 
 
 def _runs(run: dict) -> str:
@@ -162,9 +359,10 @@ def _per_check(benchmark: dict) -> list[str]:
             cases[case_name] = arms
     if not cases:
         return []
-    configs: list[str] = []
+    seen: list[str] = []
     for arms in cases.values():
-        configs += [config for config in arms if config not in configs]
+        seen += [config for config in arms if config not in seen]
+    configs = _ordered_configs(seen)
     lines = ["## Per check", "", "| Case | Check | " + " | ".join(configs) + " |",
              "| --- | --- |" + " --- |" * len(configs)]
     for case_name, arms in cases.items():
@@ -195,7 +393,16 @@ def _cell(value) -> str:
     markdown table silently splits the row."""
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, dict):
+        rendered = ", ".join(f"{k}: {_stat(v)}" for k, v in value.items())
+        return rendered if value else "none"
     if isinstance(value, list):
         rendered = ", ".join(_cell(v) for v in value)
         return rendered if value else "none"
     return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+def _stat(value) -> str:
+    if isinstance(value, dict) and "pass_rate" in value:
+        return f"{value['pass_rate']} ({value.get('passed')}/{value.get('total')})"
+    return _cell(value)
