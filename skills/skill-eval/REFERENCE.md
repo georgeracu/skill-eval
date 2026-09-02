@@ -16,9 +16,12 @@ is right and this file is a bug.
 | `skill-eval doctor [--model <model>] [--bare]` | Checks the runtime: binary, version, authentication, response shape |
 
 `iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--bare`,
-`--judge-model`, `--timeout <seconds>`, `--seed` and `--note`. `--note` records what the
-iteration is testing, in the operator's own words, and renders it near the top of the
-results file when given. `--bare` runs both arms with no
+`--judge-model`, `--timeout <seconds>`, `--seed`, `--note` and `--allow-input-drift`.
+`--note` records what the iteration is testing, in the operator's own words, and renders
+it near the top of the results file when given. Resuming `--iteration N` hashes the eval
+pack, the staged bundle and, on `--baseline snapshot`, the snapshot, and refuses when any
+of them has drifted since the iteration started; `--allow-input-drift` permits the resume
+anyway and the override is recorded in provenance. `--bare` runs both arms with no
 user-level context reaching them, which removes an ambient skill conflict rather than
 resolving it: it needs an API key, because bare mode never reads OAuth or the keychain, and
 the provenance block records `sandbox` as bare, because those numbers are not comparable
@@ -393,10 +396,17 @@ Printed above the table in the results file:
   "runner_model_requested": "sonnet",
   "judge_model": ["claude-sonnet-5"],
   "judge_model_requested": "sonnet",
+  "judge_tokens": 4620,
+  "label_pass_rates": {"A": {"passed": 5, "total": 9, "pass_rate": 0.5556},
+                        "B": {"passed": 3, "total": 9, "pass_rate": 0.3333}},
   "sandbox": "tmpdir + acceptEdits",
   "network_isolated": false,
   "seed": "9f2c1ab4de705613",
   "runs_per_arm": 1,
+  "started_at": "2026-08-30T09:14:02.118301+00:00",
+  "pack_hash": "b3c2...",
+  "bundle_hash": "7fa1...",
+  "input_drift_allowed": [],
   "cases_total": 3,
   "cases_included": 3,
   "cases_degraded": [],
@@ -410,7 +420,16 @@ records the resolved id rather than the canonical one, because the canonical for
 context-window variant and two runs on different context windows would otherwise carry
 identical provenance and different scores. `sandbox` names the mechanism rather than
 asserting isolation, and `network_isolated` is stated rather than implied, because it is
-always `false`.
+always `false`. `judge_tokens` sums every judging call's tokens across the iteration,
+including a retried call; dollar figures stay in the workspace. `label_pass_rates` tallies
+pass rate by the judge's own A/B label across every run judged, as a canary for a residual
+label preference the randomisation does not average away at this sample size. `pack_hash`
+and `bundle_hash` -- and `snapshot_hash` on `--baseline snapshot` -- are content-only hashes
+of the eval pack, the staged bundle and the snapshot, checked on every resume;
+`input_drift_allowed` names whichever of them was let through via `--allow-input-drift`,
+empty when none was. `started_at` is minted once, when the iteration first starts, and is
+excluded from the rendered results file so a re-render of the same benchmark stays
+byte-stable.
 
 ### feedback.json
 

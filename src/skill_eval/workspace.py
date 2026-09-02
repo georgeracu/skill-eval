@@ -8,6 +8,7 @@ tell is whether that skill is the current one or the snapshot it is being
 compared against, which is why staging normalises the name and the timestamps.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -127,6 +128,49 @@ def assign_arms(configs: list[str], rng: Random, runs: int = 1) -> dict[str, str
     shuffled = list(configs) * runs
     rng.shuffle(shuffled)
     return {f"{RUN_PREFIX}{index}": config for index, config in enumerate(shuffled, start=1)}
+
+
+def hash_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def hash_tree(root: Path) -> str:
+    """Content-only hash of a directory tree: sorted relative paths and file
+    bytes, nothing else. Mtimes and permissions never enter it, so a checkout
+    freshly cloned or freshly touched hashes the same as the one it was copied
+    from. Excludes the pack directory at the tree's own root the same way staging
+    does, since staging never sees it either -- hashing it in would make editing
+    the eval pack read as a drift in the bundle it is meant to be independent of.
+    """
+    digest = hashlib.sha256()
+    for relative in sorted(_tree_files(root)):
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update((root / relative).read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _tree_files(root: Path) -> list[str]:
+    """Every regular file under ``root``, relative and as a plain string.
+
+    Symlinks are skipped rather than hashed by target or dereferenced: a staged
+    bundle preserves them as links, so hashing their target would drift the same
+    tree read from two different checkouts, and dereferencing would hash content
+    the bundle itself never carries."""
+    ignore = _ignore_pack(root)
+    found = []
+    for parent, dirs, names in os.walk(root, followlinks=False):
+        skip = ignore(parent, dirs + names)
+        dirs[:] = [d for d in dirs if d not in skip]
+        for name in names:
+            if name in skip:
+                continue
+            path = Path(parent) / name
+            if path.is_symlink() or not path.is_file():
+                continue
+            found.append(str(path.relative_to(root)))
+    return found
 
 
 @dataclass(frozen=True)

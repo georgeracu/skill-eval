@@ -83,6 +83,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="what this iteration is testing, in your own words; recorded and rendered "
         "in the results file when given",
     )
+    loop.add_argument(
+        "--allow-input-drift",
+        dest="allow_input_drift",
+        action="store_true",
+        help="permit resuming an iteration whose eval pack, skill bundle or snapshot has "
+        "changed since it started; the drift is named in the refusal and, with this flag, "
+        "recorded in provenance instead",
+    )
     loop.set_defaults(handler=_iterate)
 
     snap = commands.add_parser(
@@ -154,6 +162,7 @@ def _iterate(args: argparse.Namespace) -> int:
         seed=args.seed,
         timeout_seconds=args.timeout,
         note=args.note,
+        allow_input_drift=args.allow_input_drift,
     )
     print(json.dumps({
         "iteration": outcome.iteration_dir.name,

@@ -236,11 +236,86 @@ def test_the_published_seed_reproduces_the_arms_across_a_resume(tmp_path):
     }
 
 
+def test_input_hashes_are_recorded_in_provenance(tmp_path):
+    _, _, outcome = run(tmp_path)
+    prov = outcome.benchmark["provenance"]
+
+    assert prov["pack_hash"]
+    assert prov["bundle_hash"]
+    assert "snapshot_hash" not in prov
+    assert prov["input_drift_allowed"] == []
+
+
+def test_a_resume_after_the_pack_changed_is_refused(tmp_path):
+    target = make_workspace(tmp_path)
+    skill, space = target
+    run(tmp_path, target=target)
+    pack_path = skill / "evals" / "evals.json"
+    pack_path.write_text(pack_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+
+    with pytest.raises(iterate.IterateError, match="pack"):
+        run(tmp_path, target=target, iteration=1)
+
+
+def test_a_resume_after_the_bundle_changed_is_refused(tmp_path):
+    target = make_workspace(tmp_path)
+    skill, space = target
+    run(tmp_path, target=target)
+    (skill / "SKILL.md").write_text("# example-formatter, changed\n", encoding="utf-8")
+
+    with pytest.raises(iterate.IterateError, match="bundle"):
+        run(tmp_path, target=target, iteration=1)
+
+
+def test_a_resume_after_the_snapshot_changed_since_it_was_taken_is_refused(tmp_path):
+    skill, space = make_workspace(tmp_path)
+    workspace.snapshot(skill, space)
+    run(tmp_path, target=(skill, space), baseline="snapshot")
+    (workspace.snapshot_path(space) / "SKILL.md").write_text("# mutated\n", encoding="utf-8")
+
+    with pytest.raises(iterate.IterateError, match="snapshot"):
+        run(tmp_path, target=(skill, space), baseline="snapshot", iteration=1)
+
+
+def test_a_resume_after_drift_is_permitted_with_the_override(tmp_path):
+    target = make_workspace(tmp_path)
+    skill, space = target
+    run(tmp_path, target=target)
+    (skill / "SKILL.md").write_text("# example-formatter, changed\n", encoding="utf-8")
+
+    _, _, outcome = run(tmp_path, target=target, iteration=1, allow_input_drift=True)
+
+    assert outcome.benchmark["provenance"]["input_drift_allowed"] == ["bundle"]
+
+
+def test_the_override_fact_is_stable_across_a_further_resume(tmp_path):
+    target = make_workspace(tmp_path)
+    skill, space = target
+    run(tmp_path, target=target)
+    (skill / "SKILL.md").write_text("# example-formatter, changed\n", encoding="utf-8")
+    run(tmp_path, target=target, iteration=1, allow_input_drift=True)
+
+    _, _, outcome = run(tmp_path, target=target, iteration=1, allow_input_drift=True)
+
+    assert outcome.benchmark["provenance"]["input_drift_allowed"] == ["bundle"]
+
+
+def test_no_drift_is_reported_when_nothing_changed_between_calls(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)
+
+    _, _, outcome = run(tmp_path, target=target, iteration=1)
+
+    assert outcome.benchmark["provenance"]["input_drift_allowed"] == []
+
+
 def test_resolve_state_mints_started_at_from_the_injected_clock(tmp_path):
     iteration_dir = tmp_path / "iteration-1"
     iteration_dir.mkdir()
 
-    iterate.resolve_state(iteration_dir, "fixed", 1, clock=lambda: "2026-06-01T00:00:00+00:00")
+    iterate.resolve_state(
+        iteration_dir, "fixed", 1, {}, clock=lambda: "2026-06-01T00:00:00+00:00"
+    )
 
     state = iterate.read_state(iteration_dir)
     assert state["started_at"] == "2026-06-01T00:00:00+00:00"

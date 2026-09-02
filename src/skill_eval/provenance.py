@@ -122,9 +122,12 @@ def assemble(
     judge_failures: list[str],
     runs_per_arm: int = 1,
     started_at: str = "unknown",
+    input_hashes: dict[str, str] | None = None,
+    input_drift_allowed: list[str] | None = None,
 ) -> dict:
     models, canonical = observed_models(iteration_dir)
-    return {
+    hashes = input_hashes or {}
+    result = {
         "harness_version": __version__,
         "adapter": adapter.name,
         "runtime_version": _version(adapter),
@@ -141,11 +144,17 @@ def assemble(
         "seed": seed,
         "runs_per_arm": runs_per_arm,
         "started_at": started_at,
+        "pack_hash": hashes.get("pack"),
+        "bundle_hash": hashes.get("bundle"),
         "cases_total": cases_total,
         "cases_included": cases_included,
         "cases_degraded": sorted(cases_degraded),
         "judge_failures": sorted(judge_failures),
+        "input_drift_allowed": sorted(input_drift_allowed) if input_drift_allowed else [],
     }
+    if "snapshot" in hashes:
+        result["snapshot_hash"] = hashes["snapshot"]
+    return result
 
 
 def _version(adapter: Adapter) -> str:

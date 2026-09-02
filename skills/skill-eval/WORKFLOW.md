@@ -119,9 +119,12 @@ Read the JSON it prints:
   than restarts, so a partial iteration can be finished with the same command.
 
 `--iteration N` finishes an unfinished iteration; it does not re-open a published one.
-Pointing it at a completed iteration after extending the pack keeps the old seed, runs only
-the new cases, and overwrites `iteration-N.md` in the user's repository with a benchmark
-spanning two versions of the pack. Extending the pack means a new iteration number.
+It hashes the eval pack, the staged bundle and, on `--baseline snapshot`, the snapshot at
+the start of the call and compares them against what the iteration started against: if the
+pack was extended, the skill edited, or the snapshot mutated since, it refuses rather than
+running some cases against one version and the rest against another. `--allow-input-drift`
+permits a deliberate resume anyway, and the fact that it was needed is recorded in
+provenance. Extending the pack means a new iteration number.
 
 `--runs N` runs each arm N times per case and pools the case's assertions across them, which
 is the only thing that separates a real effect from one flaky run. It costs N times the

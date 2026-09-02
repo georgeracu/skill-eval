@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -440,6 +441,62 @@ def test_an_arm_assignment_can_repeat_each_configuration(tmp_path):
 def test_an_arm_assignment_needs_at_least_one_run(tmp_path):
     with pytest.raises(workspace.WorkspaceError):
         workspace.assign_arms(["with_skill", "without_skill"], Random(1), runs=0)
+
+
+def test_hash_tree_ignores_mtime(tmp_path):
+    tree = tmp_path / "skill"
+    (tree / "evals").mkdir(parents=True)
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    first = workspace.hash_tree(tree)
+
+    os.utime(tree / "SKILL.md", (0, 0))
+
+    assert workspace.hash_tree(tree) == first
+
+
+def test_hash_tree_changes_with_content(tmp_path):
+    tree = tmp_path / "skill"
+    tree.mkdir()
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    first = workspace.hash_tree(tree)
+
+    (tree / "SKILL.md").write_text("# y\n", encoding="utf-8")
+
+    assert workspace.hash_tree(tree) != first
+
+
+def test_hash_tree_excludes_the_pack_directory_at_the_root(tmp_path):
+    tree = tmp_path / "skill"
+    (tree / "evals").mkdir(parents=True)
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    before = workspace.hash_tree(tree)
+
+    (tree / "evals" / "evals.json").write_text("{}\n", encoding="utf-8")
+
+    assert workspace.hash_tree(tree) == before
+
+
+def test_hash_tree_does_not_ignore_a_nested_evals_directory(tmp_path):
+    """Only the pack at the bundle's own root is excluded; an unrelated evals/
+    deeper in the tree is part of the skill's content."""
+    tree = tmp_path / "skill"
+    (tree / "reference" / "evals").mkdir(parents=True)
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    before = workspace.hash_tree(tree)
+
+    (tree / "reference" / "evals" / "notes.md").write_text("x\n", encoding="utf-8")
+
+    assert workspace.hash_tree(tree) != before
+
+
+def test_hash_file_changes_with_content(tmp_path):
+    path = tmp_path / "evals.json"
+    path.write_text("{}\n", encoding="utf-8")
+    first = workspace.hash_file(path)
+
+    path.write_text('{"a": 1}\n', encoding="utf-8")
+
+    assert workspace.hash_file(path) != first
 
 
 def test_a_recorded_note_reads_back(tmp_path):
