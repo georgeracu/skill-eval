@@ -184,6 +184,28 @@ def test_an_adapter_that_crashes_fails_the_judgement(tmp_path):
     assert judgement.failure == "adapter: RuntimeError: no runtime"
 
 
+def test_an_adapter_error_escapes_the_judgement_rather_than_being_recorded(tmp_path):
+    """A missing judge runtime fails every remaining pair identically, so it is let
+    through the same way runner.execute lets it escape on the run side (#15) rather
+    than grinding out one judge_failure per pair for a harness that is not coming
+    back."""
+    from skill_eval.adapters import AdapterError
+
+    class Unreachable:
+        name = "unreachable"
+
+        def run(self, spec):
+            raise AdapterError("claude is not on PATH; run skill-eval doctor")
+
+    runs = {"run-1": make_run(tmp_path, "run-1", "a"), "run-2": make_run(tmp_path, "run-2", "b")}
+    with pytest.raises(AdapterError, match="not on PATH"):
+        judge.judge_case(
+            Unreachable(), CASE, runs, model="m", order={"run-1": "A", "run-2": "B"}
+        )
+
+    assert not (runs["run-1"].parent / judge.record_name(1)).exists()
+
+
 def test_the_grading_it_writes_has_the_shape_the_aggregate_reads(tmp_path):
     adapter = Replying(text='{"A": {"passed": true, "reasoning": "indented"}, '
                             '"B": {"passed": false, "reasoning": "not indented"}}')
@@ -243,6 +265,30 @@ def test_a_reply_with_no_verdict_in_it_is_asked_again_once(tmp_path):
     assert [call["failure"] is None for call in record["calls"]] == [False, True]
     assert record["calls"][0]["reply"] == UNREADABLE
     assert "reply" not in record["calls"][1]
+
+
+def test_an_adapter_error_on_the_retry_still_escapes_rather_than_being_swallowed(tmp_path):
+    """The retry wrapper only catches ``NoVerdict`` to ask again; an ``AdapterError``
+    raised on the second call must escape the same as one raised on the first, not be
+    caught by the ``except NoVerdict`` around the retry."""
+    from skill_eval.adapters import AdapterError
+
+    class UnreadableThenUnreachable(Replying):
+        def __init__(self):
+            super().__init__(text=UNREADABLE)
+            self.call_count = 0
+
+        def run(self, spec):
+            self.call_count += 1
+            if self.call_count == 1:
+                return super().run(spec)
+            raise AdapterError("claude is not on PATH; run skill-eval doctor")
+
+    runs = {"run-1": make_run(tmp_path, "run-1", "a"), "run-2": make_run(tmp_path, "run-2", "b")}
+    with pytest.raises(AdapterError, match="not on PATH"):
+        judge.judge_case(
+            UnreadableThenUnreachable(), CASE, runs, model="m", order={"run-1": "A", "run-2": "B"}
+        )
 
 
 def test_a_verdict_that_parsed_is_never_asked_again(tmp_path):
