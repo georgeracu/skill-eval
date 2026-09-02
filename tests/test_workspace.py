@@ -489,6 +489,50 @@ def test_hash_tree_does_not_ignore_a_nested_evals_directory(tmp_path):
     assert workspace.hash_tree(tree) != before
 
 
+def test_hash_tree_changes_when_a_symlinked_file_is_repointed(tmp_path):
+    tree = tmp_path / "skill"
+    tree.mkdir()
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    (tree / "a.txt").write_text("content A\n", encoding="utf-8")
+    (tree / "b.txt").write_text("content B\n", encoding="utf-8")
+    link = tree / "linked.txt"
+    link.symlink_to("a.txt")
+    first = workspace.hash_tree(tree)
+
+    link.unlink()
+    link.symlink_to("b.txt")
+
+    assert workspace.hash_tree(tree) != first
+
+
+def test_hash_tree_is_equal_for_two_trees_whose_symlinks_share_a_target(tmp_path):
+    for name in ("one", "two"):
+        tree = tmp_path / name
+        tree.mkdir()
+        (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+        (tree / "a.txt").write_text("content A\n", encoding="utf-8")
+        (tree / "linked.txt").symlink_to("a.txt")
+
+    assert workspace.hash_tree(tmp_path / "one") == workspace.hash_tree(tmp_path / "two")
+
+
+def test_hash_tree_changes_when_a_symlinked_directory_is_repointed(tmp_path):
+    tree = tmp_path / "skill"
+    (tree / "dir-a").mkdir(parents=True)
+    (tree / "dir-a" / "f.txt").write_text("a\n", encoding="utf-8")
+    (tree / "dir-b").mkdir(parents=True)
+    (tree / "dir-b" / "f.txt").write_text("b\n", encoding="utf-8")
+    (tree / "SKILL.md").write_text("# x\n", encoding="utf-8")
+    link = tree / "linked-dir"
+    link.symlink_to("dir-a")
+    first = workspace.hash_tree(tree)
+
+    link.unlink()
+    link.symlink_to("dir-b")
+
+    assert workspace.hash_tree(tree) != first
+
+
 def test_hash_file_changes_with_content(tmp_path):
     path = tmp_path / "evals.json"
     path.write_text("{}\n", encoding="utf-8")

@@ -135,39 +135,53 @@ def hash_file(path: Path) -> str:
 
 
 def hash_tree(root: Path) -> str:
-    """Content-only hash of a directory tree: sorted relative paths and file
-    bytes, nothing else. Mtimes and permissions never enter it, so a checkout
-    freshly cloned or freshly touched hashes the same as the one it was copied
-    from. Excludes the pack directory at the tree's own root the same way staging
-    does, since staging never sees it either -- hashing it in would make editing
-    the eval pack read as a drift in the bundle it is meant to be independent of.
+    """Content-only hash of a directory tree: sorted relative paths, file bytes
+    or link target, nothing else. Mtimes and permissions never enter it, so a
+    checkout freshly cloned or freshly touched hashes the same as the one it was
+    copied from. Excludes the pack directory at the tree's own root the same way
+    staging does, since staging never sees it either -- hashing it in would make
+    editing the eval pack read as a drift in the bundle it is meant to be
+    independent of.
+
+    A symlink is hashed by its own relative link target rather than dereferenced,
+    because ``build_sandbox`` stages one with ``shutil.copytree(symlinks=True)``:
+    the staged bundle carries the link, not whatever it happened to point at on
+    the machine that ran ``iterate``, and hashing the target's content would both
+    miss a repointed link and drift the same tree read from two checkouts whose
+    link targets exist on different paths.
     """
     digest = hashlib.sha256()
     for relative in sorted(_tree_files(root)):
+        path = root / relative
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
-        digest.update((root / relative).read_bytes())
+        if path.is_symlink():
+            digest.update(b"symlink:" + os.readlink(path).encode("utf-8"))
+        else:
+            digest.update(path.read_bytes())
         digest.update(b"\0")
     return digest.hexdigest()
 
 
 def _tree_files(root: Path) -> list[str]:
-    """Every regular file under ``root``, relative and as a plain string.
-
-    Symlinks are skipped rather than hashed by target or dereferenced: a staged
-    bundle preserves them as links, so hashing their target would drift the same
-    tree read from two different checkouts, and dereferencing would hash content
-    the bundle itself never carries."""
+    """Every regular file and symlink under ``root``, relative and as a plain
+    string. A symlinked directory is recorded as one entry, by its own path, and
+    not descended into -- ``os.walk(followlinks=False)`` already does not recurse
+    into it, matching a staged bundle, which carries it as a link rather than a
+    walked tree."""
     ignore = _ignore_pack(root)
     found = []
     for parent, dirs, names in os.walk(root, followlinks=False):
         skip = ignore(parent, dirs + names)
-        dirs[:] = [d for d in dirs if d not in skip]
+        linked_dirs = [d for d in dirs if d not in skip and (Path(parent) / d).is_symlink()]
+        for name in linked_dirs:
+            found.append(str((Path(parent) / name).relative_to(root)))
+        dirs[:] = [d for d in dirs if d not in skip and d not in linked_dirs]
         for name in names:
             if name in skip:
                 continue
             path = Path(parent) / name
-            if path.is_symlink() or not path.is_file():
+            if not path.is_symlink() and not path.is_file():
                 continue
             found.append(str(path.relative_to(root)))
     return found
