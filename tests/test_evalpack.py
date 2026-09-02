@@ -102,13 +102,6 @@ def test_backslash_separated_paths_are_refused(bad):
         evalpack.validate(pack(minimal_case(files=[bad])))
 
 
-def test_case_by_id_finds_and_refuses():
-    loaded = pack(minimal_case(id=3))
-    assert evalpack.case_by_id(loaded, 3)["prompt"] == "do the thing"
-    with pytest.raises(evalpack.EvalPackError, match="case id 9"):
-        evalpack.case_by_id(loaded, 9)
-
-
 def test_multi_line_assertions_are_refused():
     case = minimal_case(assertions={"must_include": ["line one\nline two"]})
     with pytest.raises(evalpack.EvalPackError, match="spans lines"):
@@ -141,6 +134,12 @@ def test_a_case_may_name_itself(tmp_path):
         {"id": 1, "slug": "release-note", "prompt": "p", "expected_output": "e"}
     ]}
     evalpack.validate(pack)
+
+
+def test_a_padded_slug_is_stored_trimmed():
+    case = minimal_case(slug="  release-note  ")
+    evalpack.validate(pack(case))
+    assert case["slug"] == "release-note"
 
 
 def test_a_slug_that_would_break_the_manifest_or_the_table_is_refused(tmp_path):

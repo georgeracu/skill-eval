@@ -29,19 +29,20 @@ so it needs an API key in the environment. That is a trade the operator makes:
 
 import json
 import os
-import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
+from .. import workspace
 from . import AdapterError, Check, Health, RunResult, RunSpec, allowlisted_env
+from ._shared import as_int as _int
+from ._shared import as_text as _text
+from ._shared import binary_check, probe, read_version, version_check
+from ._shared import capture as _shared_capture
 
 BINARY = "claude"
 PERMISSION_MODE = "acceptEdits"
 OUTPUT_FORMAT = "json"
-SKILLS_DIR = "skills"
 MANIFEST = Path(".claude-plugin") / "plugin.json"
-PROBE_PROMPT = "Reply with exactly the word: pong"
 
 ENV_NAMES = (
     "USER",
@@ -107,10 +108,7 @@ class ClaudeCodeAdapter:
         return f"tmpdir + {PERMISSION_MODE}" + (" + bare" if self.bare else "")
 
     def version(self) -> str | None:
-        completed = self._capture([self.binary, "--version"], timeout=30)
-        if completed is None or completed.returncode != 0:
-            return None
-        return completed.stdout.strip() or None
+        return read_version(self.binary, ENV_NAMES)
 
     def argv(self, spec: RunSpec) -> list[str]:
         argv = [
@@ -196,33 +194,15 @@ class ClaudeCodeAdapter:
         )
 
     def check(self, model: str | None = None) -> Health:
-        checks = [self._binary_check()]
+        checks = [binary_check(self.binary)]
         if not checks[0].ok:
             return Health(adapter=self.name, checks=checks)
-        checks.append(self._version_check())
+        checks.append(version_check(self.version()))
         checks.append(self._auth_check())
         checks.append(self._ambient_check())
         if model:
             checks.append(self._probe_check(model))
         return Health(adapter=self.name, checks=checks)
-
-    def _binary_check(self) -> Check:
-        """Reports the path with the home directory folded back to ``~``.
-
-        The standard installer puts the binary under the user's home, so the full
-        path carries the account name, and doctor output is the kind of thing that
-        gets pasted into an issue.
-        """
-        found = shutil.which(self.binary)
-        if found is None:
-            return Check("binary", False, f"{self.binary} is not on PATH")
-        return Check("binary", True, _tilde(found))
-
-    def _version_check(self) -> Check:
-        found = self.version()
-        if found is None:
-            return Check("version", False, "could not read the version")
-        return Check("version", True, found)
 
     def _auth_check(self) -> Check:
         """Reads whether the CLI is authenticated and nothing about who as.
@@ -282,11 +262,7 @@ class ClaudeCodeAdapter:
 
     def _probe_check(self, model: str) -> Check:
         """Spends one very small run to confirm the fields the harness reads exist."""
-        with tempfile.TemporaryDirectory(prefix="skill-eval-doctor-") as directory:
-            spec = RunSpec(
-                prompt=PROBE_PROMPT, cwd=Path(directory), model=model, timeout_seconds=180
-            )
-            result = self.run(spec)
+        result = probe(self.run, model, timeout=180)
         if not result.ok:
             return Check("structured output", False, result.failure or "probe failed")
         missing = [field for field in REQUIRED_FIELDS if field not in result.raw]
@@ -295,18 +271,7 @@ class ClaudeCodeAdapter:
         return Check("structured output", True, f"all fields present, model {result.model}")
 
     def _capture(self, argv: list[str], timeout: float):
-        try:
-            return subprocess.run(
-                argv,
-                env=allowlisted_env(ENV_NAMES),
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
+        return _shared_capture(argv, ENV_NAMES, timeout)
 
 
 def _payload(stdout: str) -> dict | None:
@@ -353,24 +318,6 @@ def _model(model_usage) -> tuple[str | None, str | None]:
     return resolved, canonical
 
 
-def _int(value) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return 0
-
-
-def _text(value) -> str:
-    if isinstance(value, bytes):
-        return value.decode("utf-8", errors="replace")
-    return value if isinstance(value, str) else ""
-
-
-def _tilde(path: str) -> str:
-    home = str(Path.home())
-    return f"~{path[len(home):]}" if path.startswith(home) else path
-
-
 def _write_plugin_manifest(spec: RunSpec) -> Path:
     """The manifest says the skill's name and its own version and nothing else.
 
@@ -379,10 +326,10 @@ def _write_plugin_manifest(spec: RunSpec) -> Path:
     it was being measured, and a run that knows it is being watched is not the run
     the benchmark is about.
     """
-    if spec.skill_dir is None or spec.skill_dir.parent.name != SKILLS_DIR:
+    if spec.skill_dir is None or spec.skill_dir.parent.name != workspace.BUNDLE_COLLECTION:
         raise AdapterError(
-            f"--plugin-dir needs the bundle staged at <root>/{SKILLS_DIR}/<name>, "
-            f"got {spec.skill_dir}"
+            f"--plugin-dir needs the bundle staged at "
+            f"<root>/{workspace.BUNDLE_COLLECTION}/<name>, got {spec.skill_dir}"
         )
     path = spec.skill_root / MANIFEST
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -54,17 +54,19 @@ model makes the runner model an environment artefact.
 """
 
 import json
-import shutil
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 
 from . import AdapterError, Check, Health, RunResult, RunSpec, allowlisted_env
+from ._shared import PROBE_PROMPT, binary_check, probe, read_version, version_check
+from ._shared import as_int as _int
+from ._shared import as_text as _text
+from ._shared import capture as _shared_capture
 
 BINARY = "pi"
 OUTPUT_MODE = "json"
-PROBE_PROMPT = "Reply with exactly the word: pong"
 
 INPUT_FIELDS = ("input", "cacheRead", "cacheWrite")
 """``input`` alone is the uncached remainder. A skill's whole cost is cached input --
@@ -169,10 +171,7 @@ class PiAdapter:
         return STAGING.format(path=spec.skill_dir) + spec.prompt
 
     def version(self) -> str | None:
-        completed = self._capture([self.binary, "--version"], timeout=30)
-        if completed is None or completed.returncode != 0:
-            return None
-        return completed.stdout.strip() or None
+        return read_version(self.binary, ENV_NAMES)
 
     def argv(self, spec: RunSpec) -> list[str]:
         """``-p`` with no argument reads the prompt from stdin (see ``run``).
@@ -274,29 +273,17 @@ class PiAdapter:
         )
 
     def check(self, model: str | None = None) -> Health:
-        checks = [self._binary_check()]
+        checks = [binary_check(self.binary)]
         if not checks[0].ok:
             return Health(adapter=self.name, checks=checks)
-        checks.append(self._version_check())
+        checks.append(version_check(self.version()))
         checks.append(self._ambient_check())
         if model:
-            probe = self._probe_check(model)
-            checks.append(probe)
-            if probe.ok:
+            probed = self._probe_check(model)
+            checks.append(probed)
+            if probed.ok:
                 checks.append(self._staging_check(model))
         return Health(adapter=self.name, checks=checks)
-
-    def _binary_check(self) -> Check:
-        found = shutil.which(self.binary)
-        if found is None:
-            return Check("binary", False, f"{self.binary} is not on PATH")
-        return Check("binary", True, _tilde(found))
-
-    def _version_check(self) -> Check:
-        found = self.version()
-        if found is None:
-            return Check("version", False, "could not read the version")
-        return Check("version", True, found)
 
     def _ambient_check(self) -> Check:
         """Always the same answer, and worth a line anyway.
@@ -307,11 +294,7 @@ class PiAdapter:
         return Check("ambient context", True, f"isolated by {' '.join(ISOLATION)}")
 
     def _probe_check(self, model: str) -> Check:
-        with tempfile.TemporaryDirectory(prefix="skill-eval-doctor-") as directory:
-            spec = RunSpec(
-                prompt=PROBE_PROMPT, cwd=Path(directory), model=model, timeout_seconds=600
-            )
-            result = self.run(spec)
+        result = probe(self.run, model, timeout=600)
         if not result.ok:
             return Check("structured output", False, result.failure or "probe failed")
         if not result.total_tokens:
@@ -388,18 +371,7 @@ class PiAdapter:
         )
 
     def _capture(self, argv: list[str], timeout: float):
-        try:
-            return subprocess.run(
-                argv,
-                env=allowlisted_env(ENV_NAMES),
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
+        return _shared_capture(argv, ENV_NAMES, timeout)
 
 
 def _events(stdout: str) -> list[dict]:
@@ -468,21 +440,3 @@ def _cost(usage: list[dict]) -> float | None:
             total += float(cost["total"])
             seen = True
     return total if seen and total else None
-
-
-def _int(value) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return 0
-
-
-def _text(value) -> str:
-    if isinstance(value, bytes):
-        return value.decode("utf-8", errors="replace")
-    return value if isinstance(value, str) else ""
-
-
-def _tilde(path: str) -> str:
-    home = str(Path.home())
-    return f"~{path[len(home):]}" if path.startswith(home) else path

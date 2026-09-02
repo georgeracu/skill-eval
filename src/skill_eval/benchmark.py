@@ -172,6 +172,9 @@ def _pool(collected: list[dict]) -> dict:
     merging them would say a clause both held and did not, on a total above the run
     count. A check's total can sit below the arm's run count, because a pair whose
     judging could not be read carries its mechanical checks and not its criteria.
+
+    The occurrence index travels with each emitted row, so a reader matching checks
+    across arms reads it rather than re-deriving it from the row order.
     """
     checks: dict[tuple[str, int], dict] = {}
     for run in collected:
@@ -199,7 +202,10 @@ def _pool(collected: list[dict]) -> dict:
             {"passed": run["passed"], "total": run["total"], "pass_rate": run["pass_rate"]}
             for run in collected
         ],
-        "checks": [{"text": text, **counts} for (text, _), counts in checks.items()],
+        "checks": [
+            {"text": text, "occurrence": occurrence, **counts}
+            for (text, occurrence), counts in checks.items()
+        ],
     }
 
 
@@ -231,10 +237,9 @@ def aggregate(iteration_dir: Path) -> dict:
         if not declared or undeclared or runs is None:
             incomplete.append(case_dir.name)
             continue
-        slug = manifest.get("slug")
         scored.append((
             case_dir,
-            slug if isinstance(slug, str) and slug.strip() else case_dir.name,
+            workspace.manifest_slug(manifest, case_dir),
             runs,
             frozenset(runs),
         ))

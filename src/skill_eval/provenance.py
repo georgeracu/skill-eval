@@ -16,8 +16,7 @@ import json
 from pathlib import Path
 
 from . import __version__, workspace
-
-SANDBOX_UNKNOWN = "unknown"
+from .adapters import Adapter
 
 
 def observed_models(iteration_dir: Path) -> tuple[list[str], list[str]]:
@@ -55,10 +54,10 @@ def _run_dirs(iteration_dir: Path):
 
 
 def assemble(
-    adapter,
+    adapter: Adapter,
     iteration_dir: Path,
     *,
-    judge_adapter=None,
+    judge_adapter: Adapter | None = None,
     model: str,
     judge_model: str,
     seed: str,
@@ -71,15 +70,15 @@ def assemble(
     models, canonical = observed_models(iteration_dir)
     return {
         "harness_version": __version__,
-        "adapter": getattr(adapter, "name", "unknown"),
+        "adapter": adapter.name,
         "runtime_version": _version(adapter),
         "runner_model": models,
         "runner_model_canonical": canonical,
         "runner_model_requested": model,
-        "judge_adapter": getattr(judge_adapter or adapter, "name", "unknown"),
+        "judge_adapter": (judge_adapter or adapter).name,
         "judge_model": observed_judge_models(iteration_dir),
         "judge_model_requested": judge_model,
-        "sandbox": getattr(adapter, "sandbox", SANDBOX_UNKNOWN),
+        "sandbox": adapter.sandbox,
         "network_isolated": False,
         "seed": seed,
         "runs_per_arm": runs_per_arm,
@@ -90,12 +89,9 @@ def assemble(
     }
 
 
-def _version(adapter) -> str:
-    reader = getattr(adapter, "version", None)
-    if reader is None:
-        return "unknown"
+def _version(adapter: Adapter) -> str:
     try:
-        return reader() or "unknown"
+        return adapter.version() or "unknown"
     except Exception:
         return "unknown"
 

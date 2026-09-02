@@ -88,10 +88,6 @@ def case_dirs(iteration: Path) -> list[Path]:
     return [path for _, path in sorted(found)]
 
 
-def run_dirs(case: Path, count: int) -> list[Path]:
-    return [case / f"{RUN_PREFIX}{index}" for index in range(1, count + 1)]
-
-
 def existing_run_dirs(case: Path) -> list[Path]:
     found = [
         (int(match.group(1)), path)
@@ -392,3 +388,15 @@ def snapshot(skill_path: Path, workspace: Path) -> Path:
 
 def snapshot_path(workspace: Path) -> Path:
     return workspace / SNAPSHOT_DIR
+
+
+def manifest_slug(manifest: dict, case_dir: Path) -> str:
+    """The case's slug as recorded in its manifest, or the directory name when the
+    manifest does not carry a usable one.
+
+    The manifest is read back off disk rather than trusted the way a freshly
+    validated pack is, so a non-string or blank value here falls back rather than
+    propagating.
+    """
+    slug = manifest.get("slug")
+    return slug if isinstance(slug, str) and slug.strip() else case_dir.name

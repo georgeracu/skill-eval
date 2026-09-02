@@ -13,7 +13,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import workspace
+from . import _reason, workspace
 from .adapters import DEFAULT_TIMEOUT, Adapter, RunResult, RunSpec
 
 TRANSCRIPT = "transcript.md"
@@ -104,17 +104,6 @@ def _clear(run_dir: Path) -> None:
     elif run_dir.is_dir():
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
-
-
-def _reason(exc: Exception) -> str:
-    """Name the exception type as well as its message.
-
-    Everything a case can do to itself is written down rather than raised, so a bug
-    in the harness would otherwise be indistinguishable from a run that misbehaved.
-    """
-    from . import SkillEvalError
-
-    return str(exc) if isinstance(exc, SkillEvalError) else f"{type(exc).__name__}: {exc}"
 
 
 def compose_prompt(case: dict) -> str:

@@ -35,13 +35,6 @@ def load(path: Path) -> dict:
     return pack
 
 
-def case_by_id(pack: dict, case_id: int) -> dict:
-    for case in pack["evals"]:
-        if case["id"] == case_id:
-            return case
-    raise EvalPackError(f"case id {case_id} is not in the pack")
-
-
 def validate(pack: object) -> None:
     if not isinstance(pack, dict):
         raise EvalPackError("pack must be a JSON object")
@@ -76,6 +69,7 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
         if "\n" in slug or "|" in slug:
             raise EvalPackError(f"{where}: slug names a row in the results table, so it "
                                 "cannot contain a newline or a pipe")
+        case["slug"] = slug.strip()
 
     for field in ("prompt", "expected_output"):
         value = case.get(field)

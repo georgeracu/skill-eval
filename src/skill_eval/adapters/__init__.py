@@ -50,9 +50,17 @@ def allowlisted_env(
 
 @dataclass(frozen=True)
 class RunSpec:
-    """One invocation. ``skill_dir`` is the staged bundle, ``skill_root`` the
-    directory it was staged into, which is where a runtime-specific manifest can be
-    written without touching the bundle itself."""
+    """One invocation.
+
+    The contract between the harness and an adapter: ``skill_dir`` is the staged
+    bundle the run must see -- an adapter reads it, points the runtime at it, or
+    both, but never writes into it, since a run measured with a mutated bundle is
+    not measuring the bundle it was handed. ``skill_root`` is a scratch directory
+    an adapter may write its own runtime metadata into -- a plugin manifest, a
+    session file, whatever the runtime needs beside the bundle -- and it is never
+    inside ``skill_dir``, so nothing an adapter writes there can leak into what the
+    run sees as the skill.
+    """
 
     prompt: str
     cwd: Path

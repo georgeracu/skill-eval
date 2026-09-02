@@ -53,8 +53,9 @@ def streams(seed: str) -> tuple[Random, Random]:
 
 
 def case_slug(case: dict) -> str:
-    slug = case.get("slug")
-    return slug.strip() if isinstance(slug, str) and slug.strip() else f"case-{case['id']}"
+    """The pack has already validated any slug present, so this only supplies the
+    fallback for a case that named none."""
+    return case.get("slug") or f"case-{case['id']}"
 
 
 def manifest(case_dir: Path) -> dict | None:
@@ -99,8 +100,7 @@ def degraded_cases(iteration_dir: Path) -> list[str]:
             continue
         runs = [name for name in recorded if workspace.is_run_name(name)]
         if any(benchmark.failed(case_dir / name) for name in runs):
-            slug = recorded.get("slug")
-            found.append(slug if isinstance(slug, str) and slug else case_dir.name)
+            found.append(workspace.manifest_slug(recorded, case_dir))
     return sorted(found)
 
 
@@ -215,42 +215,21 @@ def run_iteration(
             skipped.append(slug)
             continue
 
-        run_dirs = {}
-        for run_name in sorted(arms, key=workspace.run_index):
-            bundle = bundles[arms[run_name]]
-            record = runner.execute(
-                adapter,
-                case,
-                case_dir / run_name,
-                model=model,
-                files_root=skill,
-                skill_bundle=bundle,
-                skill_name=skill.name if bundle is not None else None,
-                timeout_seconds=timeout_seconds,
-            )
-            grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
-            run_dirs[run_name] = record.run_dir
-
-        for sequence, (pair, order) in enumerate(zip(pairs, orders, strict=True), start=1):
-            if any(not workspace.is_graded(run_dirs[name]) for name in pair):
-                continue
-            if any(benchmark.failed(run_dirs[name]) for name in pair):
-                continue
-            judgement = judge.judge_case(
-                judge_adapter,
-                case,
-                {name: run_dirs[name] for name in pair},
-                model=judge_model,
-                order=order,
-                sequence=sequence,
-                timeout_seconds=timeout_seconds,
-            )
-            if judgement.ok:
-                judge.write(judgement, case, run_dirs)
-            else:
-                judge_failures.append(f"{slug}: {judgement.failure}")
-
-        workspace.write_manifest(case_dir, slug, arms)
+        judge_failures += _run_case(
+            case,
+            case_dir,
+            slug,
+            arms,
+            pairs,
+            orders,
+            adapter=adapter,
+            model=model,
+            judge_adapter=judge_adapter,
+            judge_model=judge_model,
+            skill=skill,
+            bundles=bundles,
+            timeout_seconds=timeout_seconds,
+        )
 
     result = benchmark.aggregate(iteration_dir)
     degraded = degraded_cases(iteration_dir)
@@ -278,3 +257,66 @@ def run_iteration(
         judge_failures=judge_failures,
         skipped=skipped,
     )
+
+
+def _run_case(
+    case: dict,
+    case_dir: Path,
+    slug: str,
+    arms: dict[str, str],
+    pairs: list[tuple[str, ...]],
+    orders: list[dict[str, str]],
+    *,
+    adapter: Adapter,
+    model: str,
+    judge_adapter: Adapter,
+    judge_model: str,
+    skill: Path,
+    bundles: dict[str, Path | None],
+    timeout_seconds: float,
+) -> list[str]:
+    """Run both arms of one case, grade and judge them, and write its manifest.
+
+    ``arms``, ``pairs`` and ``orders`` are the caller's: the RNG draws that produced
+    them stay in ``run_iteration``, which owns the two streams and has already
+    decided this case is not being skipped. Returns the ``"{slug}: {reason}"``
+    entries for whichever pairs the judge failed to grade.
+    """
+    run_dirs = {}
+    for run_name in sorted(arms, key=workspace.run_index):
+        bundle = bundles[arms[run_name]]
+        record = runner.execute(
+            adapter,
+            case,
+            case_dir / run_name,
+            model=model,
+            files_root=skill,
+            skill_bundle=bundle,
+            skill_name=skill.name if bundle is not None else None,
+            timeout_seconds=timeout_seconds,
+        )
+        grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
+        run_dirs[run_name] = record.run_dir
+
+    judge_failures = []
+    for sequence, (pair, order) in enumerate(zip(pairs, orders, strict=True), start=1):
+        if any(not workspace.is_graded(run_dirs[name]) for name in pair):
+            continue
+        if any(benchmark.failed(run_dirs[name]) for name in pair):
+            continue
+        judgement = judge.judge_case(
+            judge_adapter,
+            case,
+            {name: run_dirs[name] for name in pair},
+            model=judge_model,
+            order=order,
+            sequence=sequence,
+            timeout_seconds=timeout_seconds,
+        )
+        if judgement.ok:
+            judge.write(judgement, case, run_dirs)
+        else:
+            judge_failures.append(f"{slug}: {judgement.failure}")
+
+    workspace.write_manifest(case_dir, slug, arms)
+    return judge_failures
