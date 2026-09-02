@@ -25,7 +25,7 @@ from pathlib import Path
 from random import Random
 
 from . import SkillEvalError, _reason, workspace
-from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
+from .adapters import DEFAULT_TIMEOUT, Adapter, AdapterError, RunSpec
 from .runner import compose_prompt as task_as_sent
 
 LABELS = ("A", "B")
@@ -305,8 +305,11 @@ def judge_case(
 
     The judge runs in a sandbox of its own with no skill staged, so a skill that
     reached one of the attempts cannot also reach the model grading it. Everything
-    that can go wrong is returned as a failed judgement, because an exception here
-    would take down an iteration whose runs have already been paid for.
+    that can go wrong is returned as a failed judgement, with one exception:
+    ``AdapterError`` escapes uncaught, because a judge runtime that cannot be reached
+    fails every remaining pair identically and an iteration whose runs have already
+    been paid for should abort rather than grind through the whole pack recording the
+    same unreachable-runtime failure case by case (mirrors runner.execute, #15).
 
     A reply the harness cannot read is asked again, once. The rule is narrow on
     purpose: a reply is re-asked only when no verdict could be read out of it, never
@@ -353,10 +356,17 @@ def _judge_attempt(
     retry_on_no_verdict: bool,
 ) -> Judgement:
     """One judging call, recorded and turned into a ``Judgement`` -- except an
-    unreadable reply on the call that gets a second try, which is raised instead so
-    the caller can ask again before anything is written down."""
+    unreadable reply on the call that gets a second try, and an ``AdapterError``,
+    which are both raised instead of recorded so the caller can act on them before
+    anything is written down."""
     try:
         result = _spawn(adapter, case, attempts, model, timeout_seconds)
+    except AdapterError:
+        # The judge runtime itself cannot be reached, and every remaining pair would
+        # fail the identical way -- mirrors runner.execute letting the same error
+        # escape on the run side (#15) instead of grinding out one judge_failure per
+        # pair for a harness that is not coming back.
+        raise
     except Exception as exc:
         failure = f"adapter: {_reason(exc)}"
         _record(record_path, calls, failure)

@@ -822,6 +822,45 @@ def test_an_adapter_error_escapes_run_iteration_rather_than_being_recorded(tmp_p
     assert not workspace.case_dir(iteration_dir, 3).exists()
 
 
+def test_a_resume_after_a_judge_side_adapter_error_rejudges_only_what_is_missing(tmp_path):
+    """A judge-side AdapterError aborts the iteration the same way a run-side one does
+    (#15) -- the runs already paid for stay on disk, and a resume rejudges only the
+    pair that never got a verdict, the same recovery #12 gave a run-side abort."""
+    from skill_eval.adapters import AdapterError
+
+    target = make_workspace(tmp_path)
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:2]}
+
+    class UnreachableJudge(harness.Loop):
+        def __init__(self, fail_at, **kwargs):
+            super().__init__(**kwargs)
+            self.fail_at = fail_at
+            self.judge_call_count = 0
+
+        def judge(self, spec):
+            self.judge_call_count += 1
+            if self.judge_call_count == self.fail_at:
+                raise AdapterError("judge is not on PATH; run skill-eval doctor")
+            return super().judge(spec)
+
+    first_adapter = UnreachableJudge(fail_at=2)
+    with pytest.raises(AdapterError, match="not on PATH"):
+        run(tmp_path, target=target, pack=pack, adapter=first_adapter)
+
+    iteration_dir = workspace.iteration_dir(target[1], 1)
+    assert iterate.complete(workspace.case_dir(iteration_dir, 1))
+    assert not iterate.complete(workspace.case_dir(iteration_dir, 2))
+
+    second_adapter = harness.Loop()
+    _, _, second = run(tmp_path, target=target, pack=pack, iteration=1, adapter=second_adapter)
+
+    assert second.judge_failures == []
+    assert second_adapter.calls == [], "no run should have been re-executed"
+    assert len(second_adapter.judge_calls) == 1, "only the missing pair should have been rejudged"
+    assert set(second.benchmark["cases"]) == {"release-note", "changelog"}
+    assert second.benchmark["cases_incomplete"] == []
+
+
 def test_an_adapter_error_under_parallel_execution_cancels_runs_not_yet_started(tmp_path):
     """The sequential escape test above covers --parallel 1, where nothing is ever
     in flight but the one run that failed. Under --parallel N the failing run's
