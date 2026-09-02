@@ -135,6 +135,12 @@ Read the JSON it prints:
 - `cases_skipped` — cases already complete from an earlier call. `iterate` resumes rather
   than restarts, so a partial iteration can be finished with the same command.
 
+A missing or unreachable runtime on either side -- the runner's or the judge's -- does not
+land in any of these: it aborts the call outright, since every case×arm×run or case×pair
+after it would fail identically, and the harness stops rather than grinding through the
+rest to publish a benchmark of nothing (#15, #31). What you get instead is a single
+`error: ...` line on stderr, exit code 2, and no JSON on stdout at all.
+
 `--iteration N` finishes an unfinished iteration; it does not re-open a published one.
 It hashes the eval pack, the staged bundle and, on `--baseline snapshot`, the snapshot at
 the start of the call and compares them against what the iteration started against: if the
