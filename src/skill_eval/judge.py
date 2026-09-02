@@ -29,11 +29,6 @@ from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
 from .runner import compose_prompt as task_as_sent
 
 LABELS = ("A", "B")
-SINGLE = "paragraph"
-MULTI = "criteria"
-"""Which rubric a parsed verdict answers. Kept on the verdict rather than inferred from
-its shape, so a reply that grades the wrong rubric is a mismatch to name rather than a
-verdict to read."""
 ATTEMPTS = 2
 """The cap on calls for one judging, counting the first. Two, not more: a reply that
 cannot be read twice running is a judging that is not going to work, and every extra
@@ -106,6 +101,28 @@ class Verdict:
     text, and the judge's per-run reasoning behind it stays in the workspace, in
     ``judge_grading.json``.
     """
+
+
+@dataclass(frozen=True)
+class RawVerdict:
+    """One label's reply, before ``_verdict`` scores it against the case.
+
+    ``criteria`` is ``None`` for a whole-paragraph reply and a tuple of (passed,
+    reasoning) pairs -- one per criterion the judge answered -- for a reply shaped
+    as ``{"criteria": [...]}``. The two are never interchangeable, including when a
+    case names exactly one criterion: a bare paragraph reply still has ``criteria``
+    ``None`` and grades as zero, so it is refused for that case the same as for one
+    naming three, and only a reply that used the ``criteria`` shape can satisfy it.
+    """
+
+    passed: bool = False
+    reasoning: str = ""
+    criteria: tuple[tuple[bool, str], ...] | None = None
+
+    @property
+    def graded(self) -> int:
+        """How many criteria this entry grades: zero for a whole-paragraph verdict."""
+        return len(self.criteria) if self.criteria is not None else 0
 
 
 @dataclass(frozen=True)
@@ -259,31 +276,23 @@ def parse_verdicts(text: str, criteria: int = 0) -> dict[str, Verdict]:
     if len(found) > 1:
         raise JudgeError(f"the reply carries {len(found)} different verdicts")
     for label, entry in found[0].items():
-        graded = _graded(entry)
-        if graded != criteria:
+        if entry.graded != criteria:
             raise NoVerdict(
-                f"attempt {label} was graded on {graded} criteria and the case names {criteria}"
+                f"attempt {label} was graded on {entry.graded} criteria and the case "
+                f"names {criteria}"
             )
     return {label: _verdict(label, entry, criteria) for label, entry in found[0].items()}
 
 
-def _verdict(label: str, entry: tuple, criteria: int) -> Verdict:
-    _, payload = entry
+def _verdict(label: str, entry: RawVerdict, criteria: int) -> Verdict:
     if not criteria:
-        passed, reasoning = payload
-        return Verdict(label=label, passed=passed, reasoning=reasoning)
+        return Verdict(label=label, passed=entry.passed, reasoning=entry.reasoning)
     return Verdict(
         label=label,
-        passed=all(passed for passed, _ in payload),
-        reasoning="; ".join(text for _, text in payload if text)[:500],
-        criteria=payload,
+        passed=all(passed for passed, _ in entry.criteria),
+        reasoning="; ".join(text for _, text in entry.criteria if text)[:500],
+        criteria=entry.criteria,
     )
-
-
-def _graded(entry: tuple) -> int:
-    """How many criteria this entry grades: zero for a whole-paragraph verdict."""
-    tag, payload = entry
-    return len(payload) if tag == MULTI else 0
 
 
 def judge_case(
@@ -474,7 +483,7 @@ def _read(path: Path) -> str:
         return ""
 
 
-def _verdicts(candidate: str) -> dict | None:
+def _verdicts(candidate: str) -> dict[str, RawVerdict] | None:
     """A parsed verdict for every label, or None if this object is not one.
 
     Blind to how many criteria the case names, and that is the point. Reading a
@@ -506,13 +515,13 @@ def _verdicts(candidate: str) -> dict | None:
     return verdicts
 
 
-def _read_single(entry: dict) -> tuple | None:
+def _read_single(entry: dict) -> RawVerdict | None:
     if not isinstance(entry.get("passed"), bool):
         return None
-    return (SINGLE, (entry["passed"], _reasoning(entry)))
+    return RawVerdict(passed=entry["passed"], reasoning=_reasoning(entry))
 
 
-def _read_criteria(entry: dict) -> tuple | None:
+def _read_criteria(entry: dict) -> RawVerdict | None:
     """Every (passed, reasoning) pair the entry grades, however many that is.
 
     A list shorter than the case names is still a verdict somebody wrote, and it is
@@ -528,7 +537,7 @@ def _read_criteria(entry: dict) -> tuple | None:
         if not isinstance(item, dict) or not isinstance(item.get("passed"), bool):
             return None
         read.append((item["passed"], _reasoning(item)))
-    return (MULTI, tuple(read))
+    return RawVerdict(criteria=tuple(read))
 
 
 def _reasoning(entry: dict) -> str:
