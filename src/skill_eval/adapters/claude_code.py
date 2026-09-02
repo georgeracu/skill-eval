@@ -89,6 +89,7 @@ AMBIENT = (
 
 class ClaudeCodeAdapter:
     name = "claude_code"
+    supports_bare = True
 
     def __init__(self, binary: str = BINARY, bare: bool = False):
         self.binary = binary

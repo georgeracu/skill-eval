@@ -488,3 +488,18 @@ def test_an_attempt_cannot_hedge_across_the_criteria_counts():
     )
     with pytest.raises(judge.JudgeError, match="different verdicts"):
         judge.parse_verdicts(reply, criteria=3)
+
+
+def test_a_run_that_cannot_be_read_back_is_not_blamed_on_the_adapter(tmp_path, monkeypatch):
+    """The attempts are read before the judge is spawned, so a fault there is a local
+    disk fault; labelling it "adapter" sent the operator to doctor for nothing."""
+
+    def unreadable(run_dir):
+        raise OSError("cannot read outputs")
+
+    monkeypatch.setattr(judge, "attempt_text", unreadable)
+    adapter = Replying(text="{}")
+    runs, judgement = judged(tmp_path, adapter)
+
+    assert judgement.failure == "attempts: OSError: cannot read outputs"
+    assert adapter.calls == []

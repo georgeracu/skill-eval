@@ -241,3 +241,12 @@ def test_an_adapter_with_no_bare_mode_is_refused_rather_than_run_without_it(tmp_
     skill = harness.make_skill(tmp_path)
     assert cli.main(["iterate", "--skill", str(skill), "--model", "m", "--bare",
                      "--adapter", "fake"]) == 2
+
+
+def test_doctor_reports_whether_the_harness_is_reachable_by_name(monkeypatch, capsys):
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    assert cli.main(["doctor", "--adapter", "fake"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    harness = next(check for check in payload["checks"] if check["name"] == "harness")
+    assert harness["ok"] is True
+    assert "not reachable by name" in harness["detail"]

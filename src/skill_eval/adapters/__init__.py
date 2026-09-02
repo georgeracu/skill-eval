@@ -190,4 +190,7 @@ def get(name: str, **kwargs) -> Adapter:
         known = ", ".join(sorted(ADAPTERS))
         raise AdapterError(f"unknown adapter {name!r}; known adapters are {known}")
     module_name, attribute = ADAPTERS[name].split(":")
-    return getattr(importlib.import_module(module_name), attribute)(**kwargs)
+    cls = getattr(importlib.import_module(module_name), attribute)
+    if kwargs.get("bare") and not getattr(cls, "supports_bare", False):
+        raise AdapterError(f"{name} has no bare mode")
+    return cls(**kwargs)

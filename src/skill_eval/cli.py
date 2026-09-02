@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -182,10 +183,7 @@ def _feedback(args: argparse.Namespace) -> int:
 
 def _adapter(args: argparse.Namespace):
     options = {"bare": True} if args.bare else {}
-    try:
-        return adapters.get(args.adapter, **options)
-    except TypeError as exc:
-        raise adapters.AdapterError(f"{args.adapter} has no bare mode") from exc
+    return adapters.get(args.adapter, **options)
 
 
 def _judge_adapter(args: argparse.Namespace):
@@ -203,8 +201,25 @@ def _judge_adapter(args: argparse.Namespace):
 def _doctor(args: argparse.Namespace) -> int:
     adapter = _adapter(args)
     health = adapter.check(model=args.model)
+    health = adapters.Health(adapter=health.adapter, checks=[_harness(), *health.checks])
     print(json.dumps(health.as_dict(), indent=2))
     return 0 if health.ok else 1
+
+
+def _harness() -> adapters.Check:
+    """Informational on purpose: run from a checkout, the harness is reachable by
+    path alone, and failing doctor over the name would fail a working setup."""
+    found = shutil.which("skill-eval")
+    if found is None:
+        return adapters.Check(
+            "harness",
+            True,
+            "skill-eval is not reachable by name; the plugin's bin/ joins PATH only "
+            "while the plugin is enabled",
+        )
+    home = str(Path.home())
+    shown = "~" + found[len(home):] if found.startswith(home) else found
+    return adapters.Check("harness", True, f"skill-eval resolves to {shown}")
 
 
 def main(argv: list[str] | None = None) -> int:

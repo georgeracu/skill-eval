@@ -324,7 +324,7 @@ def judge_case(
     try:
         attempts = {label: attempt_text(run_dirs[name]) for name, label in order.items()}
     except Exception as exc:
-        return Judgement(order, {}, failure=f"adapter: {_reason(exc)}")
+        return Judgement(order, {}, failure=f"attempts: {_reason(exc)}")
 
     for remaining in range(ATTEMPTS - 1, -1, -1):
         try:

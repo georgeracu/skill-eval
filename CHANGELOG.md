@@ -6,8 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A judging that fails while reading the attempts back is labelled `attempts:`
+  rather than `adapter:`. The adapter has not been called at that point, and the
+  old label sent the operator to `doctor` for a fault on the local disk that
+  doctor cannot see.
+- An adapter's bare mode is an explicit capability (`supports_bare`) checked
+  before construction, so a genuine `TypeError` raised inside a constructor
+  propagates as itself instead of being reported as a missing bare mode.
+
 ### Added
 
+- `doctor` reports whether `skill-eval` is reachable by name, so a regression in
+  the plugin's `bin/`-on-PATH behaviour is diagnosable rather than silent. The
+  check never fails the command: run from a checkout, the harness is reachable
+  by path alone.
 - Repository scaffold, packaging metadata and test harness.
 - Phase 0 runtime findings and Claude Code response fixtures under `tests/fixtures/`.
   Each capture records the invocation that produced it, and a test asserts that no

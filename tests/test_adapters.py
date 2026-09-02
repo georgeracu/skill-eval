@@ -170,3 +170,19 @@ def test_every_adapter_names_how_it_confines_a_run():
 
 def test_the_fake_reports_a_version_that_is_not_a_runtime():
     assert get("fake").version() == "fake"
+
+
+def test_bare_is_refused_before_construction_when_the_adapter_has_no_bare_mode():
+    with pytest.raises(AdapterError, match="fake has no bare mode"):
+        get("fake", bare=True)
+
+
+def test_a_genuine_constructor_typeerror_is_not_reported_as_a_missing_bare_mode():
+    with pytest.raises(TypeError):
+        get("fake", bogus=True)
+
+
+def test_the_claude_code_adapter_declares_its_bare_mode():
+    from skill_eval.adapters.claude_code import ClaudeCodeAdapter
+
+    assert ClaudeCodeAdapter.supports_bare

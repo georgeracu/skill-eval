@@ -6,7 +6,9 @@ down to the events the adapter reads.
 
 import json
 
-from skill_eval.adapters import RunResult, RunSpec, get
+import pytest
+
+from skill_eval.adapters import AdapterError, RunResult, RunSpec, get
 from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, PiAdapter
 
 STUB = """#!/bin/sh
@@ -304,9 +306,5 @@ def test_pi_is_reachable_through_the_registry_and_has_no_bare_mode():
     default, so asking for bare mode there is a request the adapter cannot honour."""
     assert isinstance(get("pi"), PiAdapter)
 
-    try:
+    with pytest.raises(AdapterError, match="pi has no bare mode"):
         get("pi", bare=True)
-    except TypeError:
-        pass
-    else:
-        raise AssertionError("pi accepted a bare flag it does not implement")
