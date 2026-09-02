@@ -22,7 +22,7 @@ printed and not derivable from any name until every verdict is in.
 import json
 import secrets
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -511,8 +511,20 @@ def _run_case(
     if pending:
         if parallel > 1:
             with ThreadPoolExecutor(max_workers=parallel) as pool:
-                for run_name, run_dir in pool.map(spawn, pending):
-                    run_dirs[run_name] = run_dir
+                # ``pool.map`` submits every pending run up front and only raises when
+                # its generator is walked past the failed one, by which point every
+                # later run is already dispatched and spending -- an AdapterError three
+                # runs in still let the rest execute. Submitting by hand and cancelling
+                # on the way out is what actually stops the runs that have not started.
+                futures = {pool.submit(spawn, name): name for name in pending}
+                try:
+                    for future in as_completed(futures):
+                        run_name, run_dir = future.result()
+                        run_dirs[run_name] = run_dir
+                except BaseException:
+                    for f in futures:
+                        f.cancel()
+                    raise
         else:
             for run_name in pending:
                 run_name, run_dir = spawn(run_name)

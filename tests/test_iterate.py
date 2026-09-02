@@ -821,3 +821,52 @@ def test_an_adapter_error_escapes_run_iteration_rather_than_being_recorded(tmp_p
     assert not workspace.case_dir(iteration_dir, 2).exists()
     assert not workspace.case_dir(iteration_dir, 3).exists()
 
+
+def test_an_adapter_error_under_parallel_execution_cancels_runs_not_yet_started(tmp_path):
+    """The sequential escape test above covers --parallel 1, where nothing is ever
+    in flight but the one run that failed. Under --parallel N the failing run's
+    siblings are dispatched to worker threads before the exception is known, so the
+    guarantee that matters here is narrower: whatever has not yet started must not
+    start once the runtime is known unreachable. Made robust to scheduling by
+    asserting fewer than every pending run executed, rather than an exact count."""
+    import threading
+    import time
+
+    from skill_eval.adapters import AdapterError
+
+    lock = threading.Lock()
+    state = {"calls": 0}
+
+    class DiesOnFirstCall(harness.Loop):
+        def run(self, spec):
+            if "## Attempt A" in spec.prompt:
+                return super().run(spec)
+            with lock:
+                state["calls"] += 1
+                mine = state["calls"]
+            if mine == 1:
+                raise AdapterError("claude is not on PATH; run skill-eval doctor")
+            time.sleep(0.05)
+            return super().run(spec)
+
+    pack = {"skill_name": harness.SKILL_NAME, "evals": harness.CASES[:1]}
+    skill, space = make_workspace(tmp_path)
+
+    with pytest.raises(AdapterError, match="not on PATH"):
+        iterate.run_iteration(
+            skill=skill,
+            workspace_dir=space,
+            pack=pack,
+            adapter=DiesOnFirstCall(),
+            model=MODEL,
+            seed="fixed",
+            runs=4,
+            parallel=4,
+        )
+
+    total_pending = 2 * 4  # two arms, four runs each
+    assert state["calls"] < total_pending, (
+        "a run queued behind the failure still executed after the runtime was known "
+        "unreachable"
+    )
+
