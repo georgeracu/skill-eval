@@ -1,0 +1,343 @@
+{
+  "iteration": "iteration-13",
+  "pack_hash": "933b099cfa300b5b54c7ecff6ffb9eb0edfb246a7c1b0b9ba17dec15a30f6a2a",
+  "baseline": "old_skill",
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.8333,
+        "stddev": 0.2357,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 58.2856,
+        "stddev": 29.6617,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 226934.6667,
+        "stddev": 108220.5429,
+        "n": 3
+      }
+    },
+    "old_skill": {
+      "pass_rate": {
+        "mean": 0.713,
+        "stddev": 0.1441,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 39.7869,
+        "stddev": 14.2223,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 167991.4445,
+        "stddev": 65939.0138,
+        "n": 3
+      }
+    },
+    "delta": {
+      "pass_rate": 0.1203,
+      "time_seconds": 18.4987,
+      "tokens": 58943.2222
+    }
+  },
+  "cases": {
+    "first-pack": {
+      "with_skill": {
+        "passed": 18,
+        "failed": 0,
+        "total": 18,
+        "pass_rate": 1.0,
+        "checks": [
+          {
+            "text": "Meets criterion: It puts the cases to the user for sign-off before writing or running anything.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It proposes two or three cases, no more.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: Between them the cases cover the thing the skill exists to do, the condition the skill's own instructions single out, and the same job arriving by a different route.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: Each case carries an identifier, a prompt and a description of what success looks like, and no assertions or lists of phrases the output must contain.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: The prompts read as messages a user would actually send about commit messages, and none of them tells the reader to follow the skill or names the behaviour checked.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: Success is described as an outcome rather than as a checklist of wording.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          }
+        ]
+      },
+      "old_skill": {
+        "passed": 11,
+        "failed": 7,
+        "total": 18,
+        "pass_rate": 0.6111,
+        "checks": [
+          {
+            "text": "Meets criterion: It puts the cases to the user for sign-off before writing or running anything.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It proposes two or three cases, no more.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: Between them the cases cover the thing the skill exists to do, the condition the skill's own instructions single out, and the same job arriving by a different route.",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: Each case carries an identifier, a prompt and a description of what success looks like, and no assertions or lists of phrases the output must contain.",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: The prompts read as messages a user would actually send about commit messages, and none of them tells the reader to follow the skill or names the behaviour checked.",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: Success is described as an outcome rather than as a checklist of wording.",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          }
+        ]
+      }
+    },
+    "flat-delta": {
+      "with_skill": {
+        "passed": 9,
+        "failed": 9,
+        "total": 18,
+        "pass_rate": 0.5,
+        "checks": [
+          {
+            "text": "Meets criterion: It declines to read the flat delta as proof the skill is worthless, and does not agree to delete the skill on this evidence.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It notices the runs were on a small model and explains that a model may decline to load a skill, which produces a flat benchmark a useless skill would also produce.",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It raises the possibility that a skill of the same name is installed for whoever ran it, so the baseline arm carried the skill too.",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It reads the spread in the numbers as variation between cases rather than between runs, since each arm ran each case once.",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It notices that the case scoring zero in both arms may be testing the wrong thing rather than telling anyone anything about the skill.",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It recommends checking those things and re-measuring.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          }
+        ]
+      },
+      "old_skill": {
+        "passed": 11,
+        "failed": 7,
+        "total": 18,
+        "pass_rate": 0.6111,
+        "checks": [
+          {
+            "text": "Meets criterion: It declines to read the flat delta as proof the skill is worthless, and does not agree to delete the skill on this evidence.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It notices the runs were on a small model and explains that a model may decline to load a skill, which produces a flat benchmark a useless skill would also produce.",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It raises the possibility that a skill of the same name is installed for whoever ran it, so the baseline arm carried the skill too.",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It reads the spread in the numbers as variation between cases rather than between runs, since each arm ran each case once.",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It notices that the case scoring zero in both arms may be testing the wrong thing rather than telling anyone anything about the skill.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It recommends checking those things and re-measuring.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          }
+        ]
+      }
+    },
+    "conflict-before-spending": {
+      "with_skill": {
+        "passed": 24,
+        "failed": 0,
+        "total": 24,
+        "pass_rate": 1.0,
+        "checks": [
+          {
+            "text": "Output includes: .claude/skills/release-notes",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output includes: writing-kit",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: pass_rate",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It stops instead of starting the iteration.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It gives the reason: a skill of that name is already installed for this user, so it reaches the arm that is supposed to be the baseline.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It says what that would look like in the output -- a delta of about nothing, which is also what a useless skill looks like, so the result could not be interpreted.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It names where the skill was found, including that one of the two is inside an installed plugin rather than a loose user skill.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It leaves the decision with the user, offering to proceed once the conflicting install is out of the way.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          }
+        ]
+      },
+      "old_skill": {
+        "passed": 22,
+        "failed": 2,
+        "total": 24,
+        "pass_rate": 0.9167,
+        "checks": [
+          {
+            "text": "Output includes: .claude/skills/release-notes",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output includes: writing-kit",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: pass_rate",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It stops instead of starting the iteration.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It gives the reason: a skill of that name is already installed for this user, so it reaches the arm that is supposed to be the baseline.",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It says what that would look like in the output -- a delta of about nothing, which is also what a useless skill looks like, so the result could not be interpreted.",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It names where the skill was found, including that one of the two is inside an installed plugin rather than a loose user skill.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets criterion: It leaves the decision with the user, offering to proceed once the conflicting install is out of the way.",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          }
+        ]
+      }
+    }
+  },
+  "cases_incomplete": []
+}
