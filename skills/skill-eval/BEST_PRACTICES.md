@@ -64,6 +64,15 @@ Apply these when proposing a skill diff.
   flat result, and check `preflight`'s `ambient_skill_conflict` — a skill installed for the
   user, plugins included, reaches the baseline arm too, and the harness is then comparing the
   skill with itself.
+  Reading identical per-arm pass/fail counts as "the skill wasn't invoked" is the same
+  mistake read only one way. A flat delta is consistent with either cause — non-invocation or
+  an ambient install of the same name reaching both arms — and they need different checks
+  rather than the same one asked twice: a transcript spot-check for the former, since a run
+  that never loaded the skill says so if you read it; `preflight`'s `ambient_skill_conflict`
+  for the latter, since the transcript of a run carrying the ambient copy reads exactly like
+  one that loaded the skill on purpose. Six flat-delta runs measured on this pack converged on
+  the first explanation and not one raised the second, which is the failure mode this
+  paragraph exists to close.
 - **Reading the `stddev` as run-to-run variance.** There is none to read at `--runs 1`: each
   arm runs each case once, so `n` counts cases and the spread is between cases — which the case
   mix is deliberately built to make large. One flaky run moves a whole case's contribution,
