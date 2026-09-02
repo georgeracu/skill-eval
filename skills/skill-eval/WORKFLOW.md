@@ -46,6 +46,13 @@ changes the answer: the same case and the same skill scored 0.33 against 0.33 on
 model and 1.00 against 0.33 on a larger one, because skills load on the model's judgement
 and a model that declines to invoke one produces a flat benchmark.
 
+**Agree the judge model too.** `--judge-model` and `--judge-adapter` default to the
+runner's own when left unnamed, which makes an unnamed judge the runner grading itself --
+a model has reason to prefer its own completions, and that self-preference is
+arm-correlated noise that blindness cannot separate from a real effect. Name it even when
+the answer is "the same as the runner": that is a choice made once rather than a default
+nobody agreed to.
+
 ## Step 2 — Eval pack (gate: case sign-off)
 
 **With no pack.** Read the target skill in full — `SKILL.md` and every companion it points
@@ -174,6 +181,12 @@ specific earlier iteration; a resumed call keeps the seed it already drew from.
 
 ## Step 4 — Read the numbers
 
+Before reading this iteration's numbers, read back the previous iteration's feedback, when
+one was recorded: `<skill-name>-workspace/iteration-{N-1}/feedback.json` holds the notes
+from its own step 6, verbatim and with no schema. Nothing in the loop surfaces them again
+on its own -- writing them is the only thing `feedback` does -- so reading them back is what
+stops this iteration's proposal repeating a direction the user already gave notes on.
+
 Read `evals/results/iteration-N.md` for the summary as the target skill will commit it, and
 `benchmark.json` in the iteration directory for the per-case detail.
 
@@ -222,10 +235,19 @@ If the user approves the diff:
 skill-eval snapshot --skill <skill-path>
 ```
 
-Snapshot **before** the diff is applied. The snapshot becomes the baseline arm for iteration
-N+1 under `--baseline snapshot`, which is what makes the next number a measurement of the
-change rather than of the skill as a whole. `--baseline snapshot` refuses to run when no
-snapshot exists rather than quietly falling back to a no-skill baseline.
+Snapshot **before** the diff is applied, not after. The snapshot becomes the baseline arm
+for iteration N+1 under `--baseline snapshot`, which is what makes the next number a
+measurement of the change rather than of the skill as a whole -- snapshot the post-diff
+skill instead and the baseline and treatment arms carry identical content, so iteration N+1
+comes back as an A/A and reads as "the change was worthless" when nothing was measured at
+all. This is not caught mechanically: `iterate`'s input-hash refusal (`--allow-input-drift`)
+guards one iteration's own inputs against changing between its first call and a resume of
+that same iteration number, and has nothing to say about what `snapshot` captures relative
+to a diff applied around it -- `snapshot` copies whatever is on disk at that
+moment with no check against any prior run. Getting the order right is still on you.
+`--baseline snapshot` refuses to run when no snapshot exists at all rather than quietly
+falling back to a no-skill baseline, which catches a missing snapshot but not a
+wrongly-timed one.
 
 ## Measuring your pack's noise floor (A/A)
 
