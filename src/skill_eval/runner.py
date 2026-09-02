@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import _reason, workspace
-from .adapters import DEFAULT_TIMEOUT, Adapter, RunResult, RunSpec
+from .adapters import DEFAULT_TIMEOUT, Adapter, AdapterError, RunResult, RunSpec
 
 TRANSCRIPT = "transcript.md"
 RUNTIME_LOG = "runtime.log"
@@ -81,6 +81,13 @@ def execute(
         )
         try:
             result = adapter.run(spec)
+        except AdapterError:
+            # The runtime itself cannot be reached -- a missing binary, most often --
+            # and every other run in the iteration would fail the identical way. Letting
+            # it escape stops the iteration grinding through every remaining case×arm×run
+            # to record the same unreachable-runtime failure and publish a benchmark of
+            # nothing.
+            raise
         except Exception as exc:
             result = RunResult(failure=f"adapter: {_reason(exc)}")
         try:

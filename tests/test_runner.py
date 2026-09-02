@@ -5,6 +5,8 @@ import shutil
 from dataclasses import replace
 from random import Random
 
+import pytest
+
 from skill_eval import benchmark, grade, report, runner, workspace
 from skill_eval.adapters.fake import Canned, FakeAdapter
 
@@ -198,18 +200,21 @@ def test_a_sandbox_that_cannot_be_built_fails_the_run_not_the_iteration(tmp_path
     assert (record.run_dir / "timing.json").is_file()
 
 
-def test_an_adapter_that_refuses_the_layout_fails_the_run(tmp_path):
+def test_an_adapter_error_escapes_rather_than_being_recorded(tmp_path):
+    """A missing binary raises ``AdapterError`` instantly, and every later run in the
+    iteration would fail the identical way -- so this one is let through rather than
+    turned into a per-run failure, which would grind through the whole iteration
+    recording the same thing and publish a benchmark of nothing."""
+    from skill_eval.adapters import AdapterError
+
     class Refusing:
         name = "refusing"
 
         def run(self, spec):
-            from skill_eval.adapters import AdapterError
-
             raise AdapterError("no runtime here")
 
-    record = runner.execute(Refusing(), CASE, tmp_path / "run-1", model="test-model")
-
-    assert record.failure == "adapter: no runtime here"
+    with pytest.raises(AdapterError, match="no runtime here"):
+        runner.execute(Refusing(), CASE, tmp_path / "run-1", model="test-model")
 
 
 def test_case_input_files_reach_the_sandbox(tmp_path):

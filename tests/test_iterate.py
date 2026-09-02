@@ -538,3 +538,29 @@ def test_provenance_names_the_grading_runtime_even_when_it_is_the_running_one(tm
 
     assert prov["judge_adapter"] == prov["adapter"]
 
+
+def test_an_adapter_error_escapes_run_iteration_rather_than_being_recorded(tmp_path):
+    """A missing binary fails every remaining case identically, so the harness lets
+    ``AdapterError`` escape rather than grinding through the whole pack recording the
+    same unreachable-runtime failure case by case."""
+    from skill_eval.adapters import AdapterError
+
+    class Unreachable(harness.Loop):
+        def run(self, spec):
+            raise AdapterError("claude is not on PATH; run skill-eval doctor")
+
+    skill, space = make_workspace(tmp_path)
+    with pytest.raises(AdapterError, match="not on PATH"):
+        iterate.run_iteration(
+            skill=skill,
+            workspace_dir=space,
+            pack=harness.PACK,
+            adapter=Unreachable(),
+            model=MODEL,
+            seed="fixed",
+        )
+
+    iteration_dir = workspace.iteration_dir(space, 1)
+    assert not workspace.case_dir(iteration_dir, 2).exists()
+    assert not workspace.case_dir(iteration_dir, 3).exists()
+

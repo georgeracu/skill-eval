@@ -265,3 +265,21 @@ def test_doctor_reports_whether_the_harness_is_reachable_by_name(monkeypatch, ca
     harness = next(check for check in payload["checks"] if check["name"] == "harness")
     assert harness["ok"] is True
     assert "not reachable by name" in harness["detail"]
+
+
+def test_iterate_surfaces_an_adapter_error_as_a_clean_refusal_not_a_traceback(
+    tmp_path, monkeypatch, capsys
+):
+    import harness
+    from skill_eval.adapters import AdapterError
+
+    skill = harness.make_skill(tmp_path)
+
+    class Unreachable(harness.Loop):
+        def run(self, spec):
+            raise AdapterError("claude is not on PATH; run skill-eval doctor")
+
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: Unreachable())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "test-model"]) == 2
+    assert "error: claude is not on PATH" in capsys.readouterr().err
