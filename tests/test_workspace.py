@@ -45,10 +45,6 @@ def test_case_dirs_are_ordered_numerically(tmp_path):
     assert [p.name for p in workspace.case_dirs(tmp_path)] == ["eval-2", "eval-10"]
 
 
-def test_run_directory_names_carry_no_configuration(tmp_path):
-    assert [p.name for p in workspace.run_dirs(tmp_path, 2)] == ["run-1", "run-2"]
-
-
 def test_existing_run_dirs_finds_what_is_on_disk(tmp_path):
     for name in ("run-2", "run-1", "notes"):
         (tmp_path / name).mkdir()

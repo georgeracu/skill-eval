@@ -88,10 +88,6 @@ def case_dirs(iteration: Path) -> list[Path]:
     return [path for _, path in sorted(found)]
 
 
-def run_dirs(case: Path, count: int) -> list[Path]:
-    return [case / f"{RUN_PREFIX}{index}" for index in range(1, count + 1)]
-
-
 def existing_run_dirs(case: Path) -> list[Path]:
     found = [
         (int(match.group(1)), path)

@@ -102,13 +102,6 @@ def test_backslash_separated_paths_are_refused(bad):
         evalpack.validate(pack(minimal_case(files=[bad])))
 
 
-def test_case_by_id_finds_and_refuses():
-    loaded = pack(minimal_case(id=3))
-    assert evalpack.case_by_id(loaded, 3)["prompt"] == "do the thing"
-    with pytest.raises(evalpack.EvalPackError, match="case id 9"):
-        evalpack.case_by_id(loaded, 9)
-
-
 def test_multi_line_assertions_are_refused():
     case = minimal_case(assertions={"must_include": ["line one\nline two"]})
     with pytest.raises(evalpack.EvalPackError, match="spans lines"):

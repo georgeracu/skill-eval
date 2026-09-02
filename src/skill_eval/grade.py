@@ -34,10 +34,6 @@ def searchable_files(run_dir: Path, scope: str = "all") -> list[Path]:
     return candidates
 
 
-def find_string(needle: str, files: list[Path], run_dir: Path) -> dict | None:
-    return search(needle, files, run_dir)[0]
-
-
 def has_content(files: list[Path]) -> bool:
     """Whether there is anything at all to search. An empty transcript is a file."""
     for path in files:
