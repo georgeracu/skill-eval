@@ -334,9 +334,9 @@ def test_an_arm_run_more_than_once_pools_its_assertions(iteration):
             {"passed": 1, "total": 2, "pass_rate": 0.5},
         ],
         "checks": [
-            {"text": "a0", "passed": 2, "total": 2},
-            {"text": "a1", "passed": 1, "total": 1},
-            {"text": "f0", "passed": 0, "total": 1},
+            {"text": "a0", "occurrence": 0, "passed": 2, "total": 2},
+            {"text": "a1", "occurrence": 0, "passed": 1, "total": 1},
+            {"text": "f0", "occurrence": 0, "passed": 0, "total": 1},
         ],
     }
     assert block["without_skill"]["pass_rate"] == 0.25
@@ -509,9 +509,9 @@ def test_each_check_is_pooled_under_its_own_text(iteration):
     block = benchmark.aggregate(iteration)["cases"]["tracked-clause"]["with_skill"]
 
     assert block["checks"] == [
-        {"text": "a0", "passed": 2, "total": 2},
-        {"text": "f0", "passed": 0, "total": 2},
-        {"text": "expected_output", "passed": 1, "total": 1},
+        {"text": "a0", "occurrence": 0, "passed": 2, "total": 2},
+        {"text": "f0", "occurrence": 0, "passed": 0, "total": 2},
+        {"text": "expected_output", "occurrence": 0, "passed": 1, "total": 1},
     ]
 
 
@@ -532,6 +532,6 @@ def test_checks_sharing_a_text_pool_per_occurrence(iteration):
     block = benchmark.aggregate(iteration)["cases"]["same-needle"]["with_skill"]
 
     assert block["checks"] == [
-        {"text": "Output includes: foo", "passed": 1, "total": 1},
-        {"text": "Output includes: foo", "passed": 0, "total": 1},
+        {"text": "Output includes: foo", "occurrence": 0, "passed": 1, "total": 1},
+        {"text": "Output includes: foo", "occurrence": 1, "passed": 0, "total": 1},
     ]

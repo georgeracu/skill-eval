@@ -5,7 +5,6 @@ coverage that produced it is unreadable six months later and uncomparable
 between two people.
 """
 
-from collections import Counter
 from pathlib import Path
 
 from . import SkillEvalError
@@ -154,7 +153,11 @@ def _per_check(benchmark: dict) -> list[str]:
     deserves its own row rather than the first one's."""
     cases = {}
     for case_name, runs in benchmark["cases"].items():
-        arms = {config: _keyed(run["checks"]) for config, run in runs.items() if run.get("checks")}
+        arms = {
+            config: {(c["text"], c["occurrence"]): c for c in run["checks"]}
+            for config, run in runs.items()
+            if run.get("checks")
+        }
         if arms:
             cases[case_name] = arms
     if not cases:
@@ -175,15 +178,6 @@ def _per_check(benchmark: dict) -> list[str]:
                 cells.append(f"{found['passed']}/{found['total']}" if found else "-")
             lines.append(f"| {case_name} | {_cell(text)} | " + " | ".join(cells) + " |")
     return lines + [""]
-
-
-def _keyed(checks: list) -> dict:
-    seen: Counter = Counter()
-    keyed = {}
-    for check in checks:
-        keyed[(check["text"], seen[check["text"]])] = check
-        seen[check["text"]] += 1
-    return keyed
 
 
 def _incomplete(benchmark: dict) -> list[str]:

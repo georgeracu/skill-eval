@@ -191,14 +191,17 @@ def test_the_per_check_table_tracks_each_clause_across_arms():
                 "with_skill": {
                     "passed": 5, "failed": 0,
                     "checks": [
-                        {"text": "Meets criterion: asks first", "passed": 3, "total": 3},
-                        {"text": "Meets criterion: two | three cases", "passed": 2, "total": 3},
+                        {"text": "Meets criterion: asks first", "occurrence": 0,
+                         "passed": 3, "total": 3},
+                        {"text": "Meets criterion: two | three cases", "occurrence": 0,
+                         "passed": 2, "total": 3},
                     ],
                 },
                 "without_skill": {
                     "passed": 1, "failed": 4,
                     "checks": [
-                        {"text": "Meets criterion: asks first", "passed": 1, "total": 3},
+                        {"text": "Meets criterion: asks first", "occurrence": 0,
+                         "passed": 1, "total": 3},
                     ],
                 },
             },
@@ -224,14 +227,14 @@ def test_two_checks_sharing_a_text_get_their_own_rows():
                 "with_skill": {
                     "passed": 3, "failed": 3,
                     "checks": [
-                        {"text": "Output includes: foo", "passed": 3, "total": 3},
-                        {"text": "Output includes: foo", "passed": 0, "total": 3},
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 3, "total": 3},
+                        {"text": "Output includes: foo", "occurrence": 1, "passed": 0, "total": 3},
                     ],
                 },
                 "without_skill": {
                     "passed": 2, "failed": 1,
                     "checks": [
-                        {"text": "Output includes: foo", "passed": 2, "total": 3},
+                        {"text": "Output includes: foo", "occurrence": 0, "passed": 2, "total": 3},
                     ],
                 },
             },
