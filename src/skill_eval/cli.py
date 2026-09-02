@@ -4,6 +4,7 @@ import argparse
 import json
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 from . import (
@@ -175,6 +176,7 @@ def _iterate(args: argparse.Namespace) -> int:
         judge_timeout_seconds=args.judge_timeout,
         note=args.note,
         allow_input_drift=args.allow_input_drift,
+        progress=_stderr_progress(),
     )
     print(json.dumps({
         "iteration": outcome.iteration_dir.name,
@@ -242,6 +244,23 @@ def _doctor(args: argparse.Namespace) -> int:
     health = adapters.Health(adapter=health.adapter, checks=[_harness(), *health.checks])
     print(json.dumps(health.as_dict(), indent=2))
     return 0 if health.ok else 1
+
+
+def _stderr_progress():
+    """One line per call, on stderr, never interleaved with another.
+
+    stdout stays pure JSON, printed once at the end; a lock is needed because the
+    calls this feeds may come from more than one thread at once once cases can run
+    their arms in parallel, and one write per line is what keeps two lines from
+    landing merged into one.
+    """
+    lock = threading.Lock()
+
+    def emit(line: str) -> None:
+        with lock:
+            print(line, file=sys.stderr)
+
+    return emit
 
 
 def _harness() -> adapters.Check:

@@ -101,7 +101,10 @@ skill-eval iterate --skill <skill-path> --model <model> \
 ```
 
 One call, because intermediate state is the only thing you could observe, and there is
-nothing to observe if it never exists. Per case the harness builds a sandbox for every run —
+nothing to observe if it never exists. It prints one line per run and per judging call to
+stderr as it goes, naming the case's slug and the run's own name and nothing about which arm
+either one is -- stdout stays pure JSON, printed once at the end. Per case the harness builds
+a sandbox for every run —
 two at `--runs 1`, and two more for each repetition above it — randomises which of them
 receive the skill, spawns them all, grades `must_include` / `must_not_include` /
 `expected_files` mechanically with `file:line` evidence, pairs each run with one from the

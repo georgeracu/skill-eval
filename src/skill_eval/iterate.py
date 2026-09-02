@@ -21,6 +21,7 @@ printed and not derivable from any name until every verdict is in.
 
 import json
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,6 +44,12 @@ BASELINES = ("none", "snapshot")
 BASELINE_CONFIG = {"none": "without_skill", "snapshot": "old_skill"}
 TREATMENT = "with_skill"
 STATE = "iteration.json"
+
+Progress = Callable[[str], None]
+
+
+def _silent(line: str) -> None:
+    pass
 
 
 class IterateError(SkillEvalError):
@@ -268,6 +275,7 @@ def run_iteration(
     note: str | None = None,
     allow_input_drift: bool = False,
     clock=_now,
+    progress: Progress = _silent,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
@@ -299,7 +307,8 @@ def run_iteration(
     arms_rng, labels_rng = streams(seed)
 
     judge_failures, skipped = [], []
-    for case in pack["evals"]:
+    cases_total = len(pack["evals"])
+    for case_index, case in enumerate(pack["evals"], start=1):
         slug = case_slug(case)
         case_dir = workspace.case_dir(iteration_dir, case["id"])
         arms = workspace.assign_arms(configs, arms_rng, runs=runs)
@@ -310,6 +319,7 @@ def run_iteration(
         # still to run, and the recorded seed would not reproduce them.
         if complete(case_dir):
             skipped.append(slug)
+            progress(f"case {case_index}/{cases_total} {slug}: already complete, skipping")
             continue
 
         judge_failures += _run_case(
@@ -327,6 +337,9 @@ def run_iteration(
             bundles=bundles,
             timeout_seconds=timeout_seconds,
             judge_timeout_seconds=judge_timeout_seconds,
+            progress=progress,
+            case_index=case_index,
+            cases_total=cases_total,
         )
 
     result = benchmark.aggregate(iteration_dir)
@@ -384,6 +397,9 @@ def _run_case(
     bundles: dict[str, Path | None],
     timeout_seconds: float,
     judge_timeout_seconds: float,
+    progress: Progress = _silent,
+    case_index: int = 1,
+    cases_total: int = 1,
 ) -> list[str]:
     """Run both arms of one case, grade and judge them, and write its manifest.
 
@@ -391,7 +407,12 @@ def _run_case(
     them stay in ``run_iteration``, which owns the two streams and has already
     decided this case is not being skipped. Returns the ``"{slug}: {reason}"``
     entries for whichever pairs the judge failed to grade.
+
+    ``progress`` is told the case's slug and each run's own name -- never which
+    configuration a run held, the one fact this module exists to keep unreadable
+    until every verdict is in.
     """
+    where = f"case {case_index}/{cases_total} {slug}"
     run_dirs = {}
     for run_name in sorted(arms, key=workspace.run_index):
         bundle = bundles[arms[run_name]]
@@ -407,6 +428,7 @@ def _run_case(
         )
         grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
         run_dirs[run_name] = record.run_dir
+        progress(f"{where}: {run_name} {'ok' if record.ok else 'failed'}")
 
     judge_failures = []
     for sequence, (pair, order) in enumerate(zip(pairs, orders, strict=True), start=1):
@@ -422,6 +444,9 @@ def _run_case(
             order=order,
             sequence=sequence,
             timeout_seconds=judge_timeout_seconds,
+        )
+        progress(
+            f"{where}: judged pair {sequence}/{len(pairs)} {'ok' if judgement.ok else 'failed'}"
         )
         if judgement.ok:
             judge.write(judgement, case, run_dirs)

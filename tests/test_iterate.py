@@ -556,6 +556,31 @@ def test_the_judge_timeout_reaches_the_judge_call_and_not_the_run_call(tmp_path)
     assert seen["judge"] and all(value == 45.0 for value in seen["judge"])
 
 
+def test_progress_reports_each_run_and_judgement_without_naming_the_arm(tmp_path):
+    lines = []
+
+    _, _, outcome = run(tmp_path, progress=lines.append)
+
+    assert any("run-1" in line for line in lines)
+    assert any("run-2" in line for line in lines)
+    assert any("judged pair" in line for line in lines)
+    assert any("release-note" in line for line in lines)
+    for line in lines:
+        assert "with_skill" not in line
+        assert "without_skill" not in line
+        assert "old_skill" not in line
+
+
+def test_progress_names_an_already_complete_case_as_skipped(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)
+
+    lines = []
+    run(tmp_path, target=target, iteration=1, progress=lines.append)
+
+    assert any("already complete, skipping" in line for line in lines)
+
+
 def test_an_adapter_error_escapes_run_iteration_rather_than_being_recorded(tmp_path):
     """A missing binary fails every remaining case identically, so the harness lets
     ``AdapterError`` escape rather than grinding through the whole pack recording the

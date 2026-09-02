@@ -214,6 +214,25 @@ def test_iterate_passes_the_run_count_through(tmp_path, monkeypatch):
     assert benchmark["provenance"]["runs_per_arm"] == 2
 
 
+def test_iterate_prints_progress_on_stderr_and_keeps_stdout_pure_json(
+    tmp_path, monkeypatch, capsys
+):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "test-model"]) == 0
+    captured = capsys.readouterr()
+
+    printed = json.loads(captured.out)
+    assert printed["iteration"] == "iteration-1"
+    assert captured.err.strip()
+    for line in captured.err.splitlines():
+        assert "with_skill" not in line
+        assert "without_skill" not in line
+
+
 def test_iterate_passes_the_judge_timeout_through(tmp_path, monkeypatch):
     import harness
 
