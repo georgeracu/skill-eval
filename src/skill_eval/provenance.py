@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import __version__, workspace
 from .adapters import Adapter
+from .adapters._shared import as_int
 
 
 def observed_models(iteration_dir: Path) -> tuple[list[str], list[str]]:
@@ -46,6 +47,29 @@ def observed_judge_models(iteration_dir: Path) -> list[str]:
         if isinstance(model, str) and model:
             found.add(model)
     return sorted(found)
+
+
+def observed_judge_tokens(iteration_dir: Path) -> int:
+    """Every token spent judging this iteration, tokens in cost out.
+
+    Summed over every call in every ``judge-N.json``, including a call that was
+    asked again after an unreadable reply: the retry spent tokens too, and it is
+    already in the same file's ``calls`` list, so no extra recording is needed to
+    reach it. Dollar figures stay in the workspace, since they tie a committed
+    record to one vendor's pricing on one day; tokens are what the committed
+    record can carry.
+    """
+    total = 0
+    for case in workspace.case_dirs(iteration_dir):
+        for path in case.glob("judge-*.json"):
+            record = _load(path)
+            calls = record.get("calls")
+            if not isinstance(calls, list):
+                continue
+            for call in calls:
+                if isinstance(call, dict):
+                    total += as_int(call.get("total_tokens"))
+    return total
 
 
 def _run_dirs(iteration_dir: Path):
@@ -78,6 +102,7 @@ def assemble(
         "judge_adapter": (judge_adapter or adapter).name,
         "judge_model": observed_judge_models(iteration_dir),
         "judge_model_requested": judge_model,
+        "judge_tokens": observed_judge_tokens(iteration_dir),
         "sandbox": adapter.sandbox,
         "network_isolated": False,
         "seed": seed,

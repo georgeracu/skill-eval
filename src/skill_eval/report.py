@@ -25,6 +25,7 @@ PROVENANCE_ORDER = (
     "runner_model_requested",
     "judge_model",
     "judge_model_requested",
+    "judge_tokens",
     "sandbox",
     "network_isolated",
     "seed",

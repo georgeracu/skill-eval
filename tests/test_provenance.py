@@ -75,6 +75,35 @@ def test_an_adapter_that_cannot_report_its_version_says_unknown(tmp_path):
     assert outcome.benchmark["provenance"]["runtime_version"] == "unknown"
 
 
+def test_judge_tokens_are_summed_across_every_judging_call(tmp_path):
+    """The fake judge bills 500 input and 60 output tokens a call, one call a case
+    at --runs 1, three cases in the pack."""
+    outcome = make_iteration(tmp_path)
+
+    assert outcome.benchmark["provenance"]["judge_tokens"] == 560 * 3
+
+
+def test_judge_tokens_are_read_back_from_disk(tmp_path):
+    outcome = make_iteration(tmp_path)
+
+    assert provenance.observed_judge_tokens(outcome.iteration_dir) == 560 * 3
+
+
+def test_judge_tokens_are_tallied_from_hand_written_records(tmp_path):
+    iteration = tmp_path / "iteration-1"
+    case = iteration / "eval-1"
+    case.mkdir(parents=True)
+    (case / "judge-1.json").write_text(json.dumps({
+        "calls": [{"total_tokens": 100, "failure": "no verdict"}, {"total_tokens": 250}],
+        "failure": None,
+    }), encoding="utf-8")
+    (case / "judge-2.json").write_text(json.dumps({
+        "calls": [{"total_tokens": 75}], "failure": None,
+    }), encoding="utf-8")
+
+    assert provenance.observed_judge_tokens(iteration) == 425
+
+
 def test_the_block_is_printed_above_the_numbers(tmp_path):
     outcome = make_iteration(tmp_path)
     rendered = outcome.results_path.read_text(encoding="utf-8")
