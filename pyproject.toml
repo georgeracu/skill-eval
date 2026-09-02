@@ -42,6 +42,7 @@ pythonpath = ["src"]
 addopts = "-q -m 'not calibration'"
 markers = [
   "calibration: spends real model calls against the real runtime; run deliberately with -m calibration",
+  "findings: pins a captured fixture's behaviour rather than exercising coverage",
 ]
 
 [tool.ruff]

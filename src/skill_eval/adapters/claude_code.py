@@ -32,6 +32,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from .. import workspace
 from . import AdapterError, Check, Health, RunResult, RunSpec, allowlisted_env
 from ._shared import as_int as _int
 from ._shared import as_text as _text
@@ -41,7 +42,6 @@ from ._shared import capture as _shared_capture
 BINARY = "claude"
 PERMISSION_MODE = "acceptEdits"
 OUTPUT_FORMAT = "json"
-SKILLS_DIR = "skills"
 MANIFEST = Path(".claude-plugin") / "plugin.json"
 
 ENV_NAMES = (
@@ -326,10 +326,10 @@ def _write_plugin_manifest(spec: RunSpec) -> Path:
     it was being measured, and a run that knows it is being watched is not the run
     the benchmark is about.
     """
-    if spec.skill_dir is None or spec.skill_dir.parent.name != SKILLS_DIR:
+    if spec.skill_dir is None or spec.skill_dir.parent.name != workspace.BUNDLE_COLLECTION:
         raise AdapterError(
-            f"--plugin-dir needs the bundle staged at <root>/{SKILLS_DIR}/<name>, "
-            f"got {spec.skill_dir}"
+            f"--plugin-dir needs the bundle staged at "
+            f"<root>/{workspace.BUNDLE_COLLECTION}/<name>, got {spec.skill_dir}"
         )
     path = spec.skill_root / MANIFEST
     path.parent.mkdir(parents=True, exist_ok=True)

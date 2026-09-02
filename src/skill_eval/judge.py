@@ -29,10 +29,6 @@ from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
 from .runner import compose_prompt as task_as_sent
 
 LABELS = ("A", "B")
-ATTEMPTS = 2
-"""The cap on calls for one judging, counting the first. Two, not more: a reply that
-cannot be read twice running is a judging that is not going to work, and every extra
-call is paid for out of the same budget as the runs it grades."""
 JUDGE_GRADING = workspace.JUDGE_GRADING
 
 
@@ -335,36 +331,58 @@ def judge_case(
     except Exception as exc:
         return Judgement(order, {}, failure=f"attempts: {_reason(exc)}")
 
-    for remaining in range(ATTEMPTS - 1, -1, -1):
-        try:
-            result = _spawn(adapter, case, attempts, model, timeout_seconds)
-        except Exception as exc:
-            failure = f"adapter: {_reason(exc)}"
-            _record(record_path, calls, failure)
-            return Judgement(order, {}, failure=failure)
+    criteria = len(case.get("criteria") or [])
+    args = (adapter, case, attempts, model, timeout_seconds, order, criteria, calls, record_path)
+    try:
+        return _judge_attempt(*args, retry_on_no_verdict=True)
+    except NoVerdict:
+        return _judge_attempt(*args, retry_on_no_verdict=False)
 
-        if not result.ok:
-            calls.append(_call(result, result.failure))
-            _record(record_path, calls, result.failure)
-            return Judgement(order, {}, model=result.model, failure=result.failure)
 
-        try:
-            by_label = parse_verdicts(result.text, len(case.get("criteria") or []))
-        except JudgeError as exc:
-            calls.append(_call(result, str(exc)))
-            if remaining and isinstance(exc, NoVerdict):
-                continue
-            _record(record_path, calls, str(exc))
-            return Judgement(order, {}, model=result.model, failure=str(exc))
+def _judge_attempt(
+    adapter: Adapter,
+    case: dict,
+    attempts: dict,
+    model: str,
+    timeout_seconds: float,
+    order: dict[str, str],
+    criteria: int,
+    calls: list[dict],
+    record_path: Path,
+    *,
+    retry_on_no_verdict: bool,
+) -> Judgement:
+    """One judging call, recorded and turned into a ``Judgement`` -- except an
+    unreadable reply on the call that gets a second try, which is raised instead so
+    the caller can ask again before anything is written down."""
+    try:
+        result = _spawn(adapter, case, attempts, model, timeout_seconds)
+    except Exception as exc:
+        failure = f"adapter: {_reason(exc)}"
+        _record(record_path, calls, failure)
+        return Judgement(order, {}, failure=failure)
 
-        calls.append(_call(result, None))
-        _record(record_path, calls, None)
-        return Judgement(
-            order=order,
-            verdicts={name: by_label[label] for name, label in order.items()},
-            model=result.model,
-        )
-    raise AssertionError("unreachable: the loop returns on every path")
+    if not result.ok:
+        calls.append(_call(result, result.failure))
+        _record(record_path, calls, result.failure)
+        return Judgement(order, {}, model=result.model, failure=result.failure)
+
+    try:
+        by_label = parse_verdicts(result.text, criteria)
+    except JudgeError as exc:
+        calls.append(_call(result, str(exc)))
+        if retry_on_no_verdict and isinstance(exc, NoVerdict):
+            raise
+        _record(record_path, calls, str(exc))
+        return Judgement(order, {}, model=result.model, failure=str(exc))
+
+    calls.append(_call(result, None))
+    _record(record_path, calls, None)
+    return Judgement(
+        order=order,
+        verdicts={name: by_label[label] for name, label in order.items()},
+        model=result.model,
+    )
 
 
 def _spawn(adapter: Adapter, case: dict, attempts: dict, model: str, timeout: float):

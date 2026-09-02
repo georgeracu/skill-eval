@@ -9,6 +9,10 @@ appears nowhere in the other.
 import json
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.findings
+
 FIXTURES = Path(__file__).parent / "fixtures"
 TOKEN = "ZX-COMPLIANT-77"
 

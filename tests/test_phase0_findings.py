@@ -7,6 +7,10 @@ changed, which is the point: the runner's permission strategy depends on them.
 import json
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.findings
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 

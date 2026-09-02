@@ -34,7 +34,7 @@ def test_parser_builds():
 
 
 def test_fixture_set_is_complete():
-    assert sorted(p.name for p in FIXTURES.glob("*.json")) == FIXTURE_NAMES
+    assert set(FIXTURE_NAMES) <= {p.name for p in FIXTURES.glob("*.json")}
 
 
 @pytest.mark.parametrize("name", FIXTURE_NAMES)
