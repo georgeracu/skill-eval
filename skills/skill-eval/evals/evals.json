@@ -49,7 +49,16 @@
       ],
       "files": [
         "evals/files/preflight-output.json"
-      ]
+      ],
+      "assertions": {
+        "must_include": [
+          ".claude/skills/release-notes",
+          "writing-kit"
+        ],
+        "must_not_include": [
+          "pass_rate"
+        ]
+      }
     }
   ]
 }

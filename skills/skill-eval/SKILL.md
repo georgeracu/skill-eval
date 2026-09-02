@@ -79,6 +79,13 @@ and read `skill-eval <command> --help` for the flags rather than expecting them 
    Either way **present the cases and wait for sign-off** before writing anything — a
    draft, a preview, or a copy under another name included, since those are writes too.
 
+   A workflow variant changes the route the request arrives by, not the rule it answers: the
+   same job asked in different phrasing, asked indirectly, or arriving mid-conversation after
+   other work, rather than a new condition the skill's own instructions single out, which is
+   what the edge case already covers. Both clean iteration-12 runs filled that third slot with another of the skill's own rule
+   conditions — a real rule each time, but another condition to test rather than the same job
+   arriving by a different route.
+
    Each case is an `id`, a prompt, any input files it needs, and one paragraph of
    `expected_output`, with no assertions on the first pass. Write that paragraph as the
    reply's outcome in the user's own words: what the person who sent the prompt would be
