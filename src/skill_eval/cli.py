@@ -77,6 +77,17 @@ def build_parser() -> argparse.ArgumentParser:
         "comparable at all",
     )
     loop.add_argument("--timeout", type=float, default=adapters.DEFAULT_TIMEOUT)
+    loop.add_argument(
+        "--judge-timeout",
+        dest="judge_timeout",
+        type=float,
+        default=adapters.DEFAULT_JUDGE_TIMEOUT,
+        help=(
+            "how long one judging call may run (default: "
+            f"{adapters.DEFAULT_JUDGE_TIMEOUT:g}s); separate from --timeout so a hung "
+            "judge call does not hold the pipeline for a run-sized budget"
+        ),
+    )
     loop.add_argument("--seed", help="reproduce an earlier iteration's arm and label draws")
     loop.add_argument(
         "--note",
@@ -161,6 +172,7 @@ def _iterate(args: argparse.Namespace) -> int:
         runs=args.runs,
         seed=args.seed,
         timeout_seconds=args.timeout,
+        judge_timeout_seconds=args.judge_timeout,
         note=args.note,
         allow_input_drift=args.allow_input_drift,
     )

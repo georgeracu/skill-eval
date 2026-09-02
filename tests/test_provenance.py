@@ -40,6 +40,39 @@ def test_the_block_records_the_run_rather_than_the_flag(tmp_path):
     assert block["cases_degraded"] == []
 
 
+def test_both_timeouts_are_recorded_at_their_defaults(tmp_path):
+    """A degraded-by-timeout case is only interpretable later if the budget it
+    ran under is on the record -- one shared timeout does not say which one."""
+    from skill_eval.adapters import DEFAULT_JUDGE_TIMEOUT, DEFAULT_TIMEOUT
+
+    outcome = make_iteration(tmp_path)
+    block = outcome.benchmark["provenance"]
+
+    assert block["timeout_seconds"] == DEFAULT_TIMEOUT
+    assert block["judge_timeout_seconds"] == DEFAULT_JUDGE_TIMEOUT
+
+
+def test_a_non_default_judge_timeout_is_recorded_distinctly_from_the_run_timeout(tmp_path):
+    skill = harness.make_skill(tmp_path)
+    space = workspace.workspace_for(skill)
+    space.mkdir()
+
+    outcome = iterate.run_iteration(
+        skill=skill,
+        workspace_dir=space,
+        pack=harness.PACK,
+        adapter=harness.Loop(),
+        model="test-model",
+        seed="fixed",
+        timeout_seconds=600.0,
+        judge_timeout_seconds=45.0,
+    )
+    block = outcome.benchmark["provenance"]
+
+    assert block["timeout_seconds"] == 600.0
+    assert block["judge_timeout_seconds"] == 45.0
+
+
 def test_the_models_are_read_back_from_the_runs(tmp_path):
     outcome = make_iteration(tmp_path)
     resolved, canonical = provenance.observed_models(outcome.iteration_dir)

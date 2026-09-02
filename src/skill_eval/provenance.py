@@ -124,6 +124,8 @@ def assemble(
     started_at: str = "unknown",
     input_hashes: dict[str, str] | None = None,
     input_drift_allowed: list[str] | None = None,
+    timeout_seconds: float | None = None,
+    judge_timeout_seconds: float | None = None,
 ) -> dict:
     models, canonical = observed_models(iteration_dir)
     hashes = input_hashes or {}
@@ -138,6 +140,8 @@ def assemble(
         "judge_model": observed_judge_models(iteration_dir),
         "judge_model_requested": judge_model,
         "judge_tokens": observed_judge_tokens(iteration_dir),
+        "timeout_seconds": timeout_seconds,
+        "judge_timeout_seconds": judge_timeout_seconds,
         "label_pass_rates": observed_label_pass_rates(iteration_dir),
         "sandbox": adapter.sandbox,
         "network_isolated": False,

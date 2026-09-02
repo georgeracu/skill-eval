@@ -214,6 +214,23 @@ def test_iterate_passes_the_run_count_through(tmp_path, monkeypatch):
     assert benchmark["provenance"]["runs_per_arm"] == 2
 
 
+def test_iterate_passes_the_judge_timeout_through(tmp_path, monkeypatch):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "m", "--judge-timeout", "45",
+    ]) == 0
+
+    benchmark = json.loads(
+        (workspace.workspace_for(skill) / "iteration-1" / "benchmark.json").read_text()
+    )
+    assert benchmark["provenance"]["judge_timeout_seconds"] == 45.0
+    assert benchmark["provenance"]["timeout_seconds"] == 900.0
+
+
 def test_iterate_can_run_bare_because_that_is_the_way_out_of_an_ambient_conflict(tmp_path):
     """`preflight` reports the conflict and `doctor` names what reaches a run, but the
     remedy both of them point at was only reachable from `doctor`, so the one confound

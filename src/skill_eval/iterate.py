@@ -37,7 +37,7 @@ from . import (
     runner,
     workspace,
 )
-from .adapters import DEFAULT_TIMEOUT, Adapter
+from .adapters import DEFAULT_JUDGE_TIMEOUT, DEFAULT_TIMEOUT, Adapter
 
 BASELINES = ("none", "snapshot")
 BASELINE_CONFIG = {"none": "without_skill", "snapshot": "old_skill"}
@@ -264,6 +264,7 @@ def run_iteration(
     runs: int = 1,
     seed: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT,
+    judge_timeout_seconds: float = DEFAULT_JUDGE_TIMEOUT,
     note: str | None = None,
     allow_input_drift: bool = False,
     clock=_now,
@@ -325,6 +326,7 @@ def run_iteration(
             skill=skill,
             bundles=bundles,
             timeout_seconds=timeout_seconds,
+            judge_timeout_seconds=judge_timeout_seconds,
         )
 
     result = benchmark.aggregate(iteration_dir)
@@ -345,6 +347,8 @@ def run_iteration(
         started_at=final_state.get("started_at") or "unknown",
         input_hashes=final_state.get("input_hashes") or input_hashes,
         input_drift_allowed=final_state.get("input_drift_allowed") or [],
+        timeout_seconds=timeout_seconds,
+        judge_timeout_seconds=judge_timeout_seconds,
     )
     recorded_note = workspace.read_note(iteration_dir)
     if recorded_note:
@@ -379,6 +383,7 @@ def _run_case(
     skill: Path,
     bundles: dict[str, Path | None],
     timeout_seconds: float,
+    judge_timeout_seconds: float,
 ) -> list[str]:
     """Run both arms of one case, grade and judge them, and write its manifest.
 
@@ -416,7 +421,7 @@ def _run_case(
             model=judge_model,
             order=order,
             sequence=sequence,
-            timeout_seconds=timeout_seconds,
+            timeout_seconds=judge_timeout_seconds,
         )
         if judgement.ok:
             judge.write(judgement, case, run_dirs)

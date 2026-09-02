@@ -539,6 +539,23 @@ def test_provenance_names_the_grading_runtime_even_when_it_is_the_running_one(tm
     assert prov["judge_adapter"] == prov["adapter"]
 
 
+def test_the_judge_timeout_reaches_the_judge_call_and_not_the_run_call(tmp_path):
+    """One shared timeout held a hung judge call for a run-sized budget; the two
+    calls have to carry their own values for that to be fixable independently."""
+    seen = {"run": [], "judge": []}
+
+    class Watching(harness.Loop):
+        def run(self, spec):
+            bucket = "judge" if "## Attempt A" in spec.prompt else "run"
+            seen[bucket].append(spec.timeout_seconds)
+            return super().run(spec)
+
+    run(tmp_path, adapter=Watching(), timeout_seconds=600.0, judge_timeout_seconds=45.0)
+
+    assert seen["run"] and all(value == 600.0 for value in seen["run"])
+    assert seen["judge"] and all(value == 45.0 for value in seen["judge"])
+
+
 def test_an_adapter_error_escapes_run_iteration_rather_than_being_recorded(tmp_path):
     """A missing binary fails every remaining case identically, so the harness lets
     ``AdapterError`` escape rather than grinding through the whole pack recording the

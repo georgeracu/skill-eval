@@ -27,6 +27,8 @@ PROVENANCE_ORDER = (
     "judge_model",
     "judge_model_requested",
     "judge_tokens",
+    "timeout_seconds",
+    "judge_timeout_seconds",
     "sandbox",
     "network_isolated",
     "seed",

@@ -97,7 +97,7 @@ In `cases only` mode, stop here.
 ```bash
 skill-eval iterate --skill <skill-path> --model <model> \
   [--iteration N] [--baseline snapshot] [--runs N] [--bare] [--judge-model <model>] \
-  [--timeout <seconds>] [--seed <seed>]
+  [--timeout <seconds>] [--judge-timeout <seconds>] [--seed <seed>]
 ```
 
 One call, because intermediate state is the only thing you could observe, and there is

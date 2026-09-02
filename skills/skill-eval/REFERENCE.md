@@ -16,7 +16,11 @@ is right and this file is a bug.
 | `skill-eval doctor [--model <model>] [--bare]` | Checks the runtime: binary, version, authentication, response shape |
 
 `iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--bare`,
-`--judge-model`, `--timeout <seconds>`, `--seed`, `--note` and `--allow-input-drift`.
+`--judge-model`, `--timeout <seconds>`, `--judge-timeout <seconds>`, `--seed`, `--note` and
+`--allow-input-drift`. `--timeout` bounds one run; `--judge-timeout` bounds one judging call
+separately (default 180s) -- a run-sized default on a judge call held the pipeline for that
+long on a single hang, and both values are recorded in provenance so a degraded case is
+interpretable later.
 `--note` records what the iteration is testing, in the operator's own words, and renders
 it near the top of the results file when given. Resuming `--iteration N` hashes the eval
 pack, the staged bundle and, on `--baseline snapshot`, the snapshot, and refuses when any
@@ -427,6 +431,8 @@ Printed above the table in the results file:
   "judge_model": ["claude-sonnet-5"],
   "judge_model_requested": "sonnet",
   "judge_tokens": 4620,
+  "timeout_seconds": 900.0,
+  "judge_timeout_seconds": 180.0,
   "label_pass_rates": {"A": {"passed": 5, "total": 9, "pass_rate": 0.5556},
                         "B": {"passed": 3, "total": 9, "pass_rate": 0.3333}},
   "sandbox": "tmpdir + acceptEdits",
@@ -451,7 +457,10 @@ context-window variant and two runs on different context windows would otherwise
 identical provenance and different scores. `sandbox` names the mechanism rather than
 asserting isolation, and `network_isolated` is stated rather than implied, because it is
 always `false`. `judge_tokens` sums every judging call's tokens across the iteration,
-including a retried call; dollar figures stay in the workspace. `label_pass_rates` tallies
+including a retried call; dollar figures stay in the workspace. `timeout_seconds` and
+`judge_timeout_seconds` are the budgets a run and a judging call ran under, recorded
+separately because a shared timeout does not say which one a degraded case ran into.
+`label_pass_rates` tallies
 pass rate by the judge's own A/B label across every run judged, as a canary for a residual
 label preference the randomisation does not average away at this sample size. `pack_hash`
 and `bundle_hash` -- and `snapshot_hash` on `--baseline snapshot` -- are content-only hashes
