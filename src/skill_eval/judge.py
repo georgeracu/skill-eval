@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from random import Random
 
-from . import SkillEvalError, workspace
+from . import SkillEvalError, _reason, workspace
 from .adapters import DEFAULT_TIMEOUT, Adapter, RunSpec
 from .runner import compose_prompt as task_as_sent
 
@@ -543,7 +543,3 @@ def _candidates(text: str):
     start, end = stripped.find("{"), stripped.rfind("}")
     if start != -1 and end > start:
         yield stripped[start : end + 1]
-
-
-def _reason(exc: Exception) -> str:
-    return str(exc) if isinstance(exc, SkillEvalError) else f"{type(exc).__name__}: {exc}"
