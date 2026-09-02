@@ -69,6 +69,7 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
         if "\n" in slug or "|" in slug:
             raise EvalPackError(f"{where}: slug names a row in the results table, so it "
                                 "cannot contain a newline or a pipe")
+        case["slug"] = slug.strip()
 
     for field in ("prompt", "expected_output"):
         value = case.get(field)

@@ -136,6 +136,12 @@ def test_a_case_may_name_itself(tmp_path):
     evalpack.validate(pack)
 
 
+def test_a_padded_slug_is_stored_trimmed():
+    case = minimal_case(slug="  release-note  ")
+    evalpack.validate(pack(case))
+    assert case["slug"] == "release-note"
+
+
 def test_a_slug_that_would_break_the_manifest_or_the_table_is_refused(tmp_path):
     for slug in ("", "   ", "two\nlines", "a|b"):
         pack = {"skill_name": "s", "evals": [
