@@ -17,7 +17,13 @@ is right and this file is a bug.
 
 `iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--parallel N`,
 `--bare`, `--judge-model`, `--timeout <seconds>`, `--judge-timeout <seconds>`, `--seed`,
-`--note` and `--allow-input-drift`. `--timeout` bounds one run; `--judge-timeout` bounds one
+`--note`, `--allow-input-drift` and `--preflight-probe`. Before spawning anything, `iterate`
+prints a spend estimate to stderr -- cases × arms × runs × the mean runner tokens the last
+committed `iteration-N.json` for this skill spent per run -- or states that no prior iteration
+is committed rather than inventing a number. `--preflight-probe` folds the `doctor --model`
+probe into `iterate` itself, spending one small run to confirm the model is reachable before
+anything else is, and refuses to start on a failed probe. `--timeout` bounds one run;
+`--judge-timeout` bounds one
 judging call separately (default 180s) -- a run-sized default on a judge call held the
 pipeline for that long on a single hang, and both values are recorded in provenance so a
 degraded case is interpretable later. `--parallel N` (default 1) executes up to N of a case's

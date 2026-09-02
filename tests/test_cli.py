@@ -214,6 +214,36 @@ def test_iterate_passes_the_run_count_through(tmp_path, monkeypatch):
     assert benchmark["provenance"]["runs_per_arm"] == 2
 
 
+def test_iterate_refuses_to_start_on_a_failed_preflight_probe(tmp_path, monkeypatch, capsys):
+    import harness
+    from skill_eval.adapters import Check, Health
+
+    skill = harness.make_skill(tmp_path)
+
+    class Unhealthy(harness.Loop):
+        def check(self, model=None):
+            return Health(self.name, [Check("structured output", False, "probe failed")])
+
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: Unhealthy())
+
+    assert cli.main([
+        "iterate", "--skill", str(skill), "--model", "m", "--preflight-probe",
+    ]) == 2
+    assert "preflight-probe failed" in capsys.readouterr().err
+
+
+def test_iterate_prints_a_spend_estimate_line_before_any_run(tmp_path, monkeypatch, capsys):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "m"]) == 0
+    err = capsys.readouterr().err
+
+    assert any(line.startswith("spend estimate:") for line in err.splitlines())
+
+
 def test_iterate_passes_the_parallel_setting_through(tmp_path, monkeypatch):
     import harness
 
@@ -244,7 +274,8 @@ def test_progress_lines_stay_whole_under_parallel_execution(tmp_path, monkeypatc
 
     for line in err.splitlines():
         assert line.count(":") <= 1, f"a line looks merged with another: {line!r}"
-        assert line.startswith("case "), f"a line looks merged with another: {line!r}"
+        assert line.startswith(("case ", "spend estimate:")), \
+            f"a line looks merged with another: {line!r}"
 
 
 def test_iterate_prints_progress_on_stderr_and_keeps_stdout_pure_json(

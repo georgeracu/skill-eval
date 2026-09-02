@@ -553,3 +553,48 @@ def test_two_checks_sharing_a_text_get_their_own_rows():
 
     assert "| happy-path | Output includes: foo | 3/3 | 2/3 |" in text
     assert "| happy-path | Output includes: foo | 0/3 | - |" in text
+
+
+
+def test_latest_summary_is_none_with_no_results_directory(tmp_path):
+    assert report.latest_summary(tmp_path / "skill") is None
+
+
+def test_latest_summary_finds_the_highest_committed_number_below_the_cutoff(tmp_path):
+    results = tmp_path / "evals" / "results"
+    results.mkdir(parents=True)
+    for number in (1, 2, 3):
+        (results / f"iteration-{number}.json").write_text(
+            json.dumps({"iteration": f"iteration-{number}"}), encoding="utf-8"
+        )
+
+    assert report.latest_summary(tmp_path)["iteration"] == "iteration-3"
+    assert report.latest_summary(tmp_path, before=3)["iteration"] == "iteration-2"
+    assert report.latest_summary(tmp_path, before=1) is None
+
+
+def test_latest_summary_ignores_an_unreadable_file(tmp_path):
+    results = tmp_path / "evals" / "results"
+    results.mkdir(parents=True)
+    (results / "iteration-1.json").write_text("{ not json", encoding="utf-8")
+
+    assert report.latest_summary(tmp_path) is None
+
+
+def test_mean_runner_tokens_averages_across_the_arms_present(tmp_path):
+    summary = {
+        "run_summary": {
+            "with_skill": {"tokens": {"mean": 200.0, "stddev": 0.0, "n": 2}},
+            "without_skill": {"tokens": {"mean": 100.0, "stddev": 0.0, "n": 2}},
+            "delta": {"tokens": 100.0},
+        }
+    }
+
+    assert report.mean_runner_tokens(summary) == 150.0
+
+
+def test_mean_runner_tokens_is_none_when_no_arm_carries_a_token_mean(tmp_path):
+    summary = {"run_summary": {"with_skill": {"tokens": None}, "without_skill": {"tokens": None}}}
+
+    assert report.mean_runner_tokens(summary) is None
+    assert report.mean_runner_tokens({}) is None

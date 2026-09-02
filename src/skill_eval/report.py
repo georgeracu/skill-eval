@@ -6,6 +6,7 @@ between two people.
 """
 
 import json
+import re
 import statistics
 from pathlib import Path
 
@@ -158,6 +159,62 @@ def write_summary(skill: Path, iteration_name: str, benchmark: dict) -> Path:
     payload = json.dumps(summary_slice(benchmark, iteration_name), indent=2) + "\n"
     path.write_text(payload, encoding="utf-8")
     return path
+
+
+_ITERATION_SUMMARY = re.compile(r"^iteration-(\d+)\.json$")
+
+
+def latest_summary(skill: Path, before: int | None = None) -> dict | None:
+    """The most recently committed ``iteration-N.json`` for this skill, or ``None``.
+
+    Read off disk rather than tracked anywhere, because the spend estimate this
+    feeds has to survive a fresh checkout: nothing in the workspace says which
+    iteration came last, only what the target skill has committed. ``before``
+    excludes the iteration about to run and anything numbered after it, so a
+    resume of iteration N never sources an estimate from N itself.
+    """
+    results_dir = skill / RESULTS_DIR
+    if not results_dir.is_dir():
+        return None
+    numbered = []
+    for path in results_dir.glob("iteration-*.json"):
+        match = _ITERATION_SUMMARY.match(path.name)
+        if not match:
+            continue
+        number = int(match.group(1))
+        if before is not None and number >= before:
+            continue
+        numbered.append((number, path))
+    if not numbered:
+        return None
+    _, path = max(numbered, key=lambda pair: pair[0])
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def mean_runner_tokens(summary: dict) -> float | None:
+    """One iteration's mean tokens per run, averaged over whichever arms it carries.
+
+    ``run_summary[config]["tokens"]["mean"]`` is already a mean per run of that
+    arm, pooled the same way whether it was with_skill or a baseline -- averaging
+    across arms gives one representative figure for "a run", which is what a
+    preflight estimate needs before it knows which arm any given run will draw.
+    """
+    run_summary = summary.get("run_summary") if isinstance(summary, dict) else None
+    if not isinstance(run_summary, dict):
+        return None
+    means = [
+        block["tokens"]["mean"]
+        for config, block in run_summary.items()
+        if config != "delta"
+        and isinstance(block, dict)
+        and isinstance(block.get("tokens"), dict)
+        and isinstance(block["tokens"].get("mean"), (int, float))
+    ]
+    return statistics.mean(means) if means else None
 
 
 def _provenance(provenance: dict | None) -> list[str]:

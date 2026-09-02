@@ -13,8 +13,10 @@ skill-eval preflight <skill-path>
 
 `doctor` reports the runtime binary, its version, whether it is authenticated, and — given
 `--model` — whether the response fields the harness reads are still present. It exits
-non-zero when the answer is no. Bare, it costs nothing and belongs here; with `--model` it
-spends one very small run, so save that for immediately before step 3.
+non-zero when the answer is no. Bare, it costs nothing and belongs here. The `--model` probe
+spends one very small run; fold it into step 3 instead with `iterate --preflight-probe`, which
+runs the same check before spawning anything and refuses to start on a failure, or run it here
+with `doctor --model` if you want the answer before committing to a pack.
 
 Neither command is a precondition for authoring cases. If the shell is unavailable, report
 that preflight could not be run and go on to step 2, which needs the target skill and
@@ -97,14 +99,19 @@ In `cases only` mode, stop here.
 ```bash
 skill-eval iterate --skill <skill-path> --model <model> \
   [--iteration N] [--baseline snapshot] [--runs N] [--parallel N] [--bare] \
-  [--judge-model <model>] [--timeout <seconds>] [--judge-timeout <seconds>] [--seed <seed>]
+  [--judge-model <model>] [--timeout <seconds>] [--judge-timeout <seconds>] [--seed <seed>] \
+  [--preflight-probe]
 ```
 
 One call, because intermediate state is the only thing you could observe, and there is
-nothing to observe if it never exists. It prints one line per run and per judging call to
-stderr as it goes, naming the case's slug and the run's own name and nothing about which arm
-either one is -- stdout stays pure JSON, printed once at the end. Per case the harness builds
-a sandbox for every run —
+nothing to observe if it never exists. Before spawning anything it prints a spend estimate to
+stderr -- cases × arms × runs × the mean runner tokens the last committed iteration for this
+skill spent per run -- or says plainly that no prior iteration is committed rather than
+inventing a number. `--preflight-probe` spends one small run confirming `--model` is reachable
+before that, and refuses to start on a failed probe. It then prints one line per run and per
+judging call to stderr as it goes, naming the case's slug and the run's own name and nothing
+about which arm either one is -- stdout stays pure JSON, printed once at the end. Per case the
+harness builds a sandbox for every run —
 two at `--runs 1`, and two more for each repetition above it — randomises which of them
 receive the skill, spawns them all, grades `must_include` / `must_not_include` /
 `expected_files` mechanically with `file:line` evidence, pairs each run with one from the

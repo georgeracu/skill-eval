@@ -274,6 +274,29 @@ def resolve_state(
     return chosen
 
 
+def _spend_estimate(skill: Path, *, iteration_number: int, cases: int, runs: int, arms: int) -> str:
+    """A ballpark before anything is spawned, or an honest refusal rather than a
+    made-up number. Sourced from the last iteration this skill committed, because
+    nothing else on hand says what one run of this pack tends to cost -- failing
+    closed applies to an estimate the same as to a recorded result.
+    """
+    summary = report.latest_summary(skill, before=iteration_number)
+    if summary is None:
+        return "spend estimate: no earlier iteration is committed for this skill; skipping it"
+    mean_tokens = report.mean_runner_tokens(summary)
+    if mean_tokens is None:
+        return (
+            f"spend estimate: {summary.get('iteration', 'the prior iteration')} recorded no "
+            "runner token data; skipping it"
+        )
+    total = cases * arms * runs * mean_tokens
+    return (
+        f"spend estimate: {cases} case(s) x {arms} arm(s) x {runs} run(s) x "
+        f"~{mean_tokens:,.0f} runner token(s)/run (from {summary.get('iteration')}) "
+        f"~= ~{total:,.0f} runner tokens"
+    )
+
+
 def run_iteration(
     *,
     skill: Path,
@@ -294,6 +317,7 @@ def run_iteration(
     clock=_now,
     progress: Progress = _silent,
     parallel: int = 1,
+    preflight_probe: bool = False,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
@@ -318,7 +342,16 @@ def run_iteration(
     # lets two runners be compared at all. Defaults to the runner's own when unnamed.
     judge_adapter = judge_adapter or adapter
 
+    if preflight_probe:
+        health = adapter.check(model=model)
+        if not health.ok:
+            failing = "; ".join(f"{c.name}: {c.detail}" for c in health.checks if not c.ok)
+            raise IterateError(f"--preflight-probe failed, refusing to start: {failing}")
+
     number = iteration if iteration is not None else workspace.next_iteration(workspace_dir)
+    progress(_spend_estimate(
+        skill, iteration_number=number, cases=len(pack["evals"]), runs=runs, arms=len(configs)
+    ))
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
     workspace.record_note(iteration_dir, note)

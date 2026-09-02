@@ -114,6 +114,13 @@ def build_parser() -> argparse.ArgumentParser:
         "changed since it started; the drift is named in the refusal and, with this flag, "
         "recorded in provenance instead",
     )
+    loop.add_argument(
+        "--preflight-probe",
+        dest="preflight_probe",
+        action="store_true",
+        help="spend one small run confirming --model is reachable before anything else is "
+        "spawned; refuses to start on a failed probe rather than spending on the cases",
+    )
     loop.set_defaults(handler=_iterate)
 
     snap = commands.add_parser(
@@ -189,6 +196,7 @@ def _iterate(args: argparse.Namespace) -> int:
         allow_input_drift=args.allow_input_drift,
         progress=_stderr_progress(),
         parallel=args.parallel,
+        preflight_probe=args.preflight_probe,
     )
     print(json.dumps({
         "iteration": outcome.iteration_dir.name,

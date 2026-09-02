@@ -636,6 +636,58 @@ def test_parallel_below_one_is_refused(tmp_path):
         run(tmp_path, parallel=0)
 
 
+def test_no_prior_iteration_refuses_to_invent_a_spend_estimate(tmp_path):
+    lines = []
+    run(tmp_path, progress=lines.append)
+
+    assert any("no earlier iteration is committed" in line for line in lines)
+    assert not any("spend estimate:" in line and "~=" in line for line in lines)
+
+
+def test_a_prior_iterations_token_mean_seeds_the_next_estimate(tmp_path):
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)
+
+    lines = []
+    run(tmp_path, target=target, progress=lines.append)
+
+    assert any("spend estimate:" in line and "~=" in line for line in lines)
+
+
+def test_the_spend_estimate_never_sources_the_iteration_about_to_run(tmp_path):
+    """A resume of iteration N must not read iteration N's own partial summary as
+    though it were the prior iteration."""
+    target = make_workspace(tmp_path)
+    run(tmp_path, target=target)  # iteration-1, committed
+    run(tmp_path, target=target, iteration=2)  # a fresh iteration-2, committed
+
+    lines = []
+    run(tmp_path, target=target, iteration=2, progress=lines.append)
+
+    assert any("iteration-1" in line for line in lines if "spend estimate:" in line)
+
+
+def test_a_failed_preflight_probe_refuses_to_start_and_spends_nothing(tmp_path):
+    from skill_eval.adapters import Check, Health
+
+    class Unhealthy(harness.Loop):
+        def check(self, model=None):
+            return Health(self.name, [Check("structured output", False, "probe failed")])
+
+    adapter = Unhealthy()
+    with pytest.raises(iterate.IterateError, match="preflight-probe failed"):
+        run(tmp_path, adapter=adapter, preflight_probe=True)
+
+    assert adapter.calls == []
+    assert adapter.judge_calls == []
+
+
+def test_a_healthy_preflight_probe_does_not_block_the_iteration(tmp_path):
+    _, _, outcome = run(tmp_path, preflight_probe=True)
+
+    assert outcome.benchmark["cases_incomplete"] == []
+
+
 def test_progress_reports_each_run_and_judgement_without_naming_the_arm(tmp_path):
     lines = []
 
