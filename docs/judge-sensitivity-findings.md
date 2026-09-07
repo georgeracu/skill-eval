@@ -51,11 +51,20 @@ consequence is that a delta this pack could have called under opus need not be c
 haiku. So the judge choice moved the threshold a result has to clear more than it moved any
 result.
 
-Of 40 per-criterion tallies, 31 are identical and 9 moved. Every one of the nine moved by
-exactly one run in three, which is the smallest step the instrument can take at `--runs 3`.
-Four of them are on `first-pack`, three on `flat-delta`, two on `conflict-before-spending`, and
-they lean slightly towards the smaller judge scoring lower: six went down under haiku and
-three went up.
+Of 40 per-criterion tallies, 31 are identical and 9 moved, spread over 7 distinct criteria.
+Every one of the nine moved by exactly one run in three, which is the smallest step the
+instrument can take at `--runs 3`. Four are on `first-pack`, three on `flat-delta`, two on
+`conflict-before-spending`.
+
+The disagreement is not spread evenly over the arms, and this is the part to be careful about.
+Seven of the nine movements land on `old_skill`, and five of those seven are downward: haiku
+scores the baseline arm lower than opus does, while it splits one up and one down on
+`with_skill`. That asymmetry is the whole of the +0.0278 delta difference, and it is
+arm-correlated disagreement — precisely the shape blindness cannot separate from a real effect,
+arriving here from the judge rather than from the runs. Nine movements over three cases cannot
+tell that from chance, so what this supports is a caution rather than a finding: a judge can
+disagree with another judge in an arm-correlated way, and nothing in the harness would flag it.
+Measuring it properly needs more cases, not more runs.
 
 The criterion iteration 13 rested its reading on is judge-stable. `first-pack`'s coverage
 criterion — that between them the cases cover the thing the skill exists to do, the condition
