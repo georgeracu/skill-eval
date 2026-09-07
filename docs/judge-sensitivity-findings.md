@@ -9,7 +9,11 @@ had checked against a second reader.
 
 Iteration 14 re-reads iteration 13's transcripts with a smaller judge. Iteration 15 re-reads
 the same transcripts with `claude-sonnet-5` — the model that produced them — which is the
-self-preference test iteration 14 could not make.
+self-preference test iteration 14 could not make. One caveat on that identity: iteration 14
+pinned its judge as `claude-haiku-4-5-20251001`, but both the runs and iteration 15's judge
+record only the alias `claude-sonnet-5`, with no dated snapshot, and the judging pass ran on a
+later runtime. If the alias moved in between, iteration 15 is a near-self-judge rather than
+strictly the runner grading itself.
 
 ## Method
 
@@ -17,15 +21,15 @@ Iteration 13's workspace was copied to `iteration-14/` and again to `iteration-1
 `judge_grading.json` and `judge-N.json` removed, and each iteration resumed with its own
 `--judge-model`. `iteration.json` was copied wholesale, so the seed
 (`ec823f46fd2e06e8`), the run count and the arm assignment are iteration 13's — a fresh seed
-would have made the two readings incomparable and the exercise pointless. All 18 runs took the
+would have made the readings incomparable and the exercise pointless. All 18 runs took the
 reuse branch at `iterate.py:489`, which is taken when `is_graded(run_dir) and not
 benchmark.failed(run_dir)`; `pending` is that condition's negation and was empty, so no run was
-re-spawned and the transcripts are byte-identical between the two workspaces.
+re-spawned and the transcripts are byte-identical across all three workspaces.
 
 The runner side genuinely did not move, but "only the judge changed" would overstate it. Three
 things in the published provenance differ between iteration 13 and the two re-readings besides
-the judge: `runtime_version` 2.1.251 to 2.1.263, because the judging passes ran months later on
-an upgraded Claude Code; `parallel` 3 to 1, which bears on `time_seconds` and on nothing else
+the judge: `runtime_version` 2.1.251 to 2.1.263, because the judging passes ran five days later
+on an upgraded Claude Code; `parallel` 3 to 1, which bears on `time_seconds` and on nothing else
 here, since judge calls never parallelise; and `input_drift_allowed` none to `bundle`, because
 the #32 tranche edited `REFERENCE.md` after these runs were spawned. The pack and snapshot
 hashes are unchanged, and the transcripts were produced under the earlier bundle rather than
@@ -56,10 +60,17 @@ whole of the widening from 0.1571 to 0.2357 is one run of one case: `conflict-be
 / `old_skill` scored 1.0, 0.75, 1.0 under opus and 1.0, 0.5, 1.0 under haiku. `first-pack` /
 `old_skill`, which supplies the 0.1571, is 0.1571 under opus and 0.1572 under haiku. So the
 honest statement is that a max-of-six statistic moved when a single run's verdict moved, which
-is what a max-of-six statistic does; it is not evidence that the smaller judge is the noisier
-reader, and it would take an actual A/A pack under each judge to establish that. The third
-reading confirms the caution rather than resolving it: sonnet sits at ±0.2079, between the two,
-so the column does not order by model size either.
+is what a max-of-six statistic does, and it would take an actual A/A pack under each judge to
+turn it into a measurement.
+
+The third reading makes the pattern harder to wave away, though. Sonnet lands at ±0.2079,
+between the other two, so across three judges the column is monotone in model size — opus
+±0.1571, sonnet ±0.2079, haiku ±0.2357, narrowest under the largest judge. Three points in the
+expected order is suggestive rather than established, since each is still a max over six cells
+at three runs, and iteration 15's max comes from a different cell (`first-pack` / `old_skill`)
+than iteration 14's. But "the smaller judge is the noisier reader" is now the hypothesis the
+data leans towards, and the right response is to measure it properly rather than to disclaim
+it.
 
 The rest of this section compares opus with haiku, which is the pair iteration 14 was run to
 examine; `claude-sonnet-5` has its own section below, because the question it answers is
@@ -112,8 +123,13 @@ That is worth separating from what the harness could even show. Both arms are th
 completions — the arms differ by whether the skill bundle was staged, not by who wrote the
 answer — so a judge that flatters its own prose lifts both arms together and leaves the delta
 alone. Self-preference can only tilt a delta here if it is arm-correlated, which would mean the
-skill shaped the treated arm into something the judge recognises as more its own. Nothing like
-that shows up: the movement is a level shift, in the strict direction, spread across both arms.
+skill shaped the treated arm into something the judge recognises as more its own.
+
+The movement is not purely a level shift: the delta fell from +0.1203 to +0.0972 exactly because
+`with_skill` lost three tallies while `old_skill` lost two, so the disagreement is mildly
+arm-correlated. What can be said is that it points the wrong way for self-flattery — the
+self-judge is harder on the arm it would have reason to favour — which is the defensible half of
+the claim and the half that matters for step 1's warning.
 
 Agreement between judges is not ordered by model size, and haiku rather than the self-judge is
 the outlier:
@@ -131,7 +147,7 @@ coverage criterion is 3/3 against 0/3 under opus, haiku and sonnet alike.
 ## What the three passes cost
 
 All three readings record `judge_failures: none`, so the two-verdict fencing protocol held on
-every judge — but only one of them managed it first time on every pair.
+every judge — but one of the three needed retries to get there, and it was the largest.
 
 | judge | calls for 9 pairs | unreadable first attempts | judge tokens | cost |
 | --- | --- | --- | --- | --- |
@@ -139,12 +155,17 @@ every judge — but only one of them managed it first time on every pair.
 | haiku | 9 | 0 | 400,442 | $0.5611 |
 | sonnet | 9 | 0 | 433,150 | $1.0575 |
 
-The largest judge is the one that needed retries: two first attempts on `eval-3` failed with
-"the judge did not return a verdict this harness can read", so opus's 236,145 tokens include
-42,102 that bought nothing, and its apparent token frugality against the other two is partly an
-artefact of how it spends — fewer, denser calls, two of which had to be redone. In money the
-ordering is haiku, sonnet, opus, and haiku read the same nine pairs for about 40% of opus's
-cost while spending 70% more tokens.
+Two first attempts on `eval-3` failed under opus with "the judge did not return a verdict this
+harness can read", so its 236,145 tokens include 42,102 that bought nothing.
+
+The token column does not survive comparison across the runtime change, though, and should not
+be read as one. These are the same nine judge prompts over the same transcripts, yet reported
+input tokens per call run at about 20,500 under 2.1.251 and 37,100 and 43,700 under 2.1.263 —
+a difference in what the runtime counts rather than in what the judge was sent. What is
+comparable is each judge's own output, where opus is much the terser: about 1,000 output tokens
+per call against haiku's 7,400 and sonnet's 4,400. And the cost figures come from the runtime's
+own `cost_usd`, so the money ordering — haiku, sonnet, opus, with haiku reading the same nine
+pairs for about 40% of opus's cost — holds regardless.
 
 ## What this does and does not settle
 
@@ -157,16 +178,21 @@ warning is about self-preference, and the runner grading its own completions tur
 the strictest reader of the three and to produce the smallest delta. On this harness that is
 close to structural rather than lucky: both arms are the same runner's output, so a judge's
 preference for its own prose lifts both arms and cancels in the delta unless the preference is
-arm-correlated, and nothing here is. The requirement to name the judge should be re-grounded on
+arm-correlated. The disagreement here is mildly arm-correlated and points the wrong way for
+self-flattery, the self-judge being hardest on the arm it would have reason to favour. The
+requirement to name the judge should be re-grounded on
 comparability — three judges produced three deltas spanning 0.0509 on identical transcripts, so
 two iterations judged by different models are not comparable however honest each judge is —
 rather than on self-flattery. That is a change to the skill's own prose and therefore arm
 content, so it is filed rather than made here.
 
-What none of this settles is whether the judge choice changes the resolution of the instrument.
-The suggestive number — the spread — turned out to rest on one run, and it does not order by
-model size in the third reading either. Answering that properly means running an A/A pack under
-each judge rather than reading a max-of-six out of an A/B iteration.
+What none of this settles is whether the judge choice changes the resolution of the instrument,
+and this is now the open question worth spending on. Across three judges the observed spread is
+monotone in model size — ±0.1571, ±0.2079, ±0.2357 from largest judge to smallest — which is
+the ordering "a smaller judge reads more noisily" predicts. But each of those is a max over six
+cells at three runs, and the two re-readings take their max from different cells, so three
+points in the right order is a hypothesis rather than a result. Settling it means an A/A pack
+under each judge rather than a max-of-six read out of an A/B iteration.
 
 Three cases and three runs, one pack, all three judges inside the Claude family, and iteration
 13 on an older runtime than the two re-readings. Naming the judge stands as discipline on that
