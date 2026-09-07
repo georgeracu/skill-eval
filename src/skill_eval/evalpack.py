@@ -12,6 +12,7 @@ from . import SkillEvalError
 
 SCOPES = ("all", "outputs")
 ASSERTION_GROUPS = ("must_include", "must_not_include")
+ASSERTION_KEYS = ("text", "scope")
 CASE_KEYS = (
     "id",
     "slug",
@@ -117,6 +118,9 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
 
 def _validate_assertion(entry: object, where: str, group: str) -> None:
     if isinstance(entry, dict):
+        for key in entry:
+            if key not in ASSERTION_KEYS:
+                raise EvalPackError(f"{where}: {group} entry has unknown key {key!r}")
         text = entry.get("text")
         scope = entry.get("scope", "all")
         if scope not in SCOPES:
