@@ -86,6 +86,30 @@ def test_unknown_assertion_group_is_refused():
         evalpack.validate(pack(case))
 
 
+def test_unknown_case_key_is_refused():
+    case = minimal_case(id=7, assertion={"must_include": ["x"]})
+    with pytest.raises(evalpack.EvalPackError, match="case 7: unknown case key 'assertion'"):
+        evalpack.validate(pack(case))
+
+
+def test_every_optional_case_key_is_accepted():
+    optional = {
+        "slug": "a-case",
+        "criteria": ["it did the thing"],
+        "files": ["evals/files/input.txt"],
+        "expected_files": ["out.txt"],
+        "assertions": {"must_include": ["x"]},
+    }
+    assert set(minimal_case()) | set(optional) == set(evalpack.CASE_KEYS)
+    evalpack.validate(pack(minimal_case(**optional)))
+
+
+def test_unknown_assertion_entry_key_is_refused():
+    case = minimal_case(id=7, assertions={"must_not_include": [{"text": "x", "scoop": "outputs"}]})
+    with pytest.raises(evalpack.EvalPackError, match="entry has unknown key 'scoop'"):
+        evalpack.validate(pack(case))
+
+
 BAD_PATHS = ["/etc/passwd", "../../secrets", "evals/../../x", "C:/Windows/x", "~/secret/../.."]
 
 
