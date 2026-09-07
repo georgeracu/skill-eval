@@ -12,6 +12,16 @@ from . import SkillEvalError
 
 SCOPES = ("all", "outputs")
 ASSERTION_GROUPS = ("must_include", "must_not_include")
+CASE_KEYS = (
+    "id",
+    "slug",
+    "prompt",
+    "expected_output",
+    "criteria",
+    "files",
+    "expected_files",
+    "assertions",
+)
 PACK_DIR = "evals"
 PACK_FILES_DIR = "files"
 
@@ -61,6 +71,10 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
     if case_id in seen:
         raise EvalPackError(f"{where}: duplicate id")
     seen.add(case_id)
+
+    for key in case:
+        if key not in CASE_KEYS:
+            raise EvalPackError(f"{where}: unknown case key {key!r}")
 
     slug = case.get("slug")
     if slug is not None:

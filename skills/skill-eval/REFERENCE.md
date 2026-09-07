@@ -127,6 +127,9 @@ file's presence the arm.
 A non-empty `skill_name` and a non-empty `evals` list are required at the top level, and
 each case needs `id` and a non-empty `prompt` and `expected_output`; ids must be unique.
 Everything else is optional, and a first-pass pack is prompt and expected-output only.
+The field set above is closed: a case key outside it is refused by name rather than
+ignored, so `assertion` for `assertions` is a validation error instead of a case that
+quietly grades nothing.
 
 - `slug` names the case's row in the results table, so it cannot hold a newline or a pipe.
   Without one the row is `case-<id>`.
