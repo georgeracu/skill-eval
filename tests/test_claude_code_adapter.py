@@ -369,3 +369,29 @@ def test_bare_mode_isolates_the_run_and_says_what_it_costs(tmp_path, monkeypatch
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     checks = {check.name: check for check in stub.check().checks}
     assert checks["authentication"].ok
+
+
+def test_a_reply_schema_is_passed_to_the_runtime_as_compact_json(tmp_path):
+    schema = {"type": "object", "properties": {"A": {"type": "object"}}, "required": ["A"]}
+    argv = ClaudeCodeAdapter().argv(spec(tmp_path, json_schema=schema))
+    assert argv[argv.index("--json-schema") + 1] == (
+        '{"type":"object","properties":{"A":{"type":"object"}},"required":["A"]}'
+    )
+
+
+def test_no_schema_means_no_schema_flag(tmp_path):
+    assert "--json-schema" not in ClaudeCodeAdapter().argv(spec(tmp_path))
+
+
+def test_the_validated_object_is_the_text_when_the_envelope_carries_one():
+    payload = {**load("claude_p_response.json"), "result": "ignored", "stop_reason": "tool_use"}
+    payload["structured_output"] = {"A": {"passed": True}}
+    result = ClaudeCodeAdapter.parse(payload)
+    assert result.text == json.dumps({"A": {"passed": True}})
+    assert result.failure is None
+
+
+def test_the_result_is_the_text_when_the_envelope_has_no_structured_output():
+    payload = load("claude_p_response.json")
+    assert "structured_output" not in payload
+    assert ClaudeCodeAdapter.parse(payload).text == payload["result"]

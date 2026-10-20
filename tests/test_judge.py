@@ -549,3 +549,45 @@ def test_a_run_that_cannot_be_read_back_is_not_blamed_on_the_adapter(tmp_path, m
 
     assert judgement.failure == "attempts: OSError: cannot read outputs"
     assert adapter.calls == []
+
+
+def test_the_reply_schema_fixes_the_number_of_criteria_and_puts_reasoning_first():
+    schema = judge.reply_schema(CRITERIA_CASE)
+    assert schema["required"] == ["A", "B"]
+    assert schema["additionalProperties"] is False
+    for label in ("A", "B"):
+        listed = schema["properties"][label]["properties"]["criteria"]
+        assert listed["minItems"] == listed["maxItems"] == 3
+        assert list(listed["items"]["properties"]) == ["reasoning", "passed"]
+        assert listed["items"]["required"] == ["reasoning", "passed"]
+        assert schema["properties"][label]["required"] == ["criteria"]
+
+
+def test_the_reply_schema_without_criteria_asks_each_label_for_both_fields():
+    schema = judge.reply_schema(CASE)
+    assert schema["required"] == ["A", "B"]
+    for label in ("A", "B"):
+        assert schema["properties"][label]["required"] == ["reasoning", "passed"]
+        assert list(schema["properties"][label]["properties"]) == ["reasoning", "passed"]
+
+
+def test_the_judge_call_carries_the_schema_for_its_case(tmp_path):
+    adapter = Replying(text="")
+    runs = {
+        "run-1": make_run(tmp_path, "run-1", "I indented."),
+        "run-2": make_run(tmp_path, "run-2", "I wrote something."),
+    }
+    judge.judge_case(
+        adapter, CRITERIA_CASE, runs, model="judge-model", order={"run-1": "A", "run-2": "B"}
+    )
+    assert adapter.calls
+    assert all(call.json_schema == judge.reply_schema(CRITERIA_CASE) for call in adapter.calls)
+
+
+def test_a_reply_missing_a_brace_is_still_not_a_verdict():
+    reply = (
+        '{"A": {"criteria": [{"reasoning": "x", "passed": true}], '
+        '"B": {"criteria": [{"reasoning": "y", "passed": false}]}}'
+    )
+    with pytest.raises(judge.NoVerdict):
+        judge.parse_verdicts(reply, criteria=1)

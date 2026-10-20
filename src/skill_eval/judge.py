@@ -254,6 +254,40 @@ def compose_prompt(case: dict, attempts: dict[str, str], fence: str) -> str:
     return "\n\n".join(blocks)
 
 
+def reply_schema(case: dict) -> dict:
+    """The shape ``compose_prompt`` asks for, as a JSON Schema a runtime can enforce.
+
+    A judge reply with an unbalanced brace or the wrong number of criteria cost a
+    scored pair (#34); a runtime that holds the reply to a schema cannot send one.
+    ``reasoning`` is listed before ``passed`` because a model commits to whichever
+    field it emits first.
+    """
+    entry = {
+        "type": "object",
+        "properties": {"reasoning": {"type": "string"}, "passed": {"type": "boolean"}},
+        "required": ["reasoning", "passed"],
+        "additionalProperties": False,
+    }
+    count = len(case.get("criteria") or [])
+    if count:
+        label = {
+            "type": "object",
+            "properties": {
+                "criteria": {"type": "array", "items": entry, "minItems": count, "maxItems": count}
+            },
+            "required": ["criteria"],
+            "additionalProperties": False,
+        }
+    else:
+        label = entry
+    return {
+        "type": "object",
+        "properties": {name: label for name in LABELS},
+        "required": list(LABELS),
+        "additionalProperties": False,
+    }
+
+
 def parse_verdicts(text: str, criteria: int = 0) -> dict[str, Verdict]:
     """Read the one verdict in the reply, or refuse.
 
@@ -405,6 +439,7 @@ def _spawn(adapter: Adapter, case: dict, attempts: dict, model: str, timeout: fl
             cwd=sandbox.cwd,
             model=model,
             timeout_seconds=timeout,
+            json_schema=reply_schema(case),
         ))
     finally:
         workspace.teardown(sandbox)
