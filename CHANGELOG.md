@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The Claude Code judge call now passes the verdict shape as a JSON Schema, so a
+  reply with unbalanced braces or the wrong number of criteria can no longer
+  reach the parser. Adapters without structured output keep the prompt-stated
+  shape (#34).
+
 ## [0.1.0] - 2026-09-02
 
 ### Added

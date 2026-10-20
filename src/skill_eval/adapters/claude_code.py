@@ -126,6 +126,8 @@ class ClaudeCodeAdapter:
             argv.append("--bare")
         if spec.skill_root is not None:
             argv += ["--plugin-dir", str(spec.skill_root)]
+        if spec.json_schema is not None:
+            argv += ["--json-schema", json.dumps(spec.json_schema, separators=(",", ":"))]
         return argv
 
     def run(self, spec: RunSpec) -> RunResult:
@@ -174,8 +176,15 @@ class ClaudeCodeAdapter:
         denials = payload.get("permission_denials")
         denials = denials if isinstance(denials, list) else []
         stop_reason = payload.get("stop_reason")
+        structured = payload.get("structured_output")
+        # The runtime validates ``structured_output`` against the schema; ``result``
+        # is only its serialisation, so the validated object is the better source.
+        if isinstance(structured, dict):
+            text = json.dumps(structured)
+        else:
+            text = _text(payload.get("result"))
         return RunResult(
-            text=_text(payload.get("result")),
+            text=text,
             stderr=stderr,
             duration_ms=_int(payload.get("duration_ms")),
             duration_api_ms=_int(payload.get("duration_api_ms")),

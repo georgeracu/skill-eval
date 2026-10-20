@@ -65,6 +65,10 @@ class RunSpec:
     session file, whatever the runtime needs beside the bundle -- and it is never
     inside ``skill_dir``, so nothing an adapter writes there can leak into what the
     run sees as the skill.
+
+    ``json_schema`` is the shape the reply must take. An adapter whose runtime can
+    enforce one passes it on, so a malformed reply never reaches the parser; one that
+    cannot ignores it, and the prompt still states the shape.
     """
 
     prompt: str
@@ -73,6 +77,7 @@ class RunSpec:
     timeout_seconds: float = DEFAULT_TIMEOUT
     skill_dir: Path | None = None
     skill_root: Path | None = None
+    json_schema: dict | None = None
 
     def __post_init__(self) -> None:
         if not self.model:
