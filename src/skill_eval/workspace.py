@@ -19,7 +19,7 @@ from pathlib import Path
 from random import Random
 
 from . import SkillEvalError
-from .evalpack import PACK_DIR
+from .evalpack import PACK_DIR, PACK_FILES_DIR
 
 WORKSPACE_SUFFIX = "-workspace"
 ITERATION_PREFIX = "iteration-"
@@ -47,7 +47,11 @@ class WorkspaceError(SkillEvalError):
     """The workspace cannot hold the artefacts the harness is about to write."""
 
 
-def workspace_for(skill_path: Path) -> Path:
+def workspace_for(skill_path: Path, pack: Path | None = None) -> Path:
+    """Beside the skill, or beside an external pack, so a pack kept out of the
+    skill does not bring the workspace back into the skill's parent directory."""
+    if pack is not None:
+        return pack.parent / f"{pack.name}{WORKSPACE_SUFFIX}"
     return skill_path.parent / f"{skill_path.name}{WORKSPACE_SUFFIX}"
 
 
@@ -68,12 +72,24 @@ def iteration_dir(workspace: Path, number: int) -> Path:
     return workspace / f"{ITERATION_PREFIX}{number}"
 
 
-def next_iteration(workspace: Path) -> int:
+def next_iteration(workspace: Path, results: Path | None = None) -> int:
+    """One past the highest iteration in the workspace or among the committed results.
+
+    The workspace is local and never committed, so a fresh clone, or a pack moved to a
+    new place, starts with an empty one while the results already hold iterations;
+    counting the workspace alone would number the next run 1 and overwrite them.
+    """
     numbers = [
         int(match.group(1))
         for path in workspace.glob(f"{ITERATION_PREFIX}*")
         if path.is_dir() and (match := _ITERATION.match(path.name))
     ]
+    if results is not None:
+        numbers += [
+            int(match.group(1))
+            for path in results.glob(f"{ITERATION_PREFIX}*.md")
+            if (match := _ITERATION.match(path.stem))
+        ]
     return max(numbers, default=0) + 1
 
 
@@ -201,6 +217,7 @@ def build_sandbox(
     files: list[str] | tuple[str, ...] = (),
     skill_bundle: Path | None = None,
     skill_name: str | None = None,
+    external_pack: bool = False,
 ) -> Sandbox:
     """Create a fresh working directory holding the case inputs and an empty outputs/.
 
@@ -229,7 +246,7 @@ def build_sandbox(
         for relative in files:
             if files_root is None:
                 raise WorkspaceError("case declares input files but no root to copy them from")
-            _stage_input(files_root, relative, cwd)
+            _stage_input(files_root, relative, cwd, external_pack)
             staged.append(Path(relative).name)
 
         skill_dir = skill_root = None
@@ -265,14 +282,22 @@ def _check_staged_name(skill_name: str | None) -> None:
         raise WorkspaceError(f"staged skill name {skill_name!r} must be a plain directory name")
 
 
-def _stage_input(files_root: Path, relative: str, cwd: Path) -> None:
+def _stage_input(files_root: Path, relative: str, cwd: Path, external_pack: bool = False) -> None:
     source = files_root / relative
     if not source.exists():
         raise WorkspaceError(f"input file not found: {relative}")
     resolved_root = files_root.resolve()
     if not source.resolve().is_relative_to(resolved_root):
         raise WorkspaceError(f"input file {relative!r} resolves outside the skill directory")
-    if Path(relative).parts[:1] == (PACK_DIR,) and Path(relative).parts[1:2] != ("files",):
+    if external_pack and Path(relative).parts[:1] != (PACK_FILES_DIR,):
+        raise WorkspaceError(
+            f"input file {relative!r} is in the pack outside {PACK_FILES_DIR}/ and cannot be staged"
+        )
+    if (
+        not external_pack
+        and Path(relative).parts[:1] == (PACK_DIR,)
+        and Path(relative).parts[1:2] != (PACK_FILES_DIR,)
+    ):
         raise WorkspaceError(f"input file {relative!r} is inside the pack and cannot be staged")
 
     destination = cwd / Path(relative).name

@@ -31,22 +31,49 @@ class EvalPackError(SkillEvalError):
     """The pack is missing, unparseable, or does not match the schema."""
 
 
-def pack_path(skill_path: Path) -> Path:
-    return skill_path / PACK_DIR / "evals.json"
+def pack_dir(skill_path: Path, pack: Path | None = None) -> Path:
+    """The directory that holds ``evals.json``, ``files/`` and ``results/``.
+
+    Without ``pack`` it is ``<skill>/evals``. A pack elsewhere inside the skill is
+    refused: only ``evals/`` is left out of the staged bundle, so a pack under any
+    other name would be handed to the with-skill run with every assertion in it.
+    """
+    default = skill_path / PACK_DIR
+    if pack is None:
+        return default
+    resolved = Path(pack).expanduser().resolve()
+    if resolved == default.resolve():
+        return default
+    if not resolved.is_dir():
+        raise EvalPackError(f"--pack is not a directory: {resolved}")
+    if resolved.is_relative_to(skill_path.resolve()):
+        raise EvalPackError(
+            f"--pack {resolved} is inside the skill, where the staged bundle would carry "
+            f"it into the run; keep the pack at {PACK_DIR}/ or move it out of the skill"
+        )
+    return resolved
 
 
-def load(path: Path) -> dict:
+def is_external(skill_path: Path, pack: Path) -> bool:
+    return pack.resolve() != (skill_path / PACK_DIR).resolve()
+
+
+def pack_path(skill_path: Path, pack: Path | None = None) -> Path:
+    return pack_dir(skill_path, pack) / "evals.json"
+
+
+def load(path: Path, external: bool = False) -> dict:
     if not path.is_file():
         raise EvalPackError(f"eval pack not found: {path}")
     try:
         pack = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise EvalPackError(f"{path} is not valid JSON: {exc}") from exc
-    validate(pack)
+    validate(pack, external)
     return pack
 
 
-def validate(pack: object) -> None:
+def validate(pack: object, external: bool = False) -> None:
     if not isinstance(pack, dict):
         raise EvalPackError("pack must be a JSON object")
     name = pack.get("skill_name")
@@ -57,10 +84,10 @@ def validate(pack: object) -> None:
         raise EvalPackError("evals must be a non-empty list of cases")
     seen: set[int] = set()
     for position, case in enumerate(cases, start=1):
-        _validate_case(case, position, seen)
+        _validate_case(case, position, seen, external)
 
 
-def _validate_case(case: object, position: int, seen: set[int]) -> None:
+def _validate_case(case: object, position: int, seen: set[int], external: bool) -> None:
     where = f"case at position {position}"
     if not isinstance(case, dict):
         raise EvalPackError(f"{where}: must be a JSON object")
@@ -99,7 +126,7 @@ def _validate_case(case: object, position: int, seen: set[int]) -> None:
             if not isinstance(entry, str) or not entry.strip():
                 raise EvalPackError(f"{where}: criteria entries must be non-empty strings")
 
-    _validate_paths(case.get("files", []), where, "files", stageable=True)
+    _validate_paths(case.get("files", []), where, "files", stageable=True, external=external)
     _validate_paths(case.get("expected_files", []), where, "expected_files")
 
     assertions = case.get("assertions", {})
@@ -139,7 +166,9 @@ def _validate_assertion(entry: object, where: str, group: str) -> None:
         )
 
 
-def _validate_paths(values: object, where: str, field: str, stageable: bool = False) -> None:
+def _validate_paths(
+    values: object, where: str, field: str, stageable: bool = False, external: bool = False
+) -> None:
     if not isinstance(values, list):
         raise EvalPackError(f"{where}: {field} must be a list")
     for value in values:
@@ -159,7 +188,13 @@ def _validate_paths(values: object, where: str, field: str, stageable: bool = Fa
         named = [part for part in parts.parts if part != "."]
         if not named:
             raise EvalPackError(f"{where}: {field} entry {value!r} names nothing")
-        if stageable and named[0] == PACK_DIR and named[1:2] != [PACK_FILES_DIR]:
+        if stageable and external and named[0] != PACK_FILES_DIR:
+            raise EvalPackError(
+                f"{where}: {field} entry {value!r} is outside {PACK_FILES_DIR}/; with --pack, "
+                f"input files are relative to the pack and only {PACK_FILES_DIR}/ may be "
+                "staged, or a run would be handed the assertions it is about to be graded on"
+            )
+        if stageable and not external and named[0] == PACK_DIR and named[1:2] != [PACK_FILES_DIR]:
             raise EvalPackError(
                 f"{where}: {field} entry {value!r} is inside the pack; only "
                 f"{PACK_DIR}/{PACK_FILES_DIR}/ may be staged, or a run would be handed "
