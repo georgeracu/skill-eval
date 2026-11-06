@@ -26,6 +26,11 @@ class Preflight:
     snapshot_present: bool
     ambient_skill_conflict: bool
     ambient_skill_installs: list[str]
+    pack_dir: str
+    pack_external: bool
+
+    def external_pack(self) -> Path | None:
+        return Path(self.pack_dir) if self.pack_external else None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -84,9 +89,11 @@ def ambient_installs(skill_name: str) -> list[Path]:
     return [path for path in found if path.exists()]
 
 
-def run(target: Path) -> Preflight:
+def run(target: Path, pack: Path | None = None) -> Preflight:
     skill = resolve_skill(target)
-    space = workspace.workspace_for(skill)
+    directory = evalpack.pack_dir(skill, pack)
+    external = evalpack.is_external(skill, directory)
+    space = workspace.workspace_for(skill, directory if external else None)
     created = not space.exists()
     if created:
         try:
@@ -100,12 +107,12 @@ def run(target: Path) -> Preflight:
     workspace.ignore_self(space)
 
     installs = ambient_installs(skill.name)
-    path = evalpack.pack_path(skill)
+    path = directory / "evals.json"
     cases = None
     error = None
     if path.is_file():
         try:
-            cases = len(evalpack.load(path)["evals"])
+            cases = len(evalpack.load(path, external)["evals"])
         except evalpack.EvalPackError as exc:
             error = str(exc)
 
@@ -114,7 +121,7 @@ def run(target: Path) -> Preflight:
         skill_name=skill.name,
         workspace=str(space),
         workspace_created=created,
-        next_iteration=workspace.next_iteration(space),
+        next_iteration=workspace.next_iteration(space, directory / "results"),
         pack_present=path.is_file(),
         pack_valid=cases is not None,
         pack_cases=cases,
@@ -122,4 +129,6 @@ def run(target: Path) -> Preflight:
         snapshot_present=workspace.snapshot_path(space).is_dir(),
         ambient_skill_conflict=bool(installs),
         ambient_skill_installs=[str(path) for path in installs],
+        pack_dir=str(directory),
+        pack_external=external,
     )

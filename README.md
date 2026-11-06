@@ -91,6 +91,12 @@ pack needs no assertions at all — `expected_output` alone gives the judge some
 to grade — and [`REFERENCE.md`](skills/skill-eval/REFERENCE.md) holds the full
 schema.
 
+Every installer that copies a skill also copies the `evals/` folder inside it. To keep
+the pack out of installs, put it elsewhere, for example at `evals/<skill>/` beside
+`skills/`, and pass `--pack evals/<skill>` to each command. Input files are then
+relative to the pack, under `files/`, and results go to the pack's own `results/`.
+[`REFERENCE.md`](skills/skill-eval/REFERENCE.md#a-pack-outside-the-skill) has the rules.
+
 ## The tool on itself
 
 `skills/skill-eval/evals/` is `skill-eval`'s own eval pack, and

@@ -170,7 +170,7 @@ def read_state(iteration_dir: Path) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def compute_input_hashes(skill: Path, snapshot: Path) -> dict[str, str]:
+def compute_input_hashes(skill: Path, snapshot: Path, pack: Path | None = None) -> dict[str, str]:
     """The hashes that decide whether an iteration is being resumed on the terms
     it started on: the eval pack that scored it, the bundle that was staged for
     the with-skill arm, and -- when one exists -- the snapshot staged as the
@@ -178,7 +178,7 @@ def compute_input_hashes(skill: Path, snapshot: Path) -> dict[str, str]:
     hashes the same as the one an iteration actually ran against.
     """
     hashes = {
-        "pack": workspace.hash_file(evalpack.pack_path(skill)),
+        "pack": workspace.hash_file(evalpack.pack_path(skill, pack)),
         "bundle": workspace.hash_tree(skill),
     }
     if snapshot.is_dir():
@@ -274,13 +274,21 @@ def resolve_state(
     return chosen
 
 
-def _spend_estimate(skill: Path, *, iteration_number: int, cases: int, runs: int, arms: int) -> str:
+def _spend_estimate(
+    skill: Path,
+    *,
+    iteration_number: int,
+    cases: int,
+    runs: int,
+    arms: int,
+    pack: Path | None = None,
+) -> str:
     """A ballpark before anything is spawned, or an honest refusal rather than a
     made-up number. Sourced from the last iteration this skill committed, because
     nothing else on hand says what one run of this pack tends to cost -- failing
     closed applies to an estimate the same as to a recorded result.
     """
-    summary = report.latest_summary(skill, before=iteration_number)
+    summary = report.latest_summary(skill, before=iteration_number, pack=pack)
     if summary is None:
         return "spend estimate: no earlier iteration is committed for this skill; skipping it"
     mean_tokens = report.mean_runner_tokens(summary)
@@ -302,6 +310,7 @@ def run_iteration(
     skill: Path,
     workspace_dir: Path,
     pack: dict,
+    pack_dir: Path | None = None,
     adapter: Adapter,
     model: str,
     judge_adapter: Adapter | None = None,
@@ -348,14 +357,21 @@ def run_iteration(
             failing = "; ".join(f"{c.name}: {c.detail}" for c in health.checks if not c.ok)
             raise IterateError(f"--preflight-probe failed, refusing to start: {failing}")
 
-    number = iteration if iteration is not None else workspace.next_iteration(workspace_dir)
+    number = iteration if iteration is not None else workspace.next_iteration(
+        workspace_dir, report.results_dir(skill, pack_dir)
+    )
     progress(_spend_estimate(
-        skill, iteration_number=number, cases=len(pack["evals"]), runs=runs, arms=len(configs)
+        skill,
+        iteration_number=number,
+        cases=len(pack["evals"]),
+        runs=runs,
+        arms=len(configs),
+        pack=pack_dir,
     ))
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
     workspace.record_note(iteration_dir, note)
-    input_hashes = compute_input_hashes(skill, snapshot)
+    input_hashes = compute_input_hashes(skill, snapshot, pack_dir)
     seed = resolve_state(
         iteration_dir, seed, runs, input_hashes, allow_input_drift=allow_input_drift, clock=clock
     )
@@ -389,6 +405,7 @@ def run_iteration(
             judge_adapter=judge_adapter,
             judge_model=judge_model,
             skill=skill,
+            pack_dir=pack_dir,
             bundles=bundles,
             timeout_seconds=timeout_seconds,
             judge_timeout_seconds=judge_timeout_seconds,
@@ -424,8 +441,8 @@ def run_iteration(
     if recorded_note:
         result["note"] = recorded_note
     benchmark.write(iteration_dir, result)
-    results_path = report.write_results(skill, iteration_dir.name, result)
-    summary_path = report.write_summary(skill, iteration_dir.name, result)
+    results_path = report.write_results(skill, iteration_dir.name, result, pack_dir)
+    summary_path = report.write_summary(skill, iteration_dir.name, result, pack_dir)
 
     return Outcome(
         iteration_dir=iteration_dir,
@@ -452,6 +469,7 @@ def _run_case(
     judge_model: str,
     skill: Path,
     bundles: dict[str, Path | None],
+    pack_dir: Path | None = None,
     timeout_seconds: float,
     judge_timeout_seconds: float,
     progress: Progress = _silent,
@@ -499,10 +517,11 @@ def _run_case(
             case,
             case_dir / run_name,
             model=model,
-            files_root=skill,
+            files_root=pack_dir if pack_dir is not None else skill,
             skill_bundle=bundle,
             skill_name=skill.name if bundle is not None else None,
             timeout_seconds=timeout_seconds,
+            external_pack=pack_dir is not None,
         )
         grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
         progress(f"{where}: {run_name} {'ok' if record.ok else 'failed'}")

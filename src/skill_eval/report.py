@@ -82,28 +82,43 @@ def write(benchmark: dict, iteration_name: str, out_path: Path) -> Path:
     return out_path
 
 
-def results_path(skill: Path, iteration_name: str) -> Path:
-    return skill / RESULTS_DIR / f"{iteration_name}.md"
+def results_dir(skill: Path, pack: Path | None = None) -> Path:
+    return _results(skill, pack)[0]
 
 
-def summary_path(skill: Path, iteration_name: str) -> Path:
-    return skill / RESULTS_DIR / f"{iteration_name}.json"
+def _results(skill: Path, pack: Path | None) -> tuple[Path, Path]:
+    """The results directory and the tree it must stay inside: ``<skill>/evals/results``
+    inside the skill, or ``<pack>/results`` inside an external pack."""
+    if pack is None:
+        return skill / RESULTS_DIR, skill
+    return pack / RESULTS_DIR.name, pack
 
 
-def _resolve_write_path(skill: Path, iteration_name: str, suffix: str) -> Path:
+def results_path(skill: Path, iteration_name: str, pack: Path | None = None) -> Path:
+    return _results(skill, pack)[0] / f"{iteration_name}.md"
+
+
+def summary_path(skill: Path, iteration_name: str, pack: Path | None = None) -> Path:
+    return _results(skill, pack)[0] / f"{iteration_name}.json"
+
+
+def _resolve_write_path(
+    skill: Path, iteration_name: str, suffix: str, pack: Path | None = None
+) -> Path:
     """The one write path into the target skill, shared by every writer that lands
     in ``evals/results/``. The target is someone's source tree and the proposed
     change to it is a human action at a gate, so this refuses anything that is not
     a file directly under ``evals/results/`` -- including the case where that
     directory is a link out of the skill entirely.
     """
-    allowed = (skill / RESULTS_DIR).resolve()
-    if not allowed.is_relative_to(skill.resolve()):
-        raise SkillEvalError(f"{RESULTS_DIR} does not stay inside {skill}; refusing to write")
-    for part in (skill / RESULTS_DIR, skill / RESULTS_DIR.parent):
+    results, boundary = _results(skill, pack)
+    allowed = results.resolve()
+    if not allowed.is_relative_to(boundary.resolve()):
+        raise SkillEvalError(f"{results} does not stay inside {boundary}; refusing to write")
+    for part in (results, results.parent):
         if part.exists() and not part.is_dir():
             raise SkillEvalError(f"{part} is not a directory; refusing to write")
-    path = skill / RESULTS_DIR / f"{iteration_name}{suffix}"
+    path = results / f"{iteration_name}{suffix}"
     if path.parent.exists() and path.resolve().parent != allowed:
         raise SkillEvalError(f"refusing to write outside {allowed}")
     if path.name != f"{iteration_name}{suffix}" or "/" in iteration_name:
@@ -111,12 +126,14 @@ def _resolve_write_path(skill: Path, iteration_name: str, suffix: str) -> Path:
     return path
 
 
-def write_results(skill: Path, iteration_name: str, benchmark: dict) -> Path:
+def write_results(
+    skill: Path, iteration_name: str, benchmark: dict, pack: Path | None = None
+) -> Path:
     """The harness's only write path into the target skill's committed prose.
 
     Everything else the harness produces lands in the sibling workspace.
     """
-    path = _resolve_write_path(skill, iteration_name, ".md")
+    path = _resolve_write_path(skill, iteration_name, ".md", pack)
     return write(benchmark, iteration_name, path)
 
 
@@ -151,10 +168,12 @@ def summary_slice(benchmark: dict, iteration_name: str) -> dict:
     }
 
 
-def write_summary(skill: Path, iteration_name: str, benchmark: dict) -> Path:
+def write_summary(
+    skill: Path, iteration_name: str, benchmark: dict, pack: Path | None = None
+) -> Path:
     """``iteration-N.json`` beside ``iteration-N.md`` -- the same write path, the
     same target, the same gate; only the shape of what lands there differs."""
-    path = _resolve_write_path(skill, iteration_name, ".json")
+    path = _resolve_write_path(skill, iteration_name, ".json", pack)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(summary_slice(benchmark, iteration_name), indent=2) + "\n"
     path.write_text(payload, encoding="utf-8")
@@ -164,7 +183,9 @@ def write_summary(skill: Path, iteration_name: str, benchmark: dict) -> Path:
 _ITERATION_SUMMARY = re.compile(r"^iteration-(\d+)\.json$")
 
 
-def latest_summary(skill: Path, before: int | None = None) -> dict | None:
+def latest_summary(
+    skill: Path, before: int | None = None, pack: Path | None = None
+) -> dict | None:
     """The most recently committed ``iteration-N.json`` for this skill, or ``None``.
 
     Read off disk rather than tracked anywhere, because the spend estimate this
@@ -173,7 +194,7 @@ def latest_summary(skill: Path, before: int | None = None) -> dict | None:
     excludes the iteration about to run and anything numbered after it, so a
     resume of iteration N never sources an estimate from N itself.
     """
-    results_dir = skill / RESULTS_DIR
+    results_dir = _results(skill, pack)[0]
     if not results_dir.is_dir():
         return None
     numbered = []

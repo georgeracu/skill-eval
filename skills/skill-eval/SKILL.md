@@ -30,6 +30,7 @@ the half that needs a human in it: authoring cases, reading the numbers, proposi
 | `cases only` | No | Author or extend `evals/evals.json`, then stop without spending tokens on runs |
 | `--runs N` | No | Repeats of each arm per case. One run is one attempt, and one flaky attempt moves the mean on its own |
 | `--baseline snapshot` | No | Measures against the previous version rather than against nothing. Iteration 1 has no snapshot |
+| Pack path | No | A pack kept outside the skill, such as `evals/<skill>/` beside `skills/`. Use it when the repository already keeps its packs there. Pass it as `--pack` to `preflight`, `validate`, `iterate`, `snapshot` and `feedback`, and write `evals.json` and `files/` into it, with `files` entries starting `files/`. See [REFERENCE.md](REFERENCE.md#a-pack-outside-the-skill) |
 
 The harness is on `PATH` as `skill-eval` while this plugin is enabled; run it through Bash,
 and read `skill-eval <command> --help` for the flags rather than expecting them here.

@@ -52,6 +52,7 @@ def execute(
     skill_bundle: Path | None = None,
     skill_name: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT,
+    external_pack: bool = False,
 ) -> RunRecord:
     """Spawn one run and write its artefacts under ``run_dir``.
 
@@ -66,6 +67,7 @@ def execute(
             files=case.get("files") or (),
             skill_bundle=skill_bundle,
             skill_name=skill_name,
+            external_pack=external_pack,
         )
     except Exception as exc:
         return _record(run_dir, None, RunResult(failure=f"sandbox: {_reason(exc)}"))

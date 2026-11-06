@@ -29,16 +29,19 @@ def build_parser() -> argparse.ArgumentParser:
         "preflight", help="report the skill, its workspace, and its eval pack as JSON"
     )
     flight.add_argument("skill_path", type=Path)
+    _pack_option(flight)
     flight.set_defaults(handler=_preflight)
 
     check = commands.add_parser("validate", help="schema-check a skill's eval pack")
     check.add_argument("skill_path", type=Path)
+    _pack_option(check)
     check.set_defaults(handler=_validate)
 
     loop = commands.add_parser(
         "iterate", help="run every case in both arms, grade, judge, and publish the numbers"
     )
     loop.add_argument("--skill", dest="skill_path", required=True, type=Path)
+    _pack_option(loop)
     loop.add_argument("--iteration", type=int, help="default: the next unused number")
     loop.add_argument("--baseline", choices=iterate.BASELINES, default="none")
     loop.add_argument(
@@ -127,10 +130,12 @@ def build_parser() -> argparse.ArgumentParser:
         "snapshot", help="copy the skill into its workspace as the next iteration's baseline"
     )
     snap.add_argument("--skill", dest="skill_path", required=True, type=Path)
+    _pack_option(snap)
     snap.set_defaults(handler=_snapshot)
 
     note = commands.add_parser("feedback", help="record the user's notes on an iteration verbatim")
     note.add_argument("--skill", dest="skill_path", required=True, type=Path)
+    _pack_option(note)
     note.add_argument("--iteration", type=int, required=True)
     note.set_defaults(handler=_feedback)
 
@@ -156,20 +161,32 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _pack_option(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--pack",
+        type=Path,
+        help="the eval pack directory, holding evals.json, files/ and results/, when it "
+        "lives outside the skill (default: <skill>/evals); input files are then "
+        "relative to the pack and the workspace sits beside it",
+    )
+
+
 def _preflight(args: argparse.Namespace) -> int:
-    print(json.dumps(preflight.run(args.skill_path).as_dict(), indent=2))
+    print(json.dumps(preflight.run(args.skill_path, args.pack).as_dict(), indent=2))
     return 0
 
 
 def _validate(args: argparse.Namespace) -> int:
-    path = evalpack.pack_path(preflight.resolve_skill(args.skill_path))
-    pack = evalpack.load(path)
+    skill = preflight.resolve_skill(args.skill_path)
+    directory = evalpack.pack_dir(skill, args.pack)
+    path = directory / "evals.json"
+    pack = evalpack.load(path, evalpack.is_external(skill, directory))
     print(f"{path}: {len(pack['evals'])} case(s), schema ok")
     return 0
 
 
 def _iterate(args: argparse.Namespace) -> int:
-    flight = preflight.run(args.skill_path)
+    flight = preflight.run(args.skill_path, args.pack)
     if flight.ambient_skill_conflict:
         where = "; ".join(flight.ambient_skill_installs)
         print(
@@ -177,10 +194,11 @@ def _iterate(args: argparse.Namespace) -> int:
             f"baseline arm has it too and the delta will read as no effect: {where}",
             file=sys.stderr,
         )
-    pack = evalpack.load(evalpack.pack_path(Path(flight.skill_path)))
+    pack = evalpack.load(Path(flight.pack_dir) / "evals.json", flight.pack_external)
     outcome = iterate.run_iteration(
         skill=Path(flight.skill_path),
         workspace_dir=Path(flight.workspace),
+        pack_dir=flight.external_pack(),
         pack=pack,
         adapter=_adapter(args),
         judge_adapter=_judge_adapter(args),
@@ -212,7 +230,7 @@ def _iterate(args: argparse.Namespace) -> int:
 
 
 def _snapshot(args: argparse.Namespace) -> int:
-    result = preflight.run(args.skill_path)
+    result = preflight.run(args.skill_path, args.pack)
     destination = workspace.snapshot(Path(result.skill_path), Path(result.workspace))
     print(f"snapshot written to {destination}")
     return 0
@@ -225,7 +243,7 @@ def _feedback(args: argparse.Namespace) -> int:
     harness has no schema for, and summarising them here would put the harness's
     reading of the iteration where the user's belongs.
     """
-    result = preflight.run(args.skill_path)
+    result = preflight.run(args.skill_path, args.pack)
     iteration_dir = workspace.iteration_dir(Path(result.workspace), args.iteration)
     if not iteration_dir.is_dir():
         raise SkillEvalError(f"no such iteration: {iteration_dir}")

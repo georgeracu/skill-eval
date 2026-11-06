@@ -15,6 +15,9 @@ is right and this file is a bug.
 | `skill-eval feedback --skill <path> --iteration N` | Records notes from stdin verbatim; refuses to overwrite |
 | `skill-eval doctor [--model <model>] [--bare]` | Checks the runtime: binary, version, authentication, response shape |
 
+`preflight`, `validate`, `iterate`, `snapshot` and `feedback` also take `--pack <dir>`, for a
+pack kept outside the skill. See [A pack outside the skill](#a-pack-outside-the-skill).
+
 `iterate` also takes `--iteration N`, `--baseline none\|snapshot`, `--runs N`, `--parallel N`,
 `--bare`, `--judge-model`, `--timeout <seconds>`, `--judge-timeout <seconds>`, `--seed`,
 `--note`, `--allow-input-drift` and `--preflight-probe`. Before spawning anything, `iterate`
@@ -51,6 +54,41 @@ model makes the runner model an environment artefact and the benchmark irreprodu
 
 Every command exits `2` with `error: <condition>` on a refusal, and `doctor` exits `1` when
 the runtime cannot do what the harness needs.
+
+## A pack outside the skill
+
+By default the pack is `<skill>/evals/`, and every installer that copies the skill copies the
+pack with it. `--pack <dir>` names a pack directory elsewhere, holding the same `evals.json`,
+`files/` and `results/`:
+
+```text
+skills/<skill-name>/SKILL.md
+evals/<skill-name>/
+├── evals.json
+├── files/
+└── results/
+evals/<skill-name>-workspace/
+```
+
+```
+skill-eval iterate --skill skills/<skill-name> --pack evals/<skill-name> --model <model>
+```
+
+Pass the same `--pack` to every command for that skill. With `--pack`:
+
+- `files` entries are relative to the pack and MUST start with `files/`. Validation and
+  staging both refuse any other entry, so a run is never handed `evals.json` or a results
+  file. Without `--pack`, entries stay relative to the skill as described under
+  [Eval pack](#eval-pack).
+- Results are written to `<pack>/results/`, and nowhere outside the pack.
+- The workspace is `<pack>-workspace/`, beside the pack, so the skill's parent folder gains
+  nothing.
+- A pack inside the skill under any name other than `evals` is refused, because only
+  `evals/` is left out of the staged bundle. A symlink from the skill into the pack is
+  pruned from the staged bundle like any other link that leaves the skill.
+
+`--pack <skill>/evals` is the default layout and behaves exactly as if `--pack` were left
+out. The bundle hash is the same in both layouts, because it never included `evals/`.
 
 ## Workspace layout
 
@@ -134,7 +172,8 @@ one instead of an entry that silently widens back to the whole transcript.
 
 - `slug` names the case's row in the results table, so it cannot hold a newline or a pipe.
   Without one the row is `case-<id>`.
-- `files` are copied into the sandbox, flattened to their basename. Paths stay inside the
+- `files` are copied into the sandbox, flattened to their basename. For a pack outside the
+  skill, see [A pack outside the skill](#a-pack-outside-the-skill). Otherwise paths stay inside the
   skill directory and use `/` as the separator. A path under `evals/` may only be under
   `evals/files/` — a case naming `evals/evals.json` would hand a run the assertions it is
   about to be graded on. Paths outside `evals/` are staged as given.

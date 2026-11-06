@@ -6,8 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `--pack <dir>` on `preflight`, `validate`, `iterate`, `snapshot` and `feedback`
+  reads an eval pack kept outside the skill, so installers that copy the skill no
+  longer copy the pack. Input files are then relative to the pack and must be under
+  `files/`, results go to `<pack>/results/`, the workspace sits beside the pack, and
+  a pack inside the skill under another name is refused. Without `--pack` nothing
+  changes (#36).
+
 ### Fixed
 
+- The next iteration number also counts the committed `iteration-N.md` results, so
+  a fresh clone or a moved pack, whose workspace starts empty, no longer numbers
+  the next run 1 and overwrites the committed results.
 - The Claude Code judge call now passes the verdict shape as a JSON Schema, so a
   reply with unbalanced braces or the wrong number of criteria can no longer
   reach the parser. Adapters without structured output keep the prompt-stated
