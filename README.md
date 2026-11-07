@@ -131,6 +131,13 @@ the sandbox, and `failIfUnavailable: true` stops the run rather than continuing
 unsandboxed on a machine without Seatbelt or bubblewrap. Reads stay broad under the
 sandbox, so a granted command can still read files outside the working directory.
 
+The sandbox always denies writes to `.git/config` and `.git/hooks`, so `git init` fails
+inside it, while `git add` and `git commit` in an existing repository work. In Claude
+Code 2.1.318, `sandbox.excludedCommands` did not take `git init` out of the sandbox.
+A case whose run must create a repository therefore needs
+`"allowUnsandboxedCommands": true`. A command that the sandbox blocks is then retried
+outside it, for any allowlisted command, so keep the allowlist short.
+
 `validate` and `iterate` refuse a path outside the pack, a missing file and anything
 that is not a JSON object, and `iterate` refuses before any run when the adapter cannot
 pass the file on, which today is every adapter except `claude_code`. The results file
