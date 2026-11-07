@@ -69,6 +69,10 @@ class RunSpec:
     ``json_schema`` is the shape the reply must take. An adapter whose runtime can
     enforce one passes it on, so a malformed reply never reaches the parser; one that
     cannot ignores it, and the prompt still states the shape.
+
+    ``settings`` is a runtime settings file from the eval pack, set on runner calls
+    and never on judge calls. It widens what a run may do, so an adapter that cannot
+    pass it on refuses rather than run the case under different permissions.
     """
 
     prompt: str
@@ -78,6 +82,7 @@ class RunSpec:
     skill_dir: Path | None = None
     skill_root: Path | None = None
     json_schema: dict | None = None
+    settings: Path | None = None
 
     def __post_init__(self) -> None:
         if not self.model:
@@ -191,6 +196,9 @@ class Health:
 class Adapter(Protocol):
     name: str
 
+    supports_settings: bool
+    """Whether ``run`` honours ``RunSpec.settings``. Read before any run is spent."""
+
     sandbox: str
     """How this runtime is confined, named as a mechanism rather than as a claim.
     It goes into the provenance block, where a reader has to be able to tell what
@@ -212,3 +220,8 @@ def get(name: str, **kwargs) -> Adapter:
     if kwargs.get("bare") and not getattr(cls, "supports_bare", False):
         raise AdapterError(f"{name} has no bare mode")
     return cls(**kwargs)
+
+
+def refuse_settings(adapter_name: str, spec: RunSpec) -> None:
+    if spec.settings is not None:
+        raise AdapterError(f"{adapter_name} cannot honour runner_settings")

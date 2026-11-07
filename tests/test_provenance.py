@@ -217,3 +217,32 @@ def test_provenance_survives_an_iteration_where_every_run_failed(tmp_path):
     assert len(block["cases_degraded"]) == 3
     assert block["runner_model"] == ["test-model"]
     assert report.render(outcome.benchmark, "iteration-1")
+
+
+def test_runner_settings_are_recorded_by_path_and_hash(tmp_path):
+    pack = {**harness.PACK, "runner_settings": "runner-settings.json"}
+    skill = harness.make_skill(tmp_path, pack=pack)
+    settings = skill / "evals" / "runner-settings.json"
+    settings.write_text('{"permissions": {"allow": ["Bash(git *)"]}}', encoding="utf-8")
+    space = workspace.workspace_for(skill)
+    space.mkdir()
+
+    class SettingsLoop(harness.Loop):
+        supports_settings = True
+
+    outcome = iterate.run_iteration(
+        skill=skill, workspace_dir=space, pack=pack, adapter=SettingsLoop(),
+        model="test-model", seed="fixed",
+    )
+    block = outcome.benchmark["provenance"]
+    assert block["sandbox"] == "tmpdir, no runtime + runner settings"
+    assert block["runner_settings"] == "runner-settings.json"
+    assert block["runner_settings_hash"] == workspace.hash_file(settings)
+    rendered = outcome.results_path.read_text(encoding="utf-8")
+    assert "| runner_settings | runner-settings.json |" in rendered
+
+
+def test_a_pack_without_runner_settings_records_none(tmp_path):
+    block = make_iteration(tmp_path).benchmark["provenance"]
+    assert "runner_settings" not in block
+    assert "runner_settings_hash" not in block

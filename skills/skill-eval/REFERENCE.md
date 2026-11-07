@@ -198,6 +198,12 @@ one instead of an entry that silently widens back to the whole transcript.
   paragraph later re-baselines it too, criteria or no criteria: the paragraph stays in the
   judge's prompt above the numbered clauses, so it is graded input either way.
 - `expected_files` are named relative to the run's `outputs/`.
+- `runner_settings`, an optional top-level string, names a Claude Code settings file
+  relative to the pack directory. It must stay inside the pack, exist and hold a JSON
+  object. Every measured run receives it through `--settings` and no judging call does.
+  An adapter that cannot pass it on is refused before any run, and the file's hash joins
+  the inputs a resume checks. The README's "Letting a run use the shell" section has an
+  example that also enables the sandbox.
 - Assertion matching is case-insensitive and within one line, so an entry cannot span lines.
   A bare string is searched in the transcript and the produced files; `{"text": ..., "scope":
   "outputs"}` is searched in the produced files only. Both groups take the scoped form; it
@@ -521,7 +527,9 @@ label preference the randomisation does not average away at this sample size. `p
 and `bundle_hash` -- and `snapshot_hash` on `--baseline snapshot` -- are content-only hashes
 of the eval pack, the staged bundle and the snapshot, checked on every resume;
 `input_drift_allowed` names whichever of them was let through via `--allow-input-drift`,
-empty when none was. `started_at` is minted once, when the iteration first starts, and is
+empty when none was. A pack with `runner_settings` adds `runner_settings`, the path as
+written in `evals.json`, and `runner_settings_hash`, and appends `+ runner settings` to
+`sandbox`. `started_at` is minted once, when the iteration first starts, and is
 excluded from the rendered results file so a re-render of the same benchmark stays
 byte-stable.
 

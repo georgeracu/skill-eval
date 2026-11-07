@@ -53,6 +53,7 @@ def execute(
     skill_name: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT,
     external_pack: bool = False,
+    settings: Path | None = None,
 ) -> RunRecord:
     """Spawn one run and write its artefacts under ``run_dir``.
 
@@ -80,6 +81,7 @@ def execute(
             timeout_seconds=timeout_seconds,
             skill_dir=sandbox.skill_dir,
             skill_root=sandbox.skill_root,
+            settings=settings,
         )
         try:
             result = adapter.run(spec)

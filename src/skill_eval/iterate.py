@@ -170,7 +170,9 @@ def read_state(iteration_dir: Path) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def compute_input_hashes(skill: Path, snapshot: Path, pack: Path | None = None) -> dict[str, str]:
+def compute_input_hashes(
+    skill: Path, snapshot: Path, pack: Path | None = None, settings: Path | None = None
+) -> dict[str, str]:
     """The hashes that decide whether an iteration is being resumed on the terms
     it started on: the eval pack that scored it, the bundle that was staged for
     the with-skill arm, and -- when one exists -- the snapshot staged as the
@@ -183,6 +185,8 @@ def compute_input_hashes(skill: Path, snapshot: Path, pack: Path | None = None) 
     }
     if snapshot.is_dir():
         hashes["snapshot"] = workspace.hash_tree(snapshot)
+    if settings is not None:
+        hashes["runner_settings"] = workspace.hash_file(settings)
     return hashes
 
 
@@ -350,6 +354,13 @@ def run_iteration(
     # and the judge is the instrument rather than the subject: holding it fixed is what
     # lets two runners be compared at all. Defaults to the runner's own when unnamed.
     judge_adapter = judge_adapter or adapter
+    settings = evalpack.runner_settings(pack, evalpack.pack_dir(skill, pack_dir))
+    if settings is not None and not getattr(adapter, "supports_settings", False):
+        raise IterateError(
+            f"the pack sets {evalpack.RUNNER_SETTINGS} and the {adapter.name} adapter "
+            "cannot honour it; its runs would have different permissions from the ones "
+            "the pack was written for"
+        )
 
     if preflight_probe:
         health = adapter.check(model=model)
@@ -371,7 +382,7 @@ def run_iteration(
     iteration_dir = workspace.iteration_dir(workspace_dir, number)
     iteration_dir.mkdir(parents=True, exist_ok=True)
     workspace.record_note(iteration_dir, note)
-    input_hashes = compute_input_hashes(skill, snapshot, pack_dir)
+    input_hashes = compute_input_hashes(skill, snapshot, pack_dir, settings)
     seed = resolve_state(
         iteration_dir, seed, runs, input_hashes, allow_input_drift=allow_input_drift, clock=clock
     )
@@ -413,6 +424,7 @@ def run_iteration(
             case_index=case_index,
             cases_total=cases_total,
             parallel=parallel,
+            settings=settings,
         )
 
     result = benchmark.aggregate(iteration_dir)
@@ -436,6 +448,7 @@ def run_iteration(
         timeout_seconds=timeout_seconds,
         judge_timeout_seconds=judge_timeout_seconds,
         parallel=parallel,
+        runner_settings=pack.get(evalpack.RUNNER_SETTINGS),
     )
     recorded_note = workspace.read_note(iteration_dir)
     if recorded_note:
@@ -476,6 +489,7 @@ def _run_case(
     case_index: int = 1,
     cases_total: int = 1,
     parallel: int = 1,
+    settings: Path | None = None,
 ) -> list[str]:
     """Run both arms of one case, grade and judge them, and write its manifest.
 
@@ -522,6 +536,7 @@ def _run_case(
             skill_name=skill.name if bundle is not None else None,
             timeout_seconds=timeout_seconds,
             external_pack=pack_dir is not None,
+            settings=settings,
         )
         grade.write_grading(record.run_dir, grade.grade_case(case, record.run_dir))
         progress(f"{where}: {run_name} {'ok' if record.ok else 'failed'}")
