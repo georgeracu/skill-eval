@@ -91,6 +91,7 @@ AMBIENT = (
 class ClaudeCodeAdapter:
     name = "claude_code"
     supports_bare = True
+    supports_settings = True
 
     def __init__(self, binary: str = BINARY, bare: bool = False):
         self.binary = binary
@@ -126,6 +127,8 @@ class ClaudeCodeAdapter:
             argv.append("--bare")
         if spec.skill_root is not None:
             argv += ["--plugin-dir", str(spec.skill_root)]
+        if spec.settings is not None:
+            argv += ["--settings", str(spec.settings)]
         if spec.json_schema is not None:
             argv += ["--json-schema", json.dumps(spec.json_schema, separators=(",", ":"))]
         return argv

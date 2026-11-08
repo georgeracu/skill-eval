@@ -97,6 +97,53 @@ the pack out of installs, put it elsewhere, for example at `evals/<skill>/` besi
 relative to the pack, under `files/`, and results go to the pack's own `results/`.
 [`REFERENCE.md`](skills/skill-eval/REFERENCE.md#a-pack-outside-the-skill) has the rules.
 
+### Letting a run use the shell
+
+Runs go through Claude Code under `--permission-mode acceptEdits`, which denies the
+shell, so a case that needs the run to execute tests or call `git` cannot pass. An
+optional top-level `runner_settings` field in `evals.json` names a Claude Code settings
+file, relative to the pack directory and inside it, that every measured run receives
+through `--settings`. The judge never receives it. For example,
+`"runner_settings": "runner-settings.json"` beside `evals.json`, holding:
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(python3 -m unittest *)", "Bash(git *)"]
+  },
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": false,
+    "allowUnsandboxedCommands": false,
+    "failIfUnavailable": true
+  }
+}
+```
+
+Enable Claude Code's sandbox in the same file. An allowlisted command such as
+`python3 -m unittest` runs code the agent wrote, so the allowlist alone bounds which
+command starts and not what that code does. `sandbox.enabled` confines shell commands
+to writing inside the working directory and a per-user temporary directory, and
+routes their network traffic through a host allowlist. `autoAllowBashIfSandboxed`
+defaults to `true`, which approves every sandboxed command, so set it to `false` to
+keep `permissions.allow` as the list of commands a run may start. `allowUnsandboxedCommands: false` removes the retry outside
+the sandbox, and `failIfUnavailable: true` stops the run rather than continuing
+unsandboxed on a machine without Seatbelt or bubblewrap. Reads stay broad under the
+sandbox, so a granted command can still read files outside the working directory.
+
+The sandbox always denies writes to `.git/config` and `.git/hooks`, so `git init` fails
+inside it, while `git add` and `git commit` in an existing repository work. In Claude
+Code 2.1.318, `sandbox.excludedCommands` did not take `git init` out of the sandbox.
+A case whose run must create a repository therefore needs
+`"allowUnsandboxedCommands": true`. A command that the sandbox blocks is then retried
+outside it, for any allowlisted command, so keep the allowlist short.
+
+`validate` and `iterate` refuse a path outside the pack, a missing file and anything
+that is not a JSON object, and `iterate` refuses before any run when the adapter cannot
+pass the file on, which today is every adapter except `claude_code`. The results file
+records the path and a content hash, and adds `+ runner settings` to `sandbox`, so two
+iterations run under different permissions are visibly not comparable.
+
 ## The tool on itself
 
 `skills/skill-eval/evals/` is `skill-eval`'s own eval pack, and

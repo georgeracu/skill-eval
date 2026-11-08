@@ -308,3 +308,11 @@ def test_pi_is_reachable_through_the_registry_and_has_no_bare_mode():
 
     with pytest.raises(AdapterError, match="pi has no bare mode"):
         get("pi", bare=True)
+
+
+def test_runner_settings_are_refused_rather_than_ignored(tmp_path):
+    adapter = stub_binary(tmp_path)
+    spec = RunSpec(prompt="p", cwd=tmp_path, model="m", settings=tmp_path / "s.json")
+    with pytest.raises(AdapterError, match="cannot honour runner_settings"):
+        adapter.run(spec)
+    assert not (tmp_path / "argv.txt").exists()

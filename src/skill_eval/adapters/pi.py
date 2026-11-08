@@ -59,7 +59,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import AdapterError, Check, Health, RunResult, RunSpec, allowlisted_env
+from . import AdapterError, Check, Health, RunResult, RunSpec, allowlisted_env, refuse_settings
 from ._shared import PROBE_PROMPT, binary_check, probe, read_version, version_check
 from ._shared import as_int as _int
 from ._shared import as_text as _text
@@ -150,6 +150,7 @@ exists to prevent. Credentials are read from the pi configuration under ``HOME``
 
 class PiAdapter:
     name = "pi"
+    supports_settings = False
 
     def __init__(self, binary: str = BINARY):
         self.binary = binary
@@ -197,6 +198,7 @@ class PiAdapter:
         ]
 
     def run(self, spec: RunSpec) -> RunResult:
+        refuse_settings(self.name, spec)
         started = time.monotonic()
         try:
             completed = subprocess.run(

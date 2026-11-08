@@ -14,7 +14,7 @@ which it never is.
 
 from dataclasses import dataclass, field
 
-from . import Check, Health, RunResult, RunSpec
+from . import Check, Health, RunResult, RunSpec, refuse_settings
 
 SKILL_PLACEHOLDER = "{skill}"
 MODES = ("ok", "fail", "timeout", "denied")
@@ -34,6 +34,7 @@ class Canned:
 class FakeAdapter:
     name = "fake"
     sandbox = "tmpdir, no runtime"
+    supports_settings = False
 
     def __init__(self, responses: dict[str, Canned] | None = None):
         self.responses = dict(responses or {})
@@ -50,6 +51,8 @@ class FakeAdapter:
 
     def run(self, spec: RunSpec) -> RunResult:
         self.calls.append(spec)
+        if not self.supports_settings:
+            refuse_settings(self.name, spec)
         canned = self.responses.get(spec.prompt)
         if canned is None:
             return RunResult(failure="fake: no canned response for this prompt", exit_code=1)

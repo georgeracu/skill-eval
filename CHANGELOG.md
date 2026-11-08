@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- An optional top-level `runner_settings` field in `evals.json` names a Claude Code
+  settings file inside the pack, passed to every measured run through `--settings`
+  and never to the judge, so a case can run an allowlisted command such as
+  `python3 -m unittest` or `git`. `validate` checks that the file is inside the pack,
+  exists and holds a JSON object. Adapters that cannot pass it on refuse it, and
+  `iterate` refuses before any run is spent. Provenance records the path and a
+  content hash, `sandbox` gains `+ runner settings`, and a resume after the file
+  changed counts as input drift. Enable Claude Code's sandbox in the same file,
+  because allowlisted commands run code the agent wrote.
+
 ## [0.2.0] - 2026-11-06
 
 ### Added

@@ -25,6 +25,7 @@ CASE_KEYS = (
 )
 PACK_DIR = "evals"
 PACK_FILES_DIR = "files"
+RUNNER_SETTINGS = "runner_settings"
 
 
 class EvalPackError(SkillEvalError):
@@ -70,6 +71,7 @@ def load(path: Path, external: bool = False) -> dict:
     except json.JSONDecodeError as exc:
         raise EvalPackError(f"{path} is not valid JSON: {exc}") from exc
     validate(pack, external)
+    runner_settings(pack, path.parent)
     return pack
 
 
@@ -85,6 +87,32 @@ def validate(pack: object, external: bool = False) -> None:
     seen: set[int] = set()
     for position, case in enumerate(cases, start=1):
         _validate_case(case, position, seen, external)
+
+
+def runner_settings(pack: dict, directory: Path) -> Path | None:
+    """The settings file handed to the runner, resolved and checked, or None.
+
+    Kept inside the pack so the file is reviewed and committed with the cases it
+    loosens permissions for, and so the results record a path a reader can open.
+    """
+    value = pack.get(RUNNER_SETTINGS)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise EvalPackError(f"{RUNNER_SETTINGS} must be a non-empty string when present")
+    root = directory.resolve()
+    path = (root / value).resolve()
+    if not path.is_relative_to(root):
+        raise EvalPackError(f"{RUNNER_SETTINGS} {value!r} must stay inside the pack directory")
+    if not path.is_file():
+        raise EvalPackError(f"{RUNNER_SETTINGS} {value!r} not found: {path}")
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise EvalPackError(f"{RUNNER_SETTINGS} {path} is not valid JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise EvalPackError(f"{RUNNER_SETTINGS} {path} must hold a JSON object")
+    return path
 
 
 def _validate_case(case: object, position: int, seen: set[int], external: bool) -> None:

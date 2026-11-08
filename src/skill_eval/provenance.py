@@ -127,6 +127,7 @@ def assemble(
     timeout_seconds: float | None = None,
     judge_timeout_seconds: float | None = None,
     parallel: int = 1,
+    runner_settings: str | None = None,
 ) -> dict:
     models, canonical = observed_models(iteration_dir)
     hashes = input_hashes or {}
@@ -144,7 +145,7 @@ def assemble(
         "timeout_seconds": timeout_seconds,
         "judge_timeout_seconds": judge_timeout_seconds,
         "label_pass_rates": observed_label_pass_rates(iteration_dir),
-        "sandbox": adapter.sandbox,
+        "sandbox": adapter.sandbox + (" + runner settings" if runner_settings else ""),
         "network_isolated": False,
         "seed": seed,
         "runs_per_arm": runs_per_arm,
@@ -160,6 +161,9 @@ def assemble(
     }
     if "snapshot" in hashes:
         result["snapshot_hash"] = hashes["snapshot"]
+    if runner_settings:
+        result["runner_settings"] = runner_settings
+        result["runner_settings_hash"] = hashes.get("runner_settings")
     return result
 
 

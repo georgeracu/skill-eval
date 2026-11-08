@@ -7,7 +7,7 @@ import pytest
 
 import harness
 from skill_eval import iterate, judge, workspace
-from skill_eval.adapters import RunResult
+from skill_eval.adapters import AdapterError, RunResult, RunSpec
 from skill_eval.adapters.fake import Canned
 
 MODEL = "test-model"
@@ -909,3 +909,61 @@ def test_an_adapter_error_under_parallel_execution_cancels_runs_not_yet_started(
         "unreachable"
     )
 
+
+
+class SettingsLoop(harness.Loop):
+    supports_settings = True
+
+
+def settings_target(tmp_path):
+    pack = {**harness.PACK, "runner_settings": "runner-settings.json"}
+    skill = harness.make_skill(tmp_path, pack=pack)
+    (skill / "evals" / "runner-settings.json").write_text(
+        '{"permissions": {"allow": ["Bash(python3 -m unittest *)"]}}', encoding="utf-8"
+    )
+    space = workspace.workspace_for(skill)
+    space.mkdir()
+    return skill, space, pack
+
+
+def test_runner_settings_reach_every_run_and_never_the_judge(tmp_path):
+    skill, space, pack = settings_target(tmp_path)
+    adapter = SettingsLoop()
+    run(tmp_path, adapter=adapter, target=(skill, space), pack=pack)
+
+    expected = (skill / "evals" / "runner-settings.json").resolve()
+    runs = [spec for spec in adapter.calls if spec not in adapter.judge_calls]
+    assert runs and all(spec.settings == expected for spec in runs)
+    assert adapter.judge_calls and all(spec.settings is None for spec in adapter.judge_calls)
+
+
+def test_runner_settings_on_an_adapter_without_support_are_refused_before_any_run(tmp_path):
+    skill, space, pack = settings_target(tmp_path)
+    adapter = harness.Loop()
+    with pytest.raises(iterate.IterateError, match="cannot honour it"):
+        run(tmp_path, adapter=adapter, target=(skill, space), pack=pack)
+    assert adapter.seen == []
+    assert not (space / "iteration-1").exists()
+
+
+def test_the_fake_refuses_runner_settings_it_would_otherwise_ignore(tmp_path):
+    spec = RunSpec(prompt="p", cwd=tmp_path, model=MODEL, settings=tmp_path / "s.json")
+    with pytest.raises(AdapterError, match="fake cannot honour runner_settings"):
+        harness.Loop().run(spec)
+
+
+def test_a_resume_after_the_runner_settings_changed_is_refused(tmp_path):
+    skill, space, pack = settings_target(tmp_path)
+    iteration = space / "iteration-1"
+    iteration.mkdir()
+    iterate.resolve_state(
+        iteration,
+        "fixed",
+        1,
+        iterate.compute_input_hashes(
+            skill, workspace.snapshot_path(space), None, skill / "evals" / "runner-settings.json"
+        ),
+    )
+    (skill / "evals" / "runner-settings.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(iterate.IterateError, match="runner_settings"):
+        run(tmp_path, adapter=SettingsLoop(), target=(skill, space), pack=pack, iteration=1)

@@ -31,6 +31,8 @@ PROVENANCE_ORDER = (
     "timeout_seconds",
     "judge_timeout_seconds",
     "sandbox",
+    "runner_settings",
+    "runner_settings_hash",
     "network_isolated",
     "seed",
     "runs_per_arm",

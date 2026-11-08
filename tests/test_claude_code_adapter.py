@@ -395,3 +395,14 @@ def test_the_result_is_the_text_when_the_envelope_has_no_structured_output():
     payload = load("claude_p_response.json")
     assert "structured_output" not in payload
     assert ClaudeCodeAdapter.parse(payload).text == payload["result"]
+
+
+def test_runner_settings_are_passed_as_a_settings_file(tmp_path):
+    settings = tmp_path / "runner-settings.json"
+    argv = ClaudeCodeAdapter().argv(spec(tmp_path, settings=settings))
+    assert argv[argv.index("--settings") + 1] == str(settings)
+    assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
+
+
+def test_no_settings_flag_without_runner_settings(tmp_path):
+    assert "--settings" not in ClaudeCodeAdapter().argv(spec(tmp_path))

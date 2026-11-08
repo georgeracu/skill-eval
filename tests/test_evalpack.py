@@ -189,3 +189,38 @@ def test_an_empty_criteria_list_is_refused():
 def test_a_blank_criterion_is_refused():
     with pytest.raises(evalpack.EvalPackError, match="criteria entries"):
         evalpack.validate(pack(minimal_case(criteria=["it names the file", "  "])))
+
+
+def settings_pack(tmp_path, value, content='{"permissions": {"allow": ["Bash(git *)"]}}'):
+    path = tmp_path / "evals.json"
+    path.write_text(json.dumps({**pack(minimal_case()), "runner_settings": value}))
+    if content is not None:
+        (tmp_path / "runner-settings.json").write_text(content, encoding="utf-8")
+    return path
+
+
+def test_runner_settings_resolve_inside_the_pack(tmp_path):
+    loaded = evalpack.load(settings_pack(tmp_path, "runner-settings.json"))
+    resolved = evalpack.runner_settings(loaded, tmp_path)
+    assert resolved == (tmp_path / "runner-settings.json").resolve()
+
+
+def test_a_pack_without_runner_settings_has_none(tmp_path):
+    assert evalpack.runner_settings(pack(minimal_case()), tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "content", "message"),
+    [
+        (7, None, "non-empty string"),
+        ("  ", None, "non-empty string"),
+        ("../outside.json", None, "inside the pack"),
+        ("missing.json", None, "not found"),
+        ("runner-settings.json", "{ nope", "not valid JSON"),
+        ("runner-settings.json", "[]", "JSON object"),
+    ],
+)
+def test_bad_runner_settings_are_refused(tmp_path, value, content, message):
+    (tmp_path.parent / "outside.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(evalpack.EvalPackError, match=message):
+        evalpack.load(settings_pack(tmp_path, value, content))
