@@ -59,6 +59,7 @@ def render(benchmark: dict, iteration_name: str) -> str:
     lines = [f"# Eval results — {iteration_name}", ""]
     lines += _hypothesis(benchmark.get("note"))
     lines += _provenance(benchmark.get("provenance"))
+    lines += _resume(benchmark.get("resume"))
     lines += _summary(benchmark)
     lines += _regressions(benchmark)
     lines += _per_case(benchmark)
@@ -250,6 +251,17 @@ def _provenance(provenance: dict | None) -> list[str]:
     for field in ordered:
         lines.append(f"| {field} | {_cell(provenance[field])} |")
     return lines + [""]
+
+
+def _resume(command: object) -> list[str]:
+    if not isinstance(command, str):
+        return []
+    return [
+        f"**Resume:** `{command}` re-runs the failed runs and re-judges the failed pairs. "
+        "It is refused once the skill, the eval pack, the snapshot or the runner settings "
+        "change.",
+        "",
+    ]
 
 
 CELL_FORMAT = {"tokens": ",.0f"}

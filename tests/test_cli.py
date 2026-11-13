@@ -383,3 +383,67 @@ def test_iterate_surfaces_an_adapter_error_as_a_clean_refusal_not_a_traceback(
 
     assert cli.main(["iterate", "--skill", str(skill), "--model", "test-model"]) == 2
     assert "error: claude is not on PATH" in capsys.readouterr().err
+
+
+def test_iterate_names_the_resume_command_when_the_judge_fails(tmp_path, monkeypatch, capsys):
+    """An outage that failed every judge call was committed as a miss and a fresh
+    iteration paid for, because nothing at the point of failure named the repair."""
+    import harness
+    from skill_eval.adapters import RunResult
+
+    class Mumbling(harness.Loop):
+        def judge(self, spec):
+            return RunResult(text="I would rather not say.", model=spec.model)
+
+    harness.make_skill(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: Mumbling())
+
+    assert cli.main([
+        "iterate", "--skill", harness.SKILL_NAME, "--model", "m", "--judge-model", "j",
+        "--runs", "2", "--note", "not repeated",
+    ]) == 0
+    err = capsys.readouterr().err
+    expected = (
+        f"skill-eval iterate --skill {harness.SKILL_NAME} --model m --adapter claude_code "
+        "--baseline none --runs 2 --parallel 1 --timeout 900 --judge-timeout 180 "
+        "--judge-model j --iteration 1"
+    )
+
+    assert f"resume with: {expected}\n" in err
+    results = (tmp_path / harness.SKILL_NAME / "evals" / "results" / "iteration-1.md").read_text()
+    assert f"**Resume:** `{expected}`" in results
+    assert str(tmp_path) not in results
+
+
+def test_iterate_names_no_resume_command_when_nothing_failed(tmp_path, monkeypatch, capsys):
+    import harness
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: harness.Loop())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "m"]) == 0
+
+    assert "resume with" not in capsys.readouterr().err
+    assert "**Resume:**" not in (skill / "evals" / "results" / "iteration-1.md").read_text()
+
+
+def test_an_abort_after_the_state_is_written_names_the_resume_command(
+    tmp_path, monkeypatch, capsys
+):
+    import harness
+    from skill_eval.adapters import AdapterError
+
+    class Vanishing(harness.Loop):
+        def run(self, spec):
+            raise AdapterError("claude is not on PATH; run skill-eval doctor")
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: Vanishing())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "m"]) == 2
+    err = capsys.readouterr().err
+
+    assert "error: claude is not on PATH" in err
+    assert "resume with: skill-eval iterate" in err
+    assert "--iteration 1\n" in err

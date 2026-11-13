@@ -21,6 +21,7 @@ printed and not derivable from any name until every verdict is in.
 
 import json
 import secrets
+import shlex
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
@@ -331,6 +332,7 @@ def run_iteration(
     progress: Progress = _silent,
     parallel: int = 1,
     preflight_probe: bool = False,
+    resume_command: list[str] | None = None,
 ) -> Outcome:
     if baseline not in BASELINES:
         raise IterateError(f"unknown baseline {baseline!r}; choose one of {', '.join(BASELINES)}")
@@ -387,48 +389,59 @@ def run_iteration(
         iteration_dir, seed, runs, input_hashes, allow_input_drift=allow_input_drift, clock=clock
     )
     arms_rng, labels_rng = streams(seed)
+    resume = (
+        shlex.join([*resume_command, "--iteration", str(number)]) if resume_command else None
+    )
 
     judge_failures, skipped = [], []
     cases_total = len(pack["evals"])
-    for case_index, case in enumerate(pack["evals"], start=1):
-        slug = case_slug(case)
-        case_dir = workspace.case_dir(iteration_dir, case["id"])
-        arms = workspace.assign_arms(configs, arms_rng, runs=runs)
-        pairs = judging_pairs(arms, configs)
-        orders = [judge.order_labels(list(pair), labels_rng) for pair in pairs]
-        # Drawn before the resume check so a case keeps its position in both streams:
-        # skipping the finished cases would otherwise hand their draws to the ones
-        # still to run, and the recorded seed would not reproduce them.
-        if complete(case_dir):
-            skipped.append(slug)
-            progress(f"case {case_index}/{cases_total} {slug}: already complete, skipping")
-            continue
+    try:
+        for case_index, case in enumerate(pack["evals"], start=1):
+            slug = case_slug(case)
+            case_dir = workspace.case_dir(iteration_dir, case["id"])
+            arms = workspace.assign_arms(configs, arms_rng, runs=runs)
+            pairs = judging_pairs(arms, configs)
+            orders = [judge.order_labels(list(pair), labels_rng) for pair in pairs]
+            # Drawn before the resume check so a case keeps its position in both streams:
+            # skipping the finished cases would otherwise hand their draws to the ones
+            # still to run, and the recorded seed would not reproduce them.
+            if complete(case_dir):
+                skipped.append(slug)
+                progress(f"case {case_index}/{cases_total} {slug}: already complete, skipping")
+                continue
 
-        judge_failures += _run_case(
-            case,
-            case_dir,
-            slug,
-            arms,
-            pairs,
-            orders,
-            adapter=adapter,
-            model=model,
-            judge_adapter=judge_adapter,
-            judge_model=judge_model,
-            skill=skill,
-            pack_dir=pack_dir,
-            bundles=bundles,
-            timeout_seconds=timeout_seconds,
-            judge_timeout_seconds=judge_timeout_seconds,
-            progress=progress,
-            case_index=case_index,
-            cases_total=cases_total,
-            parallel=parallel,
-            settings=settings,
-        )
+            judge_failures += _run_case(
+                case,
+                case_dir,
+                slug,
+                arms,
+                pairs,
+                orders,
+                adapter=adapter,
+                model=model,
+                judge_adapter=judge_adapter,
+                judge_model=judge_model,
+                skill=skill,
+                pack_dir=pack_dir,
+                bundles=bundles,
+                timeout_seconds=timeout_seconds,
+                judge_timeout_seconds=judge_timeout_seconds,
+                progress=progress,
+                case_index=case_index,
+                cases_total=cases_total,
+                parallel=parallel,
+                settings=settings,
+            )
+    except SkillEvalError as exc:
+        # The state is on disk by now, so the same iteration can be finished rather
+        # than paid for again.
+        exc.resume = resume
+        raise
 
     result = benchmark.aggregate(iteration_dir)
     degraded = degraded_cases(iteration_dir)
+    if resume and (degraded or judge_failures):
+        result["resume"] = resume
     final_state = read_state(iteration_dir)
     result["provenance"] = provenance.assemble(
         adapter,
