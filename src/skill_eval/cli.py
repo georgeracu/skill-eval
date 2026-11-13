@@ -226,6 +226,7 @@ def _iterate(args: argparse.Namespace) -> int:
         "cases_degraded": outcome.degraded,
         "judge_failures": outcome.judge_failures,
         "cases_skipped": outcome.skipped,
+        "cases_inconclusive": outcome.benchmark.get("cases_inconclusive", []),
     }, indent=2))
     if "resume" in outcome.benchmark:
         _print_resume(outcome.benchmark["resume"])

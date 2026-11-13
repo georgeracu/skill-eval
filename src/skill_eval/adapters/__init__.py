@@ -125,6 +125,10 @@ class RunResult:
     num_turns: int | None = None
     duration_api_ms: int | None = None
     failure: str | None = None
+    session_id: str | None = None
+    """The runtime session this run was pinned to, if the runtime keeps one. The same
+    kind of value in both arms, so it can sit in ``timing.json`` before the manifest
+    does; the trajectory it points to is only read after."""
     raw: dict = field(default_factory=dict)
 
     @property
@@ -163,6 +167,7 @@ class RunResult:
             "permission_denials": self.denied_tools,
             "stderr": self.stderr[-500:],
             "failure": self.failure,
+            "session_id": self.session_id,
         }
 
 

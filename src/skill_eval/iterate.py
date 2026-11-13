@@ -3,7 +3,9 @@
 One call rather than four, because intermediate state is the only thing the
 operator could observe and there is nothing to observe if it never exists. Within a
 case the order is fixed: build and spawn both runs, grade them mechanically, judge
-them blind, and only then write the manifest that says which run was which.
+them blind, and only then write the manifest that says which run was which. Whether
+each run loaded the skill is read after the manifest, because the value differs by
+arm and the run directory must not say which arm a run was before then.
 
 Two generators, drawn from one seed. One assigns the arms, the other orders the
 judge's labels. The separation is not what makes the label independent of the arm --
@@ -638,4 +640,23 @@ def _run_case(
             judge_failures.append(f"{slug}: {judgement.failure}")
 
     workspace.write_manifest(case_dir, slug, arms)
+    for run_dir in run_dirs.values():
+        _record_activation(adapter, run_dir, skill.name)
     return judge_failures
+
+
+def _record_activation(adapter: Adapter, run_dir: Path, skill_name: str) -> None:
+    """Write ``skill_activated`` into the run's timing record: True, False, or None
+    for unknown when the runtime keeps no session the adapter can read.
+
+    Every run is checked against the same skill name, whichever arm it was, so a
+    baseline run reads False by detection rather than by being told its arm.
+    """
+    timing_path = run_dir / workspace.TIMING
+    timing = benchmark.load_json(timing_path)
+    if not isinstance(timing, dict):
+        return
+    detect = getattr(adapter, "activated", None)
+    session_id = timing.get("session_id")
+    timing["skill_activated"] = detect(session_id, skill_name) if detect and session_id else None
+    timing_path.write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")

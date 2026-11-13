@@ -363,9 +363,17 @@ a fresh seed published one that reproduced none of the arms already on disk.
   "cost_usd": 0.1084, "model": "claude-sonnet-5", "model_canonical": "claude-sonnet-5",
   "exit_code": 0, "stop_reason": "end_turn", "subtype": "success", "num_turns": 3,
   "permission_denials": [], "stderr": "", "failure": null,
-  "outputs": "directory", "uncollected": [], "stray_files": []
+  "session_id": "0b6c4f1e-2a57-4d0e-9c1a-5f3e8d27b914",
+  "outputs": "directory", "uncollected": [], "stray_files": [],
+  "skill_activated": true
 }
 ```
+
+`session_id` is the runtime session the run was pinned to, `null` for a runtime that keeps
+none. `skill_activated` is added after the case's manifest is written, because it differs by
+arm: true when the session loaded the staged skill or read its `SKILL.md`, false when it did
+not, `null` when the session could not be read. A run with no staged skill is checked against
+the path the skill would have had, so it reads false by detection rather than by its arm.
 
 `failure` is the field aggregation refuses to score past. A `null` there is a run that
 happened; anything else — `timed out after 900s`, `exit 1`, `stopped early: max_tokens`,
@@ -424,9 +432,17 @@ provenance block reads the model that actually judged.
   },
   "baseline": "without_skill",
   "cases_incomplete": [],
+  "cases_inconclusive": [],
+  "pairs_unjudged": 0,
+  "activation": { "eval-1": { "with_skill": [true], "without_skill": [false] } },
   "provenance": { ... }
 }
 ```
+
+`activation` holds each run's `skill_activated` per case and arm, in run order, keyed by the
+case directory so that an excluded case still has a row. A case whose with-skill runs all
+read false is named in `cases_inconclusive` and also in `cases_incomplete`, and is left out
+of the statistics; `null` never counts as false.
 
 A case's `runs` is how many of its pairs were kept: runs are paired by position across the
 arms and an unusable run costs its pair in every arm, so both arms are always scored over

@@ -92,6 +92,24 @@ def unjudged(run_dir: Path) -> bool:
     return not failed(run_dir) and not (run_dir / workspace.JUDGE_GRADING).is_file()
 
 
+def activated(run_dir: Path) -> bool | None:
+    """Whether this run loaded the skill: True, False, or None for unknown."""
+    timing = load_json(run_dir / workspace.TIMING)
+    value = timing.get("skill_activated") if isinstance(timing, dict) else None
+    return value if isinstance(value, bool) else None
+
+
+def inconclusive(activation: dict[str, list[bool | None]]) -> bool:
+    """Whether no with-skill run of the case loaded the skill.
+
+    The case then measured the baseline against itself, and its delta says nothing
+    about the skill. Unknown never counts as not loaded, so a runtime with no session
+    record cannot exclude a case.
+    """
+    runs = activation.get("with_skill")
+    return bool(runs) and all(value is False for value in runs)
+
+
 def collect_run(run_dir: Path) -> dict | None:
     if failed(run_dir) or unjudged(run_dir):
         return None
@@ -242,6 +260,8 @@ def stat_block(values: list[float]) -> dict | None:
 def aggregate(iteration_dir: Path) -> dict:
     scored: list[tuple[Path, str, dict, frozenset]] = []
     incomplete: list[str] = []
+    inconclusive_cases: list[str] = []
+    activation: dict[str, dict[str, list[bool | None]]] = {}
     pairs_unjudged = 0
 
     numbered = workspace.case_dirs(iteration_dir)
@@ -252,6 +272,14 @@ def aggregate(iteration_dir: Path) -> dict:
             continue
         declared = case_runs(case_dir, manifest)
         on_disk = {path.name for path in workspace.existing_run_dirs(case_dir)}
+        if declared:
+            activation[case_dir.name] = {
+                config: [activated(path) for path in paths] for config, paths in declared.items()
+            }
+            if inconclusive(activation[case_dir.name]):
+                inconclusive_cases.append(case_dir.name)
+                incomplete.append(case_dir.name)
+                continue
         runs, dropped = _pair_up(declared) if declared else (None, 0)
         pairs_unjudged += dropped
         undeclared = on_disk - {path.name for paths in declared.values() for path in paths}
@@ -298,7 +326,9 @@ def aggregate(iteration_dir: Path) -> dict:
         "cases": cases,
         "baseline": baseline,
         "cases_incomplete": incomplete,
+        "cases_inconclusive": inconclusive_cases,
         "pairs_unjudged": pairs_unjudged,
+        "activation": activation,
     }
 
 

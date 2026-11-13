@@ -141,6 +141,34 @@ def test_incomplete_cases_are_named_rather_than_dropped():
     assert "- `eval-3`" in text
 
 
+def test_activation_renders_per_arm_per_case():
+    activation = {"eval-1-happy-path": {
+        "without_skill": [False, False, None], "with_skill": [True, False, None],
+    }}
+    text = report.render({**BENCHMARK, "activation": activation}, "iteration-1")
+
+    assert "## Skill activation" in text
+    assert "| eval-1-happy-path | with_skill | 1 | 1 | 1 |" in text
+    assert text.index("| eval-1-happy-path | with_skill") < text.index(
+        "| eval-1-happy-path | without_skill"
+    )
+
+
+def test_no_activation_section_for_an_iteration_that_recorded_none():
+    assert "Skill activation" not in report.render(BENCHMARK, "iteration-1")
+
+
+def test_an_inconclusive_case_is_excluded_with_its_reason():
+    text = report.render({
+        **BENCHMARK,
+        "cases_incomplete": ["eval-2", "eval-3"],
+        "cases_inconclusive": ["eval-3"],
+    }, "iteration-1")
+
+    assert "- `eval-2`\n" in text
+    assert "- `eval-3`: no with-skill run loaded the skill." in text
+
+
 def test_no_excluded_section_when_every_case_completed():
     assert "Excluded from the aggregate" not in report.render(BENCHMARK, "iteration-1")
 
