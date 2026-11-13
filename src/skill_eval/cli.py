@@ -215,6 +215,7 @@ def _iterate(args: argparse.Namespace) -> int:
         progress=_stderr_progress(),
         parallel=args.parallel,
         preflight_probe=args.preflight_probe,
+        resume_command=_resume_command(args),
     )
     print(json.dumps({
         "iteration": outcome.iteration_dir.name,
@@ -226,7 +227,41 @@ def _iterate(args: argparse.Namespace) -> int:
         "judge_failures": outcome.judge_failures,
         "cases_skipped": outcome.skipped,
     }, indent=2))
+    if "resume" in outcome.benchmark:
+        _print_resume(outcome.benchmark["resume"])
     return 0
+
+
+def _resume_command(args: argparse.Namespace) -> list[str]:
+    """Paths stay as typed: a resolved one would put the operator's home directory
+    into a committed results file."""
+    words = ["skill-eval", "iterate", "--skill", str(args.skill_path)]
+    if args.pack is not None:
+        words += ["--pack", str(args.pack)]
+    words += [
+        "--model", args.model,
+        "--adapter", args.adapter,
+        "--baseline", args.baseline,
+        "--runs", str(args.runs),
+        "--parallel", str(args.parallel),
+        "--timeout", f"{args.timeout:g}",
+        "--judge-timeout", f"{args.judge_timeout:g}",
+    ]
+    if args.judge_model:
+        words += ["--judge-model", args.judge_model]
+    if args.judge_adapter:
+        words += ["--judge-adapter", args.judge_adapter]
+    if args.bare:
+        words.append("--bare")
+    return words
+
+
+def _print_resume(command: str) -> None:
+    print(
+        f"resume with: {command}\n(refused once the skill, the eval pack, the snapshot or "
+        "the runner settings change)",
+        file=sys.stderr,
+    )
 
 
 def _snapshot(args: argparse.Namespace) -> int:
@@ -327,4 +362,6 @@ def main(argv: list[str] | None = None) -> int:
         return args.handler(args)
     except SkillEvalError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        if exc.resume:
+            _print_resume(exc.resume)
         return 2

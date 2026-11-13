@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- When runs fail, judging fails or the call aborts after the iteration started, `iterate`
+  prints the `skill-eval iterate ... --iteration N` command that finishes it on stderr,
+  and `iteration-N.md` carries it under the provenance table. Paths stay as typed (#43).
+
 ### Fixed
 
 - `__version__` and the plugin manifest say 0.3.0. Releases 0.2.0 and 0.3.0 shipped

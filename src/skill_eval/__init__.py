@@ -6,6 +6,8 @@ __version__ = "0.3.0"
 class SkillEvalError(Exception):
     """A condition the harness refuses to continue past, named for the user."""
 
+    resume: str | None = None
+
 
 def _reason(exc: Exception) -> str:
     """Name the exception type as well as its message.

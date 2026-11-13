@@ -138,8 +138,13 @@ Read the JSON it prints:
 A missing or unreachable runtime on either side -- the runner's or the judge's -- does not
 land in any of these: it aborts the call outright, since every case×arm×run or case×pair
 after it would fail identically, and the harness stops rather than grinding through the
-rest to publish a benchmark of nothing (#15, #31). What you get instead is a single
+rest to publish a benchmark of nothing (#15, #31). What you get instead is an
 `error: ...` line on stderr, exit code 2, and no JSON on stdout at all.
+
+When runs failed, judging failed or the call aborted after the iteration started, stderr
+ends with `resume with: skill-eval iterate ... --iteration N`, and `iteration-N.md` carries
+the same command under its provenance table. Run that command to finish the iteration
+rather than paying for a new one (#43).
 
 `--iteration N` finishes an iteration: it re-runs the runs that failed and re-judges the
 pairs whose judging failed, then writes `iteration-N.md` and `.json` again, including over a
