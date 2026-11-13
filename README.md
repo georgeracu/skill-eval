@@ -260,8 +260,9 @@ written, and the improvement diff is proposed and applied by a human. A loop tha
 its own cases would be marking its own homework, and one that applied its own diffs would
 be tuning a skill against a handful of assertions nobody had read.
 
-**Claude Code only at v1.** A second runtime is an adapter, not a rewrite, but no
-second adapter exists yet.
+**Claude Code is the only calibrated runtime.** A second runtime is an adapter, not a
+rewrite; the `pi` adapter described above is that second runtime, and it stays
+experimental until it passes the calibration.
 
 ## Checking the instrument
 

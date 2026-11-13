@@ -113,6 +113,14 @@ def test_one_version_reaches_the_manifest_the_package_and_the_command():
     assert importlib.metadata.version("skill-eval") == __version__
 
 
+def test_a_release_version_is_the_newest_release_in_the_changelog():
+    """v0.2.0 and v0.3.0 were tagged with the version still at 0.1.0, so every result
+    they produced recorded the wrong harness_version."""
+    released = re.findall(r"^## \[(\d+\.\d+\.\d+)\]", (ROOT / "CHANGELOG.md").read_text(), re.M)
+    if ".dev" not in __version__:
+        assert __version__ == released[0]
+
+
 def test_the_marketplace_offers_this_repository_as_its_one_plugin():
     market = manifest(MARKETPLACE)
     assert market["name"] and market["owner"]["name"]

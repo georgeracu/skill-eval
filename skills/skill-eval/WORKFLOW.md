@@ -141,7 +141,9 @@ after it would fail identically, and the harness stops rather than grinding thro
 rest to publish a benchmark of nothing (#15, #31). What you get instead is a single
 `error: ...` line on stderr, exit code 2, and no JSON on stdout at all.
 
-`--iteration N` finishes an unfinished iteration; it does not re-open a published one.
+`--iteration N` finishes an iteration: it re-runs the runs that failed and re-judges the
+pairs whose judging failed, then writes `iteration-N.md` and `.json` again, including over a
+published iteration.
 It hashes the eval pack, the staged bundle and, on `--baseline snapshot`, the snapshot at
 the start of the call and compares them against what the iteration started against: if the
 pack was extended, the skill edited, or the snapshot mutated since, it refuses rather than

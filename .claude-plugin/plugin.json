@@ -1,7 +1,7 @@
 {
   "name": "skill-eval",
   "description": "Eval-driven improvement loop for agent skills, with a with-skill/without-skill baseline, a blind judge, and two human gates.",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "author": { "name": "bareword" },
   "homepage": "https://github.com/bareword/skill-eval",
   "repository": "https://github.com/bareword/skill-eval",

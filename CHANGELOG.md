@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `__version__` and the plugin manifest say 0.3.0. Releases 0.2.0 and 0.3.0 shipped
+  with 0.1.0, so `--version` and every result's `harness_version` named the wrong
+  release. A test now ties a release version to the newest CHANGELOG release.
+- The README no longer says no second adapter exists, and WORKFLOW.md says that
+  `--iteration N` can re-judge a published iteration, which is what it does (#49).
+
 ## [0.3.0] - 2026-11-08
 
 ### Added
