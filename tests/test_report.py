@@ -334,6 +334,13 @@ def test_delta_caption_states_the_sample_framing():
     assert "*measured over 2 cases × 1 run.*" in text
 
 
+def test_delta_caption_names_the_pairs_left_out_for_failed_judging():
+    text = report.render({**BENCHMARK, "pairs_unjudged": 2}, "iteration-1")
+    assert (
+        "*measured over 2 cases × 1 run; 2 pairs are left out because judging failed.*"
+    ) in text
+
+
 def test_delta_caption_states_the_observed_spread_when_runs_repeat():
     benchmark = {
         **BENCHMARK,

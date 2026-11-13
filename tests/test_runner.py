@@ -254,6 +254,10 @@ def test_a_case_runs_both_arms_and_aggregates(tmp_path):
             skill_name=bundle.name if staged else None,
         )
         grade.write_grading(record.run_dir, grade.grade_case(CASE, record.run_dir))
+        # A judging that graded no criterion: only judged runs are scored.
+        (record.run_dir / workspace.JUDGE_GRADING).write_text(
+            '{"assertion_results": []}', encoding="utf-8"
+        )
 
     workspace.write_manifest(case_dir, "release-note", arms)
     result = benchmark.aggregate(iteration)

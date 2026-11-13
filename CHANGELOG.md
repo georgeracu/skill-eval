@@ -12,6 +12,15 @@ All notable changes to this project are documented here. The format follows
   prints the `skill-eval iterate ... --iteration N` command that finishes it on stderr,
   and `iteration-N.md` carries it under the provenance table. Paths stay as typed (#43).
 
+### Changed
+
+- **Breaking:** a pair whose judging failed is left out of the score in both arms, instead
+  of being scored on its mechanical assertions alone. A case with no fully judged pair
+  moves to `cases_incomplete`, out of `run_summary` and the delta, and the delta caption
+  names how many pairs were left out. `benchmark.json` gains `pairs_unjudged`. An
+  iteration in which every judging call failed published a delta of -0.25 that no
+  criterion supported (#41).
+
 ### Fixed
 
 - `__version__` and the plugin manifest say 0.3.0. Releases 0.2.0 and 0.3.0 shipped

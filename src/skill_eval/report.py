@@ -326,6 +326,12 @@ def _delta_caption(benchmark: dict) -> str:
         f"measured over {n_cases} case{'' if n_cases == 1 else 's'} "
         f"× {n_runs} run{'' if n_runs == 1 else 's'}"
     )
+    unjudged = benchmark.get("pairs_unjudged") or 0
+    if unjudged:
+        framing += (
+            f"; {unjudged} pair{' is' if unjudged == 1 else 's are'} left out because "
+            "judging failed"
+        )
     spread = _run_to_run_spread(benchmark)
     if spread is None:
         return f"*{framing}.*"
@@ -423,9 +429,8 @@ def _runs(run: dict) -> str:
     An arm of 0/6, 3/6 and 5/6 pools to the same 0.4444 as three runs that each got half
     of it, and the first wants a run that never started looked at while the second wants
     the guidance sharpened. The denominator is in the cell because runs of one case do
-    not always carry the same number of checks -- a pair whose judging could not be read
-    is scored on its mechanical assertions alone -- and 2/2 beside 5/8 would otherwise
-    read as the run that aced it.
+    not always carry the same number of checks, and 2/2 beside 5/8 would otherwise read
+    as the run that aced it.
     """
     per_run = run.get("per_run") or []
     if not per_run:

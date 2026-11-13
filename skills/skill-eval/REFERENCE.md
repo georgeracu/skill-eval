@@ -326,11 +326,11 @@ of what a verdict said. A reply carrying more than one distinct verdict is refus
 resolved and is **not** asked again: that reply is the fencing working, and a second call
 would hand the attempt that supplied one of those verdicts another go at being the only one
 that comes back. Either way an unreadable reply is a **failed judgement**, not a fail: the
-case keeps its mechanical grading, the iteration completes, and the results file says so.
+pair is left out of the score in both arms, mechanical assertions included, the iteration
+completes, and the delta caption says how many pairs were left out (#41).
 
-A case with no mechanical grading to keep has nothing left to score, so a judge failure on a
-first-pass pack — prompt and expected outcome only — drops the case out of the benchmark
-into `cases_incomplete` rather than leaving it partly graded.
+A case left with no fully judged pair drops out of the benchmark into `cases_incomplete`
+rather than being scored on its mechanical assertions alone.
 
 ## Artefacts
 
@@ -434,9 +434,8 @@ the same positions rather than one over fewer than the other. An arm's assertion
 pooled across its kept runs and its duration and tokens averaged. `per_run` holds one entry per run
 in run order, index-aligned with the other arm's list so that entry *i* of both is the same
 judging pair, which is what makes "go and read the run that scored nothing" a thing an
-operator can do. Each entry carries its own `total`, because a pair whose judging could not
-be read is scored on its mechanical assertions alone and rests on fewer checks than its
-siblings. `checks` pools each graded thing under its own text across the arm's runs --
+operator can do. Each entry carries its own `total`, because runs do not always rest on the
+same number of checks. `checks` pools each graded thing under its own text across the arm's runs --
 mechanical assertions and criteria alike, in grading order, per occurrence when two share
 a text -- and is what the results
 file renders as the per check table, so the committed record can answer whether one

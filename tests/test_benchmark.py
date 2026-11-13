@@ -7,7 +7,12 @@ import pytest
 from skill_eval import benchmark
 
 
-def write_run(case_dir, run_name, passed, failed, duration_ms=None, tokens=None, judge=None):
+def write_run(
+    case_dir, run_name, passed, failed, duration_ms=None, tokens=None, judge=None, judged=True
+):
+    """``judge`` is the verdict on ``expected_output``; None writes a judging that graded
+    no criterion, so the run scores on its mechanical assertions. ``judged=False`` writes
+    no judging at all, which is what a failed judging call leaves behind."""
     run_dir = case_dir / run_name
     run_dir.mkdir(parents=True)
     results = (
@@ -17,11 +22,12 @@ def write_run(case_dir, run_name, passed, failed, duration_ms=None, tokens=None,
     (run_dir / "grading.json").write_text(
         json.dumps({"assertion_results": results}), encoding="utf-8"
     )
-    if judge is not None:
+    if judged:
+        verdicts = [] if judge is None else [
+            {"text": "expected_output", "passed": judge, "evidence": "e"}
+        ]
         (run_dir / "judge_grading.json").write_text(
-            json.dumps({"assertion_results": [
-                {"text": "expected_output", "passed": judge, "evidence": "e"}
-            ]}), encoding="utf-8"
+            json.dumps({"assertion_results": verdicts}), encoding="utf-8"
         )
     if duration_ms is not None:
         (run_dir / "timing.json").write_text(
@@ -400,7 +406,10 @@ def test_an_unjudged_pair_does_not_discard_the_pairs_that_were_judged(iteration)
         ("run-3", True), ("run-4", False),
         ("run-5", None), ("run-6", None),
     ):
-        write_run(case_dir, name, 0, 0, duration_ms=1000, tokens=100, judge=judged)
+        write_run(
+            case_dir, name, 0, 0, duration_ms=1000, tokens=100, judge=judged,
+            judged=judged is not None,
+        )
     write_manifest(case_dir, "three-pairs", {
         "run-1": "with_skill", "run-2": "without_skill",
         "run-3": "with_skill", "run-4": "without_skill",
@@ -411,6 +420,7 @@ def test_an_unjudged_pair_does_not_discard_the_pairs_that_were_judged(iteration)
     block = result["cases"]["three-pairs"]
 
     assert result["cases_incomplete"] == []
+    assert result["pairs_unjudged"] == 1
     assert block["with_skill"]["runs"] == 2, "the two judged pairs were thrown away"
     assert block["without_skill"]["runs"] == 2
     assert block["with_skill"]["pass_rate"] == 1.0
@@ -466,41 +476,56 @@ def test_a_bimodal_arm_is_not_reported_as_a_middling_one(iteration):
     ]
 
 
-def test_a_run_scored_on_fewer_checks_says_so(iteration):
-    """A pair whose judging could not be read is still scored, on its mechanical
-    assertions alone, so its rate rests on fewer checks than its siblings' and the
-    pooled rate is not the mean of the per-run ones. Without the denominator in the
-    entry, that run reads as the one that aced the case."""
+def test_a_pair_whose_judging_failed_is_not_scored_on_its_mechanical_checks(iteration):
+    """Scoring it on its mechanical assertions alone put a number into the delta that
+    no criterion supported (#41)."""
     case_dir = iteration / "eval-1"
     case_dir.mkdir(parents=True)
     write_run(case_dir, "run-1", 1, 1, duration_ms=1000, tokens=100, judge=False)
     write_run(case_dir, "run-2", 1, 1, duration_ms=1000, tokens=100, judge=False)
-    write_run(case_dir, "run-3", 2, 0, duration_ms=1000, tokens=100)
-    write_run(case_dir, "run-4", 0, 2, duration_ms=1000, tokens=100)
+    write_run(case_dir, "run-3", 2, 0, duration_ms=1000, tokens=100, judged=False)
+    write_run(case_dir, "run-4", 0, 2, duration_ms=1000, tokens=100, judged=False)
     write_manifest(case_dir, "unjudged-pair", {
         "run-1": "with_skill", "run-2": "without_skill",
         "run-3": "with_skill", "run-4": "without_skill",
     })
 
-    block = benchmark.aggregate(iteration)["cases"]["unjudged-pair"]["with_skill"]
+    result = benchmark.aggregate(iteration)
+    block = result["cases"]["unjudged-pair"]["with_skill"]
 
-    assert block["per_run"] == [
-        {"passed": 1, "total": 3, "pass_rate": 0.3333},
-        {"passed": 2, "total": 2, "pass_rate": 1.0},
-    ]
-    assert block["pass_rate"] == 0.6
+    assert block["per_run"] == [{"passed": 1, "total": 3, "pass_rate": 0.3333}]
+    assert result["pairs_unjudged"] == 1
+
+
+def test_a_case_whose_judging_all_failed_publishes_no_delta(iteration):
+    """Iteration 23 of a real pack: every judging call failed through an outage, and the
+    report published a delta of -0.25 with no criterion graded (#41)."""
+    case_dir = iteration / "eval-1"
+    case_dir.mkdir(parents=True)
+    arms = {}
+    for index in range(1, 11):
+        name = f"run-{index}"
+        write_run(case_dir, name, 0 if index == 1 else 1, 1 if index == 1 else 0,
+                  duration_ms=1000, tokens=100, judged=False)
+        arms[name] = "with_skill" if index % 2 else "old_skill"
+    write_manifest(case_dir, "prose-only-drift-minor", arms)
+
+    result = benchmark.aggregate(iteration)
+
+    assert result["cases"] == {}
+    assert result["cases_incomplete"] == ["eval-1"]
+    assert "delta" not in result["run_summary"]
+    assert result["pairs_unjudged"] == 5
 
 
 def test_each_check_is_pooled_under_its_own_text(iteration):
-    """The per-case numbers say how many checks held; ``checks`` says which. A check
-    graded only where the judging could be read rests on fewer runs than its mechanical
-    siblings, and its total says so."""
+    """The per-case numbers say how many checks held; ``checks`` says which."""
     case_dir = iteration / "eval-1"
     case_dir.mkdir(parents=True)
     write_run(case_dir, "run-1", 1, 1, duration_ms=1000, tokens=100, judge=True)
     write_run(case_dir, "run-2", 1, 1, duration_ms=1000, tokens=100, judge=True)
-    write_run(case_dir, "run-3", 1, 1, duration_ms=1000, tokens=100)
-    write_run(case_dir, "run-4", 1, 1, duration_ms=1000, tokens=100)
+    write_run(case_dir, "run-3", 1, 1, duration_ms=1000, tokens=100, judge=False)
+    write_run(case_dir, "run-4", 1, 1, duration_ms=1000, tokens=100, judge=False)
     write_manifest(case_dir, "tracked-clause", {
         "run-1": "with_skill", "run-2": "without_skill",
         "run-3": "with_skill", "run-4": "without_skill",
@@ -511,7 +536,7 @@ def test_each_check_is_pooled_under_its_own_text(iteration):
     assert block["checks"] == [
         {"text": "a0", "occurrence": 0, "passed": 2, "total": 2},
         {"text": "f0", "occurrence": 0, "passed": 0, "total": 2},
-        {"text": "expected_output", "occurrence": 0, "passed": 1, "total": 1},
+        {"text": "expected_output", "occurrence": 0, "passed": 1, "total": 2},
     ]
 
 
@@ -527,6 +552,9 @@ def test_checks_sharing_a_text_pool_per_occurrence(iteration):
             {"text": "Output includes: foo", "passed": True, "evidence": "e"},
             {"text": "Output includes: foo", "passed": False, "evidence": "e"},
         ]}), encoding="utf-8")
+        (run_dir / "judge_grading.json").write_text(
+            json.dumps({"assertion_results": []}), encoding="utf-8"
+        )
     write_manifest(case_dir, "same-needle", {"run-1": "with_skill", "run-2": "without_skill"})
 
     block = benchmark.aggregate(iteration)["cases"]["same-needle"]["with_skill"]

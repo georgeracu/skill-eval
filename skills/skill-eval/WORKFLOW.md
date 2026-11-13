@@ -131,7 +131,8 @@ Read the JSON it prints:
 - `run_summary` — the pass rate, time and token statistics per arm, with deltas;
 - `cases_degraded` — cases where a run failed. They are left out of the aggregate and not
   judged, because a verdict on a run that did not happen is not worth the tokens;
-- `judge_failures` — cases graded mechanically only, with the reason;
+- `judge_failures` — pairs whose judging failed, with the reason. They are left out of the
+  score;
 - `cases_skipped` — cases already complete from an earlier call. `iterate` resumes rather
   than restarts, so a partial iteration can be finished with the same command.
 
@@ -176,11 +177,13 @@ this ran against a real model, all of them a reasoning written for one attempt w
 beside it. `judge-N.json` in the case directory holds every call, its cost, and the replies
 that could not be read.
 
-A case in `judge_failures` keeps its mechanical grading — unless it has none. A first-pass
-pack carries no assertions, so a judge failure leaves the case with nothing scored at all
-and it drops out of the benchmark into `cases_incomplete` under its opaque directory name.
-While the pack is assertion-free, re-run a judge-failed case rather than reporting a delta
-computed over fewer cases than you ran: call `iterate --iteration N` again. A case whose runs
+A pair whose judging failed is left out of the score in both arms, mechanical assertions
+included: scoring it on those alone once published a delta that no criterion supported
+(#41). The case is scored on its fully judged pairs, and the delta caption says how many
+pairs were left out. A case with no fully judged pair drops out of the benchmark into
+`cases_incomplete` under its opaque directory name, and so out of `run_summary` and the
+delta. Re-judge rather than report a delta over fewer pairs than you ran: call
+`iterate --iteration N` again. A case whose runs
 are all graded but whose judging failed does not read as complete — a run's own judging is
 part of what a resume checks now, not only whether it ran — so the same command re-judges the
 pairs that failed without re-running the runs that already succeeded, and no directory needs
