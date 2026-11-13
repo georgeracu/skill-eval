@@ -591,3 +591,52 @@ def test_a_reply_missing_a_brace_is_still_not_a_verdict():
     )
     with pytest.raises(judge.NoVerdict):
         judge.parse_verdicts(reply, criteria=1)
+
+
+class Results(Replying):
+    """An adapter that returns one prepared result per call."""
+
+    def __init__(self, results):
+        super().__init__(text="")
+        self.results = list(results)
+
+    def run(self, spec):
+        self.calls.append(spec)
+        return self.results[len(self.calls) - 1]
+
+
+def outage(reason="exit 1"):
+    return RunResult(failure=reason, exit_code=1, model="judge-model")
+
+
+@pytest.mark.parametrize("reason", ["exit 1", "timed out after 180s", "runtime error: api"])
+def test_a_transient_failure_is_retried_until_a_verdict_comes_back(
+    tmp_path, no_backoff, reason
+):
+    """One outage failed every judging call of an iteration, each on its first try (#42)."""
+    adapter = Results([outage(reason), outage(reason), RunResult(text=READABLE)])
+    runs, judgement = judged(tmp_path, adapter)
+
+    assert judgement.ok
+    assert len(adapter.calls) == 3
+    assert len(no_backoff) == 2 and no_backoff[0] < no_backoff[1]
+    record = json.loads((runs["run-1"].parent / "judge-1.json").read_text())
+    assert [call["failure"] for call in record["calls"]] == [reason, reason, None]
+
+
+def test_a_transient_failure_gives_up_after_two_retries(tmp_path, no_backoff):
+    adapter = Results([outage()] * 3)
+    _, judgement = judged(tmp_path, adapter)
+
+    assert judgement.failure == "exit 1"
+    assert len(adapter.calls) == 3
+    assert len(no_backoff) == 2
+
+
+def test_an_unreadable_reply_is_not_retried_as_transient(tmp_path, no_backoff):
+    adapter = Sequence([UNREADABLE, UNREADABLE])
+    _, judgement = judged(tmp_path, adapter)
+
+    assert not judgement.ok
+    assert len(adapter.calls) == 2, "only the one re-ask on NoVerdict"
+    assert no_backoff == []

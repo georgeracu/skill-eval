@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - When runs fail, judging fails or the call aborts after the iteration started, `iterate`
   prints the `skill-eval iterate ... --iteration N` command that finishes it on stderr,
   and `iteration-N.md` carries it under the provenance table. Paths stay as typed (#43).
+- A judging call that fails with `exit N`, `timed out after ...` or `runtime error: ...`
+  is retried twice with a jittered backoff. Three pairs in a row, across cases, that still
+  fail with the same such reason abort the iteration with exit 2 and the resume command,
+  and nothing is published (#42).
 
 ### Changed
 

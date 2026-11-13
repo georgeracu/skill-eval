@@ -971,3 +971,45 @@ def test_a_resume_after_the_runner_settings_changed_is_refused(tmp_path):
     (skill / "evals" / "runner-settings.json").write_text("{}", encoding="utf-8")
     with pytest.raises(iterate.IterateError, match="runner_settings"):
         run(tmp_path, adapter=SettingsLoop(), target=(skill, space), pack=pack, iteration=1)
+
+
+class _JudgeDown(harness.Loop):
+    def judge(self, spec):
+        return RunResult(failure="exit 1", exit_code=1, model=MODEL)
+
+
+def test_three_pairs_failing_the_same_transient_way_abort_the_iteration(tmp_path):
+    """The counter spans cases: at one run an arm a case has one pair, and a count kept
+    per case would never reach the limit (#42)."""
+    adapter = _JudgeDown()
+
+    with pytest.raises(iterate.JudgeOutage, match="3 pairs in a row with 'exit 1'"):
+        run(tmp_path, adapter=adapter)
+
+    assert len(adapter.judge_calls) == 3 * (judge.RETRIES + 1)
+    assert not (tmp_path / harness.SKILL_NAME / "evals" / "results").exists()
+
+
+def test_a_judged_pair_between_failures_resets_the_count(tmp_path):
+    """Six pairs judged fail, fail, ok, fail, fail, ok: a failing pair spends three
+    calls and a judged one spends one, so calls 1-6 and 8-13 fail."""
+    class Intermittent(harness.Loop):
+        def judge(self, spec):
+            if len(self.judge_calls) in {*range(1, 7), *range(8, 14)}:
+                return RunResult(failure="exit 1", exit_code=1, model=MODEL)
+            return super().judge(spec)
+
+    _, _, outcome = run(tmp_path, adapter=Intermittent(), runs=2)
+
+    assert len(outcome.judge_failures) == 4
+
+
+def test_failures_with_different_reasons_do_not_abort(tmp_path):
+    class Varied(harness.Loop):
+        def judge(self, spec):
+            reason = "exit 1" if (len(self.judge_calls) - 1) // 3 % 2 == 0 else "exit 2"
+            return RunResult(failure=reason, exit_code=1, model=MODEL)
+
+    _, _, outcome = run(tmp_path, adapter=Varied())
+
+    assert len(outcome.judge_failures) == 3
