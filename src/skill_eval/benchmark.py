@@ -81,8 +81,19 @@ def failed(run_dir: Path) -> bool:
     return bool(isinstance(timing, dict) and timing.get("failure"))
 
 
+def unjudged(run_dir: Path) -> bool:
+    """Whether this run completed and its judging did not.
+
+    Every case is judged, so a completed run with no verdict on disk is one whose
+    judging call failed. Scoring it on its mechanical assertions alone once published
+    a delta of -0.25 from an iteration in which every judging call had failed and no
+    criterion had been graded at all (#41).
+    """
+    return not failed(run_dir) and not (run_dir / workspace.JUDGE_GRADING).is_file()
+
+
 def collect_run(run_dir: Path) -> dict | None:
-    if failed(run_dir):
+    if failed(run_dir) or unjudged(run_dir):
         return None
     results = []
     for name in (workspace.GRADING, workspace.JUDGE_GRADING):
@@ -115,7 +126,7 @@ def _number(value: object) -> float | int | None:
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def _pair_up(declared: dict[str, list[Path]]) -> dict[str, dict] | None:
+def _pair_up(declared: dict[str, list[Path]]) -> tuple[dict[str, dict] | None, int]:
     """One case's runs, pooled per configuration, over the positions every arm can score.
 
     Runs are paired by position across the arms -- the first with-skill run against the
@@ -129,23 +140,33 @@ def _pair_up(declared: dict[str, list[Path]]) -> dict[str, dict] | None:
     A position is kept only when every arm can score it, which is what keeps the
     comparison symmetric. Dropping the pair from one arm alone would score that arm
     over fewer runs than the other, and refusing that is the whole job here.
+
+    Also returns how many positions were dropped because their runs completed and
+    their judging failed, so the report can say what the delta leaves out.
     """
     lengths = {len(paths) for paths in declared.values()}
     if len(lengths) != 1:
-        return None
+        return None, 0
+    positions = lengths.pop()
     collected = {
         config: [collect_run(path) for path in paths] for config, paths in declared.items()
     }
     kept = [
         index
-        for index in range(lengths.pop())
+        for index in range(positions)
         if all(runs[index] is not None for runs in collected.values())
     ]
+    dropped = sum(
+        1
+        for index in range(positions)
+        if not any(failed(paths[index]) for paths in declared.values())
+        and any(unjudged(paths[index]) for paths in declared.values())
+    )
     if not kept:
-        return None
+        return None, dropped
     return {
         config: _pool([runs[index] for index in kept]) for config, runs in collected.items()
-    }
+    }, dropped
 
 
 def _pool(collected: list[dict]) -> dict:
@@ -153,9 +174,8 @@ def _pool(collected: list[dict]) -> dict:
 
     Assertions are pooled rather than averaged over per-run rates, so each judgement
     weighs the same and the number says plainly how many it rests on. Runs of one case
-    do not always carry the same number of checks: a pair whose judging could not be
-    read is still scored on its mechanical assertions alone, and a mean over rates would
-    give that run the weight of a fully judged one.
+    do not always carry the same number of checks, and a mean over rates would give a
+    run with few of them the weight of one with many.
 
     Each run's own score is kept beside the pooled one because a mean hides the shape
     that matters. Measured on an A/A run, one baseline run of ``first-pack`` scored 0 of
@@ -170,8 +190,7 @@ def _pool(collected: list[dict]) -> dict:
     how many did. Checks sharing a text pool per occurrence, because two can earn the
     same one -- a needle searched in the transcript and again in the outputs -- and
     merging them would say a clause both held and did not, on a total above the run
-    count. A check's total can sit below the arm's run count, because a pair whose
-    judging could not be read carries its mechanical checks and not its criteria.
+    count.
 
     The occurrence index travels with each emitted row, so a reader matching checks
     across arms reads it rather than re-deriving it from the row order.
@@ -223,6 +242,7 @@ def stat_block(values: list[float]) -> dict | None:
 def aggregate(iteration_dir: Path) -> dict:
     scored: list[tuple[Path, str, dict, frozenset]] = []
     incomplete: list[str] = []
+    pairs_unjudged = 0
 
     numbered = workspace.case_dirs(iteration_dir)
     for case_dir in numbered:
@@ -232,7 +252,8 @@ def aggregate(iteration_dir: Path) -> dict:
             continue
         declared = case_runs(case_dir, manifest)
         on_disk = {path.name for path in workspace.existing_run_dirs(case_dir)}
-        runs = _pair_up(declared) if declared else None
+        runs, dropped = _pair_up(declared) if declared else (None, 0)
+        pairs_unjudged += dropped
         undeclared = on_disk - {path.name for paths in declared.values() for path in paths}
         if not declared or undeclared or runs is None:
             incomplete.append(case_dir.name)
@@ -277,6 +298,7 @@ def aggregate(iteration_dir: Path) -> dict:
         "cases": cases,
         "baseline": baseline,
         "cases_incomplete": incomplete,
+        "pairs_unjudged": pairs_unjudged,
     }
 
 
@@ -287,7 +309,7 @@ def _same_arms(scored: list[tuple]) -> tuple[list[tuple], list[str]]:
     difference the skill's effect is the failure this whole module exists to
     avoid, and a per-case completeness check does not catch it.
 
-    Which arms, not how many runs of them. A case that lost a pair to an unreadable
+    Which arms, not how many runs of them. A case that lost a pair to a failed
     judging is scored over fewer runs than its neighbours and still compares the same
     two arms to each other, so its rate belongs in the mean; the count it rests on is
     in the case block as ``runs``. Keeping the run count in this signature is what

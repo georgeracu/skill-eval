@@ -143,7 +143,9 @@ def test_a_degraded_case_still_gets_a_manifest_so_the_iteration_can_be_read(tmp_
     assert workspace.manifest_path(workspace.case_dir(outcome.iteration_dir, 1)).is_file()
 
 
-def test_a_judge_that_cannot_be_read_leaves_the_mechanical_grading_standing(tmp_path):
+def test_a_judge_that_cannot_be_read_leaves_no_delta_from_mechanical_grading(tmp_path):
+    """A delta from the mechanical assertions alone was published once while every
+    judging call had failed, and nothing said so (#41)."""
     class Mumbling(harness.Loop):
         def judge(self, spec):
             from skill_eval.adapters import RunResult
@@ -154,9 +156,11 @@ def test_a_judge_that_cannot_be_read_leaves_the_mechanical_grading_standing(tmp_
 
     assert len(outcome.judge_failures) == 3
     assert "did not return a verdict" in outcome.judge_failures[0]
-    assert outcome.benchmark["cases"]["release-note"]["with_skill"]["total"] == 3
-    assert outcome.benchmark["run_summary"]["delta"]["pass_rate"] > 0
+    assert outcome.benchmark["cases"] == {}
+    assert "delta" not in outcome.benchmark["run_summary"]
+    assert outcome.benchmark["pairs_unjudged"] == 3
     assert outcome.benchmark["provenance"]["judge_failures"]
+    assert "Delta" not in outcome.results_path.read_text(encoding="utf-8")
 
 
 def test_the_snapshot_baseline_stages_the_snapshot_under_the_skill_name(tmp_path):
