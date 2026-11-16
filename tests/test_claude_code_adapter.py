@@ -435,14 +435,17 @@ def test_a_run_that_never_answers_still_names_its_session(tmp_path):
     ("no_skill_call.jsonl", "spec-discovery", False),
     ("loaded_namespaced.jsonl", "spec-generator", False),
     ("calibration_names_the_skill.jsonl", "spec-discovery", False),
+    ("calibration_names_the_skill_second.jsonl", "spec-discovery", False),
+    ("calibration_names_the_bet.jsonl", "spec-discovery", True),
     ("calibration_unrelated.jsonl", "spec-discovery", False),
 ])
 def test_activation_is_read_from_a_captured_session(fixture, skill, expected):
     """Captured from real runs and reduced to what detection reads (#44).
 
-    The two calibration captures went through ``--session-id``. The one whose prompt
-    names the skill stopped on a user-level instruction before calling it, which is the
-    stop this check exists to make visible, so it reads False."""
+    The calibration captures went through ``--session-id``. Both runs whose prompt names
+    only the skill stopped on a user-level instruction before calling it, which is the
+    stop this check exists to make visible, so they read False. The prompt that also
+    satisfies that instruction loads the skill and reads True."""
     assert session_activated(SESSIONS / fixture, skill) is expected
 
 
