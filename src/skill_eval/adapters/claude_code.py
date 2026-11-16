@@ -418,7 +418,10 @@ def session_activated(path: Path, skill_name: str) -> bool | None:
                 target = (block.get("input") or {}).get("file_path")
                 if isinstance(target, str) and Path(target).parts[-5:] == (*staged, "SKILL.md"):
                     reads.add(block.get("id"))
-            elif kind == "tool_result" and block.get("tool_use_id") in reads:
-                if not block.get("is_error"):
-                    return True
+            elif (
+                kind == "tool_result"
+                and block.get("tool_use_id") in reads
+                and not block.get("is_error")
+            ):
+                return True
     return None if staged is None else False
