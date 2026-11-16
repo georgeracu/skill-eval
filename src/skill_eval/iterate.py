@@ -58,6 +58,35 @@ class IterateError(SkillEvalError):
     """The iteration cannot start on the terms it was asked for."""
 
 
+class JudgeOutage(IterateError):
+    """Judging failed the same transient way for several pairs in a row."""
+
+
+ABORT_AFTER = 3
+
+
+@dataclass
+class FailureStreak:
+    """Consecutive pairs, across cases, whose judging failed the same transient way
+    after its retries. Held by ``run_iteration`` rather than per case, so an iteration
+    of one pair a case can still reach the limit (#42)."""
+
+    reason: str | None = None
+    count: int = 0
+
+    def record(self, failure: str | None) -> None:
+        if not judge.transient(failure):
+            self.reason, self.count = None, 0
+            return
+        self.count = self.count + 1 if failure == self.reason else 1
+        self.reason = failure
+        if self.count >= ABORT_AFTER:
+            raise JudgeOutage(
+                f"judging failed {self.count} pairs in a row with {failure!r} after "
+                f"{judge.RETRIES} retries each; stopping rather than failing every pair left"
+            )
+
+
 @dataclass(frozen=True)
 class Outcome:
     iteration_dir: Path
@@ -395,6 +424,7 @@ def run_iteration(
 
     judge_failures, skipped = [], []
     cases_total = len(pack["evals"])
+    streak = FailureStreak()
     try:
         for case_index, case in enumerate(pack["evals"], start=1):
             slug = case_slug(case)
@@ -431,6 +461,7 @@ def run_iteration(
                 cases_total=cases_total,
                 parallel=parallel,
                 settings=settings,
+                streak=streak,
             )
     except SkillEvalError as exc:
         # The state is on disk by now, so the same iteration can be finished rather
@@ -503,6 +534,7 @@ def _run_case(
     cases_total: int = 1,
     parallel: int = 1,
     settings: Path | None = None,
+    streak: FailureStreak | None = None,
 ) -> list[str]:
     """Run both arms of one case, grade and judge them, and write its manifest.
 
@@ -598,6 +630,8 @@ def _run_case(
         progress(
             f"{where}: judged pair {sequence}/{len(pairs)} {'ok' if judgement.ok else 'failed'}"
         )
+        if streak is not None:
+            streak.record(judgement.failure)
         if judgement.ok:
             judge.write(judgement, case, run_dirs)
         else:

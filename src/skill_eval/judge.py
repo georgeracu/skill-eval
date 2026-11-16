@@ -18,8 +18,10 @@ would not be evenly spread.
 """
 
 import json
+import random
 import re
 import secrets
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from random import Random
@@ -30,6 +32,23 @@ from .runner import compose_prompt as task_as_sent
 
 LABELS = ("A", "B")
 JUDGE_GRADING = workspace.JUDGE_GRADING
+
+TRANSIENT = ("exit ", "timed out after ", "runtime error: ")
+RETRIES = 2
+BACKOFF_SECONDS = 5.0
+sleep = time.sleep
+
+
+def transient(failure: str | None) -> bool:
+    """Whether a judging call failed the way an outage fails it, which a later call may
+    not. An unreadable reply is not one of these: it stays with the re-ask on
+    ``NoVerdict``."""
+    return failure is not None and failure.startswith(TRANSIENT)
+
+
+def _backoff(attempt: int) -> float:
+    # Jittered so that parallel iterations hit by the same outage do not retry in step.
+    return BACKOFF_SECONDS * 2**attempt * (1 + random.random())
 
 
 def record_name(sequence: int) -> str:
@@ -392,19 +411,28 @@ def _judge_attempt(
     """One judging call, recorded and turned into a ``Judgement`` -- except an
     unreadable reply on the call that gets a second try, and an ``AdapterError``,
     which are both raised instead of recorded so the caller can act on them before
-    anything is written down."""
-    try:
-        result = _spawn(adapter, case, attempts, model, timeout_seconds)
-    except AdapterError:
-        # The judge runtime itself cannot be reached, and every remaining pair would
-        # fail the identical way -- mirrors runner.execute letting the same error
-        # escape on the run side (#15) instead of grinding out one judge_failure per
-        # pair for a harness that is not coming back.
-        raise
-    except Exception as exc:
-        failure = f"adapter: {_reason(exc)}"
-        _record(record_path, calls, failure)
-        return Judgement(order, {}, failure=failure)
+    anything is written down.
+
+    A transient failure is retried up to ``RETRIES`` times with a jittered backoff
+    (#42), and every attempt is recorded. The re-ask on ``NoVerdict`` calls this again,
+    so one pair can take up to twice ``RETRIES + 1`` calls."""
+    for attempt in range(RETRIES + 1):
+        try:
+            result = _spawn(adapter, case, attempts, model, timeout_seconds)
+        except AdapterError:
+            # The judge runtime itself cannot be reached, and every remaining pair would
+            # fail the identical way -- mirrors runner.execute letting the same error
+            # escape on the run side (#15) instead of grinding out one judge_failure per
+            # pair for a harness that is not coming back.
+            raise
+        except Exception as exc:
+            failure = f"adapter: {_reason(exc)}"
+            _record(record_path, calls, failure)
+            return Judgement(order, {}, failure=failure)
+        if result.ok or not transient(result.failure) or attempt == RETRIES:
+            break
+        calls.append(_call(result, result.failure))
+        sleep(_backoff(attempt))
 
     if not result.ok:
         calls.append(_call(result, result.failure))

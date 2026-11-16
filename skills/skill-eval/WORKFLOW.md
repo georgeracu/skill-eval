@@ -142,6 +142,12 @@ after it would fail identically, and the harness stops rather than grinding thro
 rest to publish a benchmark of nothing (#15, #31). What you get instead is an
 `error: ...` line on stderr, exit code 2, and no JSON on stdout at all.
 
+A judging call that fails with `exit N`, `timed out after ...` or `runtime error: ...` is
+retried twice with a jittered backoff; an unreadable reply is not, and keeps its single
+re-ask. When three pairs in a row, across cases, still fail with the same such reason after
+their retries, the call aborts with exit 2 and publishes nothing, since an outage would fail
+every pair left (#42).
+
 When runs failed, judging failed or the call aborted after the iteration started, stderr
 ends with `resume with: skill-eval iterate ... --iteration N`, and `iteration-N.md` carries
 the same command under its provenance table. Run that command to finish the iteration

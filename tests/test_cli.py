@@ -447,3 +447,22 @@ def test_an_abort_after_the_state_is_written_names_the_resume_command(
     assert "error: claude is not on PATH" in err
     assert "resume with: skill-eval iterate" in err
     assert "--iteration 1\n" in err
+
+
+def test_a_judge_outage_exits_2_with_the_resume_command(tmp_path, monkeypatch, capsys):
+    import harness
+    from skill_eval.adapters import RunResult
+
+    class JudgeDown(harness.Loop):
+        def judge(self, spec):
+            return RunResult(failure="exit 1", exit_code=1, model=spec.model)
+
+    skill = harness.make_skill(tmp_path)
+    monkeypatch.setattr("skill_eval.adapters.get", lambda name, **kw: JudgeDown())
+
+    assert cli.main(["iterate", "--skill", str(skill), "--model", "m"]) == 2
+    captured = capsys.readouterr()
+
+    assert "error: judging failed 3 pairs in a row with 'exit 1'" in captured.err
+    assert "--iteration 1\n" in captured.err
+    assert captured.out == ""
