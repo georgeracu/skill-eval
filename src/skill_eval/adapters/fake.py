@@ -12,6 +12,7 @@ the sandbox -- rather than because the fake was told which arm it was serving,
 which it never is.
 """
 
+import uuid
 from dataclasses import dataclass, field
 
 from . import Check, Health, RunResult, RunSpec, refuse_settings
@@ -29,6 +30,9 @@ class Canned:
     output_tokens: int = 200
     files: dict[str, str] = field(default_factory=dict)
     """Written under the sandbox's outputs/, so expected_files can be exercised."""
+    activates: bool | None = None
+    """Whether the run loads the skill, which it can only do when one was staged.
+    None leaves activation unknown, as a runtime with no session record does."""
 
 
 class FakeAdapter:
@@ -39,6 +43,7 @@ class FakeAdapter:
     def __init__(self, responses: dict[str, Canned] | None = None):
         self.responses = dict(responses or {})
         self.calls: list[RunSpec] = []
+        self.sessions: dict[str, bool | None] = {}
 
     def version(self) -> str:
         return "fake"
@@ -66,6 +71,10 @@ class FakeAdapter:
                 model_canonical=spec.model,
             )
 
+        session_id = str(uuid.uuid4())
+        self.sessions[session_id] = (
+            None if canned.activates is None else canned.activates and spec.skill_dir is not None
+        )
         text = canned.text.replace(SKILL_PLACEHOLDER, _staged_skill(spec))
         for relative, content in canned.files.items():
             target = spec.cwd / "outputs" / relative
@@ -87,8 +96,12 @@ class FakeAdapter:
             permission_denials=denials,
             exit_code=1 if canned.mode == "fail" else 0,
             failure=failure,
+            session_id=session_id,
             raw={"adapter": self.name, "mode": canned.mode},
         )
+
+    def activated(self, session_id: str, skill_name: str) -> bool | None:
+        return self.sessions.get(session_id)
 
 
 def _staged_skill(spec: RunSpec) -> str:

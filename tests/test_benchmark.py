@@ -563,3 +563,59 @@ def test_checks_sharing_a_text_pool_per_occurrence(iteration):
         {"text": "Output includes: foo", "occurrence": 0, "passed": 1, "total": 1},
         {"text": "Output includes: foo", "occurrence": 1, "passed": 0, "total": 1},
     ]
+
+
+def activate(case_dir, values):
+    """Record ``skill_activated`` per run, as ``iterate`` does after the manifest."""
+    for run_name, value in values.items():
+        path = case_dir / run_name / "timing.json"
+        timing = json.loads(path.read_text()) if path.exists() else {}
+        timing["skill_activated"] = value
+        path.write_text(json.dumps(timing), encoding="utf-8")
+
+
+def two_runs_an_arm(iteration):
+    case_dir = iteration / "eval-1"
+    for run_name in ("run-1", "run-2", "run-3", "run-4"):
+        write_run(case_dir, run_name, 1, 0, duration_ms=1000, tokens=100, judge=True)
+    write_manifest(case_dir, "loading", {
+        "run-1": "with_skill", "run-2": "without_skill",
+        "run-3": "with_skill", "run-4": "without_skill",
+    })
+    return case_dir
+
+
+def test_activation_is_counted_per_arm_per_case(iteration):
+    case_dir = two_runs_an_arm(iteration)
+    activate(case_dir, {"run-1": False, "run-2": False, "run-3": True, "run-4": False})
+
+    result = benchmark.aggregate(iteration)
+
+    assert result["activation"] == {"eval-1": {
+        "with_skill": [False, True], "without_skill": [False, False],
+    }}
+    assert "loading" in result["cases"]
+    assert result["cases_inconclusive"] == []
+
+
+def test_a_case_whose_with_skill_runs_never_loaded_the_skill_is_excluded(iteration):
+    """Its baseline was measured against itself, so its delta says nothing (#44)."""
+    case_dir = two_runs_an_arm(iteration)
+    activate(case_dir, {"run-1": False, "run-2": False, "run-3": False, "run-4": False})
+
+    result = benchmark.aggregate(iteration)
+
+    assert result["cases_inconclusive"] == ["eval-1"]
+    assert result["cases_incomplete"] == ["eval-1"]
+    assert result["cases"] == {}
+    assert "delta" not in result["run_summary"]
+
+
+def test_an_unknown_activation_never_excludes_a_case(iteration):
+    case_dir = two_runs_an_arm(iteration)
+    activate(case_dir, {"run-1": False, "run-2": False, "run-3": None, "run-4": False})
+
+    result = benchmark.aggregate(iteration)
+
+    assert result["cases_inconclusive"] == []
+    assert "loading" in result["cases"]

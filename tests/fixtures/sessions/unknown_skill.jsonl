@@ -1,0 +1,3 @@
+{"type": "user", "cwd": "/tmp/real/skill-eval-0q0sdhgn/sandbox", "message": {"role": "user", "content": [{"type": "text", "text": "[text removed]"}]}}
+{"type": "assistant", "cwd": "/tmp/real/skill-eval-0q0sdhgn/sandbox", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_01XsPqtX6L8roT3iupcrxxSz", "name": "Skill", "input": {"skill": "sdd:spec-discovery"}}]}}
+{"type": "user", "cwd": "/tmp/real/skill-eval-0q0sdhgn/sandbox", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_01XsPqtX6L8roT3iupcrxxSz", "content": "<tool_use_error>Unknown skill: sdd:spec-discovery</tool_use_error>", "is_error": true}]}}

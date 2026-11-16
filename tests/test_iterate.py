@@ -2,6 +2,7 @@
 
 import json
 import shutil
+from dataclasses import replace
 
 import pytest
 
@@ -1013,3 +1014,43 @@ def test_failures_with_different_reasons_do_not_abort(tmp_path):
     _, _, outcome = run(tmp_path, adapter=Varied())
 
     assert len(outcome.judge_failures) == 3
+
+
+def activating(value):
+    return harness.Loop({
+        prompt: replace(reply, activates=value) for prompt, reply in harness.canned().items()
+    })
+
+
+def test_every_run_records_whether_it_loaded_the_skill(tmp_path):
+    _, _, outcome = run(tmp_path, adapter=activating(True))
+
+    activation = outcome.benchmark["activation"]
+    assert len(activation) == len(harness.CASES)
+    assert all(
+        case == {"with_skill": [True], "without_skill": [False]} for case in activation.values()
+    )
+    for timing in outcome.iteration_dir.rglob(workspace.TIMING):
+        assert isinstance(json.loads(timing.read_text())["skill_activated"], bool)
+
+
+def test_cases_whose_skill_never_loaded_publish_no_delta(tmp_path):
+    _, _, outcome = run(tmp_path, adapter=activating(False))
+
+    assert len(outcome.benchmark["cases_inconclusive"]) == len(harness.CASES)
+    assert outcome.benchmark["cases"] == {}
+    assert "delta" not in outcome.benchmark["run_summary"]
+    text = outcome.results_path.read_text(encoding="utf-8")
+    assert "## Skill activation" in text
+    assert "no with-skill run loaded the skill" in text
+
+
+def test_a_runtime_with_no_session_record_reads_unknown_and_excludes_nothing(tmp_path):
+    _, _, outcome = run(tmp_path)
+
+    assert outcome.benchmark["cases_inconclusive"] == []
+    assert all(
+        values == [None]
+        for case in outcome.benchmark["activation"].values()
+        for values in case.values()
+    )

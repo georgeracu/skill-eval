@@ -1,0 +1,7 @@
+{"type": "user", "cwd": "/tmp/real/skill-eval-_06qxkgo/sandbox", "message": {"role": "user", "content": [{"type": "text", "text": "[text removed]"}]}}
+{"type": "assistant", "cwd": "/tmp/real/skill-eval-_06qxkgo/sandbox", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_011eSGExASCHGpnU1Hwzv6Wj", "name": "Bash", "input": {}}]}}
+{"type": "user", "cwd": "/tmp/real/skill-eval-_06qxkgo/sandbox", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_011eSGExASCHGpnU1Hwzv6Wj", "content": "[result removed]"}]}}
+{"type": "assistant", "cwd": "/tmp/real/skill-eval-_06qxkgo/sandbox", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_01PxkKqEzzqLYzStK3zTZsDy", "name": "Bash", "input": {}}]}}
+{"type": "user", "cwd": "/tmp/real/skill-eval-_06qxkgo/sandbox", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_01PxkKqEzzqLYzStK3zTZsDy", "content": "[result removed]", "is_error": true}]}}
+{"type": "assistant", "cwd": "/tmp/real/skill-eval-_06qxkgo/sandbox", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_01AP4aXM51uqD5tFbfWw6eFj", "name": "Bash", "input": {}}]}}
+{"type": "user", "cwd": "/tmp/real/skill-eval-_06qxkgo/sandbox", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_01AP4aXM51uqD5tFbfWw6eFj", "content": "[result removed]", "is_error": true}]}}

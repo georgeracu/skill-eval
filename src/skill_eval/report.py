@@ -63,6 +63,7 @@ def render(benchmark: dict, iteration_name: str) -> str:
     lines += _summary(benchmark)
     lines += _regressions(benchmark)
     lines += _per_case(benchmark)
+    lines += _activation(benchmark.get("activation"))
     lines += _per_check(benchmark)
     lines += _incomplete(benchmark)
     return "\n".join(lines)
@@ -479,13 +480,39 @@ def _per_check(benchmark: dict) -> list[str]:
     return lines + [""]
 
 
+def _activation(activation: object) -> list[str]:
+    """How many runs of each arm loaded the skill, so a with-skill arm that mostly
+    never loaded it is read before its delta is believed."""
+    if not isinstance(activation, dict) or not activation:
+        return []
+    lines = ["## Skill activation", "", "| Case | Configuration | Loaded | Not loaded | Unknown |",
+             "| --- | --- | --- | --- | --- |"]
+    for case_name, configs in activation.items():
+        for config in _ordered_configs(configs):
+            values = configs[config]
+            lines.append(
+                f"| {case_name} | {config} | {sum(v is True for v in values)} "
+                f"| {sum(v is False for v in values)} | {sum(v is None for v in values)} |"
+            )
+    return lines + [""]
+
+
 def _incomplete(benchmark: dict) -> list[str]:
     incomplete = benchmark.get("cases_incomplete") or []
     if not incomplete:
         return []
-    return ["## Excluded from the aggregate", "",
-            "These cases did not complete and are not counted above:", ""] + [
-        f"- `{name}`" for name in incomplete] + [""]
+    inconclusive = set(benchmark.get("cases_inconclusive") or [])
+    intro = (
+        "These cases did not complete, or no with-skill run loaded the skill, "
+        "and are not counted above:"
+        if inconclusive
+        else "These cases did not complete and are not counted above:"
+    )
+    return ["## Excluded from the aggregate", "", intro, ""] + [
+        f"- `{name}`: no with-skill run loaded the skill." if name in inconclusive
+        else f"- `{name}`"
+        for name in incomplete
+    ] + [""]
 
 
 def _cell(value) -> str:

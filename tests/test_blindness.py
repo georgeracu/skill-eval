@@ -7,6 +7,7 @@ early, the judge's ordering quietly becoming a function of the arm assignment.
 
 import json
 from collections import Counter
+from dataclasses import replace
 
 import harness
 from skill_eval import iterate, judge, runner, workspace
@@ -236,3 +237,32 @@ def test_the_manifest_still_waits_when_each_arm_runs_more_than_once(tmp_path):
     finished = [call["manifests"] for call in adapter.seen]
     assert finished == [[]] * 9 + [["eval-1"]] * 9 + [["eval-1", "eval-2"]] * 9
 
+
+
+def test_no_run_directory_differs_by_arm_before_the_manifest(tmp_path, monkeypatch):
+    """Whether a run loaded the skill differs by arm almost by definition, so it is
+    read after the manifest; before it, each arm leaves the same files and the same
+    timing fields (#44)."""
+    seen = []
+    write_manifest = workspace.write_manifest
+
+    def before_the_manifest(case_dir, slug, arms):
+        for run_name, config in arms.items():
+            run_dir = case_dir / run_name
+            files = sorted(path.relative_to(run_dir).as_posix() for path in run_dir.rglob("*"))
+            timing = json.loads((run_dir / workspace.TIMING).read_text(encoding="utf-8"))
+            seen.append((config, slug, tuple(files), tuple(sorted(timing))))
+        return write_manifest(case_dir, slug, arms)
+
+    monkeypatch.setattr(workspace, "write_manifest", before_the_manifest)
+    adapter = harness.Loop({
+        prompt: replace(reply, activates=True) for prompt, reply in harness.canned().items()
+    })
+    iteration(tmp_path, adapter=adapter)
+
+    by_arm = {}
+    for config, slug, files, fields in seen:
+        by_arm.setdefault(config, set()).add((slug, files, fields))
+    assert set(by_arm) == {"with_skill", "without_skill"}
+    assert by_arm["with_skill"] == by_arm["without_skill"]
+    assert all("skill_activated" not in fields for *_, fields in seen)

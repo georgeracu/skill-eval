@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows
   is retried twice with a jittered backoff. Three pairs in a row, across cases, that still
   fail with the same such reason abort the iteration with exit 2 and the resume command,
   and nothing is published (#42).
+- Every run records `skill_activated` in `timing.json`: whether its Claude Code session
+  loaded the staged skill, or `null` when no session could be read. The value is written
+  after the case's manifest. A case whose with-skill runs all read false is inconclusive
+  and leaves `run_summary` and the delta through `cases_incomplete`, and is named in the new
+  `cases_inconclusive`. `iteration-N.md` shows activation per arm per case (#44).
 
 ### Changed
 

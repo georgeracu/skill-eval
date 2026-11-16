@@ -1,0 +1,3 @@
+{"type": "user", "cwd": "/tmp/real/skill-eval-9yf690p4/sandbox", "message": {"role": "user", "content": [{"type": "text", "text": "[text removed]"}]}}
+{"type": "assistant", "cwd": "/tmp/real/skill-eval-9yf690p4/sandbox", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_011pEZah7GANJLrYfFKF3US1", "name": "Bash", "input": {}}]}}
+{"type": "user", "cwd": "/tmp/real/skill-eval-9yf690p4/sandbox", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_011pEZah7GANJLrYfFKF3US1", "content": "[result removed]", "is_error": true}]}}

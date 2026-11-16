@@ -29,7 +29,10 @@ so it needs an API key in the environment. That is a trade the operator makes:
 
 import json
 import os
+import re
 import subprocess
+import uuid
+from dataclasses import replace
 from pathlib import Path
 
 from .. import workspace
@@ -43,6 +46,8 @@ BINARY = "claude"
 PERMISSION_MODE = "acceptEdits"
 OUTPUT_FORMAT = "json"
 MANIFEST = Path(".claude-plugin") / "plugin.json"
+SESSIONS = Path(".claude") / "projects"
+BASE_DIRECTORY = re.compile(r"Base directory for this skill: (\S+)")
 
 ENV_NAMES = (
     "USER",
@@ -111,7 +116,7 @@ class ClaudeCodeAdapter:
     def version(self) -> str | None:
         return read_version(self.binary, ENV_NAMES)
 
-    def argv(self, spec: RunSpec) -> list[str]:
+    def argv(self, spec: RunSpec, session_id: str | None = None) -> list[str]:
         argv = [
             self.binary,
             "-p",
@@ -125,6 +130,8 @@ class ClaudeCodeAdapter:
         ]
         if self.bare:
             argv.append("--bare")
+        if session_id is not None:
+            argv += ["--session-id", session_id]
         if spec.skill_root is not None:
             argv += ["--plugin-dir", str(spec.skill_root)]
         if spec.settings is not None:
@@ -136,9 +143,10 @@ class ClaudeCodeAdapter:
     def run(self, spec: RunSpec) -> RunResult:
         if spec.skill_root is not None:
             _write_plugin_manifest(spec)
+        session_id = str(uuid.uuid4())
         try:
             completed = subprocess.run(
-                self.argv(spec),
+                self.argv(spec, session_id),
                 cwd=spec.cwd,
                 env=allowlisted_env(ENV_NAMES),
                 stdin=subprocess.DEVNULL,
@@ -152,6 +160,7 @@ class ClaudeCodeAdapter:
                 diagnostics=_text(expired.stdout),
                 stderr=_text(expired.stderr),
                 failure=f"timed out after {spec.timeout_seconds:g}s",
+                session_id=session_id,
             )
         except FileNotFoundError as exc:
             raise AdapterError(f"{self.binary} is not on PATH; run skill-eval doctor") from exc
@@ -168,8 +177,16 @@ class ClaudeCodeAdapter:
                 stderr=completed.stderr,
                 exit_code=completed.returncode,
                 failure=reason,
+                session_id=session_id,
             )
-        return self.parse(payload, completed.returncode, stderr=completed.stderr)
+        result = self.parse(payload, completed.returncode, stderr=completed.stderr)
+        return replace(result, session_id=session_id)
+
+    def activated(self, session_id: str, skill_name: str) -> bool | None:
+        """Whether the run loaded the staged skill, or None when its session is not on
+        disk. The runtime saves each session under ``HOME``, which the run inherits."""
+        found = list((Path.home() / SESSIONS).glob(f"*/{session_id}.jsonl"))
+        return session_activated(found[0], skill_name) if len(found) == 1 else None
 
     @classmethod
     def parse(cls, payload: dict, exit_code: int = 0, stderr: str = "") -> RunResult:
@@ -350,3 +367,61 @@ def _write_plugin_manifest(spec: RunSpec) -> Path:
         encoding="utf-8",
     )
     return path
+
+
+def session_activated(path: Path, skill_name: str) -> bool | None:
+    """Whether a session loaded the skill staged as ``skill_name``.
+
+    True for a skill load whose base directory is the staged copy, or a successful
+    Read of its ``SKILL.md``. A call by any other name that resolved to the staged
+    copy counts, and one that failed or loaded something else does not. The staged
+    path is derived from the session's own working directory, so a run with nothing
+    staged is checked against the path it would have had and reads False.
+
+    The base directory is read only from the runtime's own meta messages, so a model
+    that writes the path in its reply does not count as having loaded the skill.
+
+    Paths are compared from the sandbox's own temporary directory down, whose name is
+    unique to the run. Resolving them instead would depend on the host: on macOS the
+    session records the working directory through the symlink's target and the skill
+    through the symlink, so the two paths start differently.
+    """
+    staged = None
+    reads = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if staged is None and isinstance(event.get("cwd"), str):
+            root = Path(event["cwd"]).parent.name
+            staged = (root, workspace.BUNDLE_ROOT, workspace.BUNDLE_COLLECTION, skill_name)
+        if staged is None:
+            continue
+        message = event.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        for block in content if isinstance(content, list) else ():
+            if not isinstance(block, dict):
+                continue
+            kind = block.get("type")
+            if kind == "text" and event.get("type") == "user" and event.get("isMeta"):
+                text = block.get("text")
+                if isinstance(text, str) and any(
+                    Path(found).parts[-4:] == staged for found in BASE_DIRECTORY.findall(text)
+                ):
+                    return True
+            elif kind == "tool_use" and block.get("name") == "Read":
+                target = (block.get("input") or {}).get("file_path")
+                if isinstance(target, str) and Path(target).parts[-5:] == (*staged, "SKILL.md"):
+                    reads.add(block.get("id"))
+            elif (
+                kind == "tool_result"
+                and block.get("tool_use_id") in reads
+                and not block.get("is_error")
+            ):
+                return True
+    return None if staged is None else False

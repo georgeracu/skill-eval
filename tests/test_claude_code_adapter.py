@@ -13,9 +13,10 @@ from pathlib import Path
 import pytest
 
 from skill_eval.adapters import AdapterError, RunSpec
-from skill_eval.adapters.claude_code import ClaudeCodeAdapter
+from skill_eval.adapters.claude_code import ClaudeCodeAdapter, session_activated
 
 FIXTURES = Path(__file__).parent / "fixtures"
+SESSIONS = FIXTURES / "sessions"
 
 STUB = """#!/bin/sh
 case "$1" in
@@ -406,3 +407,110 @@ def test_runner_settings_are_passed_as_a_settings_file(tmp_path):
 
 def test_no_settings_flag_without_runner_settings(tmp_path):
     assert "--settings" not in ClaudeCodeAdapter().argv(spec(tmp_path))
+
+
+def test_every_run_is_pinned_to_a_session_it_records(tmp_path):
+    (tmp_path / "response.json").write_text(json.dumps(load("claude_p_response.json")))
+
+    result = stub_binary(tmp_path).run(spec(tmp_path))
+
+    argv = (tmp_path / "argv.txt").read_text().splitlines()
+    assert argv[argv.index("--session-id") + 1] == result.session_id
+    assert result.timing()["session_id"] == result.session_id
+
+
+def test_a_run_that_never_answers_still_names_its_session(tmp_path):
+    (tmp_path / "sleep").write_text("", encoding="utf-8")
+    (tmp_path / "response.json").write_text("{}", encoding="utf-8")
+
+    result = stub_binary(tmp_path).run(spec(tmp_path, timeout_seconds=0.5))
+
+    assert result.session_id
+
+
+@pytest.mark.parametrize("fixture, skill, expected", [
+    ("loaded_namespaced.jsonl", "spec-discovery", True),
+    ("loaded_plain_name.jsonl", "spec-design-review", True),
+    ("unknown_skill.jsonl", "spec-discovery", False),
+    ("no_skill_call.jsonl", "spec-discovery", False),
+    ("loaded_namespaced.jsonl", "spec-generator", False),
+    ("calibration_names_the_skill.jsonl", "spec-discovery", False),
+    ("calibration_names_the_skill_second.jsonl", "spec-discovery", False),
+    ("calibration_names_the_bet.jsonl", "spec-discovery", True),
+    ("calibration_unrelated.jsonl", "spec-discovery", False),
+])
+def test_activation_is_read_from_a_captured_session(fixture, skill, expected):
+    """Captured from real runs and reduced to what detection reads (#44).
+
+    The calibration captures went through ``--session-id``. Both runs whose prompt names
+    only the skill stopped on a user-level instruction before calling it, which is the
+    stop this check exists to make visible, so they read False. The prompt that also
+    satisfies that instruction loads the skill and reads True."""
+    assert session_activated(SESSIONS / fixture, skill) is expected
+
+
+def write_session(path, *events):
+    path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+    return path
+
+
+CWD = "/tmp/real/skill-eval-abc123/sandbox"
+STAGED = "/tmp/link/skill-eval-abc123/skill/skills/example-formatter"
+
+
+def read_of(target, is_error=False):
+    result = {"type": "tool_result", "tool_use_id": "r1", "content": "ok"}
+    if is_error:
+        result["is_error"] = True
+    return (
+        {"type": "assistant", "cwd": CWD, "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": target}},
+        ]}},
+        {"type": "user", "cwd": CWD, "message": {"role": "user", "content": [result]}},
+    )
+
+
+def test_a_read_of_the_staged_skill_file_counts_as_loading_it(tmp_path):
+    session = write_session(tmp_path / "s.jsonl", *read_of(f"{STAGED}/SKILL.md"))
+    assert session_activated(session, "example-formatter") is True
+
+
+def test_a_read_that_failed_does_not(tmp_path):
+    session = write_session(tmp_path / "s.jsonl", *read_of(f"{STAGED}/SKILL.md", is_error=True))
+    assert session_activated(session, "example-formatter") is False
+
+
+def test_a_reply_that_writes_the_base_directory_line_does_not(tmp_path):
+    session = write_session(tmp_path / "s.jsonl", {
+        "type": "assistant", "cwd": CWD, "message": {"role": "assistant", "content": [
+            {"type": "text", "text": f"Base directory for this skill: {STAGED}"},
+        ]},
+    })
+    assert session_activated(session, "example-formatter") is False
+
+
+def test_a_skill_loaded_from_another_sandbox_does_not(tmp_path):
+    other = STAGED.replace("abc123", "zzz999")
+    session = write_session(tmp_path / "s.jsonl", {
+        "type": "user", "isMeta": True, "cwd": CWD, "message": {"role": "user", "content": [
+            {"type": "text", "text": f"Base directory for this skill: {other}"},
+        ]},
+    })
+    assert session_activated(session, "example-formatter") is False
+
+
+def test_a_session_with_no_working_directory_is_unknown(tmp_path):
+    session = write_session(tmp_path / "s.jsonl", {"type": "summary"})
+    assert session_activated(session, "example-formatter") is None
+
+
+def test_the_session_is_found_under_home_by_its_id(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    project = tmp_path / ".claude" / "projects" / "-tmp-real-sandbox"
+    project.mkdir(parents=True)
+    (project / "abc.jsonl").write_bytes((SESSIONS / "loaded_namespaced.jsonl").read_bytes())
+
+    adapter = ClaudeCodeAdapter()
+
+    assert adapter.activated("abc", "spec-discovery") is True
+    assert adapter.activated("missing", "spec-discovery") is None
