@@ -216,7 +216,9 @@ is the previous limit read forwards — a `permissions.allow` entry in the opera
 settings reaches both arms, and neither `preflight` nor `doctor` reads those files to
 tell you which it is. Under `pi` there is no settings file to lean on: pi has no
 permission model, so every run instead passes `--exclude-tools bash` explicitly, the
-only flag pi offers that denies a tool outright. Either way, cases have to end in
+only flag pi offers that denies a tool outright, and adds pi's read-only `grep`, `find`
+and `ls` tools with `--tools +grep,+find,+ls`, since without them a run can open a file
+only at a path it already knows. Either way, cases have to end in
 something a run can produce with the tools it turns out to have, which is why
 `skill-eval`'s own first case asks for an eval pack to be drafted rather than for an
 iteration to be run.
@@ -241,7 +243,8 @@ and 18/18 against 10/18.
 it stages the skill by naming it in the treated arm's prompt, since pi's own `--skill`
 flag was measured adding nothing, and it runs with pi's context files, extensions, prompt
 templates and skill discovery all switched off, plus `--exclude-tools bash` to deny the
-shell outright. Its isolation of ambient context is stricter than `claude_code` manages
+shell outright and `--tools +grep,+find,+ls` so a run can list and search a directory.
+Its isolation of ambient context is stricter than `claude_code` manages
 without an API key, but that claim is narrower than it sounds: pi has no permission model
 at all, so unlike `claude_code`'s sandbox, nothing bounds what its `write` and `edit`
 tools can reach beyond the working directory a run was given. What it has not done is
