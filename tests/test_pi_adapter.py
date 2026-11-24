@@ -9,7 +9,7 @@ import json
 import pytest
 
 from skill_eval.adapters import AdapterError, RunResult, RunSpec, get
-from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, PiAdapter
+from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, LIST_TOOLS, PiAdapter
 
 STUB = """#!/bin/sh
 case "$1" in
@@ -192,6 +192,19 @@ def test_every_run_is_denied_the_shell(tmp_path):
     <skill>-workspace/ and the manifest.json that names which run holds which arm."""
     argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
 
+    for token in DENY_SHELL:
+        assert token in argv
+
+
+def test_every_run_can_list_and_search_without_a_shell(tmp_path):
+    """Measured on pi 1.5.2: with bash denied and only pi's default tools left, a run
+    that had to map an unseen codebase could open a file only at a path it guessed.
+    The + form adds to the defaults, so read, edit and write stay and bash stays
+    excluded."""
+    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+
+    tools = argv[argv.index(LIST_TOOLS[0]) + 1]
+    assert set(tools.split(",")) == {"+grep", "+find", "+ls"}
     for token in DENY_SHELL:
         assert token in argv
 

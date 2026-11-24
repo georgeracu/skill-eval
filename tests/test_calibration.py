@@ -13,7 +13,8 @@ someone runs deliberately:
 
 Each arm runs each case three times, so the command spends thirty-six runs and eighteen
 judging calls. ``SKILL_EVAL_CALIBRATION_RUNS`` lowers that, and lowering it below three
-makes the twin unreadable rather than merely noisy.
+makes the twin unreadable rather than merely noisy. One more run, with no judge, checks
+that the runtime can find a file in a directory it was not told about.
 
 The model is named rather than inherited for the reason ``iterate --model`` is
 required, and it is a choice rather than a formality: a model that declines to load a
@@ -27,6 +28,7 @@ handed a deliberately emptied skill.
 
 import json
 import os
+import secrets
 import shutil
 from pathlib import Path
 
@@ -266,14 +268,44 @@ def test_the_pair_is_a_pair(guard):
     guard()
 
 
+FIND_PROMPT = (
+    "There is one Markdown file somewhere under the current directory. "
+    "Find it and reply with only the word written in it."
+)
+
+
+@pytest.mark.calibration
+def test_a_run_can_find_a_file_it_was_not_told_about(tmp_path):
+    """The fixture pair never needs this: its cases name every file they use. A skill
+    that maps an unseen codebase does, and a runtime without a way to list a directory
+    scores it flat in both arms -- measured on pi 1.5.2 with ``bash`` denied and no
+    list tools, where a run spent 97 turns guessing paths. The path and the word are
+    random, so a run that passes listed or searched the tree and read the file."""
+    model = _model()
+    word = secrets.token_hex(4)
+    hidden = tmp_path / secrets.token_hex(3) / secrets.token_hex(3) / f"{secrets.token_hex(3)}.md"
+    hidden.parent.mkdir(parents=True)
+    hidden.write_text(f"{word}\n", encoding="utf-8")
+
+    result = _adapter().run(
+        adapters.RunSpec(
+            prompt=FIND_PROMPT,
+            cwd=tmp_path,
+            model=model,
+            timeout_seconds=_timeout(),
+        )
+    )
+
+    assert not result.failure, f"the discovery run did not finish: {result.failure}"
+    assert word in result.text, (
+        f"{_adapter().name} did not find a file two directories down: a skill that has to "
+        f"explore a codebase will read flat on this runtime. The run replied: {result.text!r}"
+    )
+
+
 @pytest.mark.calibration
 def test_the_harness_reads_true_on_a_skill_whose_effect_is_known(tmp_path):
-    model = os.environ.get(MODEL_ENV, "").strip()
-    if not model:
-        pytest.fail(
-            f"calibration needs an explicit model: set {MODEL_ENV}. Skipping here would "
-            "publish a green suite for a measurement that never ran"
-        )
+    model = _model()
     for guard in GUARDS:
         guard()
 
@@ -329,9 +361,7 @@ def measure(name, tmp_path, model, runs):
         model=model,
         judge_model=os.environ.get(JUDGE_MODEL_ENV, "").strip() or None,
         runs=runs,
-        timeout_seconds=float(
-            os.environ.get(TIMEOUT_ENV, "").strip() or adapters.DEFAULT_TIMEOUT
-        ),
+        timeout_seconds=_timeout(),
     )
     summary = outcome.benchmark["run_summary"]
     return {
@@ -343,6 +373,20 @@ def measure(name, tmp_path, model, runs):
         "cases_incomplete": outcome.benchmark["cases_incomplete"],
         "provenance": outcome.benchmark["provenance"],
     }
+
+
+def _model():
+    model = os.environ.get(MODEL_ENV, "").strip()
+    if not model:
+        pytest.fail(
+            f"calibration needs an explicit model: set {MODEL_ENV}. Skipping here would "
+            "publish a green suite for a measurement that never ran"
+        )
+    return model
+
+
+def _timeout():
+    return float(os.environ.get(TIMEOUT_ENV, "").strip() or adapters.DEFAULT_TIMEOUT)
 
 
 def _adapter():

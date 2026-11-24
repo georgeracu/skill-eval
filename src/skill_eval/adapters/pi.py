@@ -36,6 +36,16 @@ which names which run belongs to which arm. Nothing bounds what ``write`` and
 ``edit`` can reach: that stays the operating system's problem, same as it would be
 for any other process running as the invoking user.
 
+**Without a shell, a run needs pi's read-only tools to see a directory.** pi's default
+tools are ``read``, ``bash``, ``edit`` and ``write``, so denying ``bash`` left a run
+able to open a file only at a path it already knew. Measured on pi 1.5.2 with a local
+model: a skill that maps an unseen codebase spent 97 turns guessing paths and then
+stopped to ask for a listing. So every run also passes ``--tools +grep,+find,+ls``,
+which adds the three tools to pi's defaults without lifting the ``bash`` denial. They
+reach as far as ``read`` already did, but they let a run find a file rather than guess
+its path, so the earlier iterations' ``manifest.json`` is now discoverable as well as
+readable. A run that searched for it would show it in its transcript.
+
 **The bundle is staged in the prompt, not through ``--skill``.** ``--skill`` was measured
 adding nothing: a bundle staged through it changed the prompt by zero tokens, and a path
 that cannot exist exited zero in silence. So the treated arm's prompt names the staged
@@ -125,6 +135,12 @@ Denying the shell also closes a measurement channel: a run with one could read t
 target skill's ``<skill>-workspace/`` and its earlier iterations' ``manifest.json``,
 which names which run belongs to which arm."""
 
+LIST_TOOLS = ("--tools", "+grep,+find,+ls")
+"""The ``+`` form adds to pi's default tools rather than replacing them, and
+``--exclude-tools`` still applies on top, so ``bash`` stays denied. Measured on pi
+1.5.2: a run given both flags called ``ls`` and listed ``ls, read, edit, write, grep,
+find`` as its tools."""
+
 ENV_NAMES = (
     "USER",
     "SHELL",
@@ -161,6 +177,7 @@ class PiAdapter:
             "tmpdir + "
             + " ".join(flag.removeprefix("--") for flag in ISOLATION)
             + " + no shell (--exclude-tools bash)"
+            + " + list tools (--tools +grep,+find,+ls)"
             + " + skill named in prompt"
         )
 
@@ -195,6 +212,7 @@ class PiAdapter:
             "--no-session",
             *ISOLATION,
             *DENY_SHELL,
+            *LIST_TOOLS,
         ]
 
     def run(self, spec: RunSpec) -> RunResult:

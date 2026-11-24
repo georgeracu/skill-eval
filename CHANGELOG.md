@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The `pi` adapter passes `--tools +grep,+find,+ls`, so a run can list and search a
+  directory while `bash` stays denied. On pi 1.5.2, a run without them could open a
+  file only at a path it already knew. The `sandbox` provenance string names the flag,
+  so numbers measured before and after the change do not compare.
+
 ## [0.4.0] - 2026-11-16
 
 ### Added
