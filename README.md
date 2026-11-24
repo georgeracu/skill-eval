@@ -256,7 +256,8 @@ anything between them, yet its score moved by 0.095, which is half the size of t
 The two gates that test the staging mechanism passed both times, at separations of 0.360
 and 0.241, so the mechanism measures the content of a skill rather than the presence of
 one. Read a local-runner delta smaller than about 0.1 as noise, and do not compare one
-with a `claude_code` number.
+with a `claude_code` number. On pi 1.5.2 with `ornith-1.5:35b`, the stripped twin cleared
+its ceiling in only one of four runs; see `docs/pi-1.5.2-calibration-findings.md`.
 
 **Neither gate is optional.** The cases are proposed and signed off before anything is
 written, and the improvement diff is proposed and applied by a human. A loop that wrote

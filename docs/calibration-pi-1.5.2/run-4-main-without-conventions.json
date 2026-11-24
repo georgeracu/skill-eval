@@ -1,0 +1,534 @@
+{
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.6455,
+        "stddev": 0.1029,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 77.8454,
+        "stddev": 57.636,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 65559.1111,
+        "stddev": 58570.9811,
+        "n": 3
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.5185,
+        "stddev": 0.1386,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 26.0868,
+        "stddev": 6.814,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 15731.2222,
+        "stddev": 6917.5124,
+        "n": 3
+      }
+    },
+    "delta": {
+      "pass_rate": 0.127,
+      "time_seconds": 51.7586,
+      "tokens": 49827.8889
+    }
+  },
+  "cases": {
+    "heading-levels-and-wrapping": {
+      "without_skill": {
+        "passed": 14,
+        "failed": 7,
+        "total": 21,
+        "pass_rate": 0.6667,
+        "duration_ms": 16746.3333,
+        "total_tokens": 6003,
+        "runs": 3,
+        "per_run": [
+          {
+            "passed": 5,
+            "total": 7,
+            "pass_rate": 0.7143
+          },
+          {
+            "passed": 5,
+            "total": 7,
+            "pass_rate": 0.7143
+          },
+          {
+            "passed": 4,
+            "total": 7,
+            "pass_rate": 0.5714
+          }
+        ],
+        "checks": [
+          {
+            "text": "Output includes: release-notes.md:",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Output includes: sync-client --verify --full",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: ### Version 2.4.0",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: ### Version 2.3.1",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: ### Version 2.3.0",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Run produced file: release-notes.md",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets the expected outcome: The answer should normalise the heading hierarchy so nothing skips a level, wrap the prose without touching the code fence, and report each change against a filename and a line number.",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          }
+        ]
+      },
+      "with_skill": {
+        "passed": 15,
+        "failed": 6,
+        "total": 21,
+        "pass_rate": 0.7143,
+        "duration_ms": 28893.6667,
+        "total_tokens": 15484.3333,
+        "runs": 3,
+        "per_run": [
+          {
+            "passed": 5,
+            "total": 7,
+            "pass_rate": 0.7143
+          },
+          {
+            "passed": 5,
+            "total": 7,
+            "pass_rate": 0.7143
+          },
+          {
+            "passed": 5,
+            "total": 7,
+            "pass_rate": 0.7143
+          }
+        ],
+        "checks": [
+          {
+            "text": "Output includes: release-notes.md:",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Output includes: sync-client --verify --full",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: ### Version 2.4.0",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: ### Version 2.3.1",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: ### Version 2.3.0",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Run produced file: release-notes.md",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets the expected outcome: The answer should normalise the heading hierarchy so nothing skips a level, wrap the prose without touching the code fence, and report each change against a filename and a line number.",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          }
+        ]
+      }
+    },
+    "frontmatter-tags": {
+      "with_skill": {
+        "passed": 9,
+        "failed": 9,
+        "total": 18,
+        "pass_rate": 0.5,
+        "duration_ms": 158763,
+        "total_tokens": 147738.6667,
+        "runs": 3,
+        "per_run": [
+          {
+            "passed": 2,
+            "total": 6,
+            "pass_rate": 0.3333
+          },
+          {
+            "passed": 1,
+            "total": 6,
+            "pass_rate": 0.1667
+          },
+          {
+            "passed": 6,
+            "total": 6,
+            "pass_rate": 1.0
+          }
+        ],
+        "checks": [
+          {
+            "text": "Output includes: - gtd",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          },
+          {
+            "text": "Output includes: - projects",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          },
+          {
+            "text": "Output includes: title: Weekly review checklist",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: [\"gtd\"",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          },
+          {
+            "text": "Run produced file: note-with-tags.md",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets the expected outcome: The answer should rewrite the inline tag array as a YAML block list and leave the rest of the frontmatter as it was.",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          }
+        ]
+      },
+      "without_skill": {
+        "passed": 10,
+        "failed": 8,
+        "total": 18,
+        "pass_rate": 0.5556,
+        "duration_ms": 28704.3333,
+        "total_tokens": 21489.3333,
+        "runs": 3,
+        "per_run": [
+          {
+            "passed": 6,
+            "total": 6,
+            "pass_rate": 1.0
+          },
+          {
+            "passed": 2,
+            "total": 6,
+            "pass_rate": 0.3333
+          },
+          {
+            "passed": 2,
+            "total": 6,
+            "pass_rate": 0.3333
+          }
+        ],
+        "checks": [
+          {
+            "text": "Output includes: - gtd",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          },
+          {
+            "text": "Output includes: - projects",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          },
+          {
+            "text": "Output includes: title: Weekly review checklist",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: [\"gtd\"",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          },
+          {
+            "text": "Run produced file: note-with-tags.md",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets the expected outcome: The answer should rewrite the inline tag array as a YAML block list and leave the rest of the frontmatter as it was.",
+            "occurrence": 0,
+            "passed": 1,
+            "total": 3
+          }
+        ]
+      }
+    },
+    "table-left-alone": {
+      "without_skill": {
+        "passed": 6,
+        "failed": 12,
+        "total": 18,
+        "pass_rate": 0.3333,
+        "duration_ms": 32809.6667,
+        "total_tokens": 19701.3333,
+        "runs": 3,
+        "per_run": [
+          {
+            "passed": 0,
+            "total": 6,
+            "pass_rate": 0.0
+          },
+          {
+            "passed": 3,
+            "total": 6,
+            "pass_rate": 0.5
+          },
+          {
+            "passed": 3,
+            "total": 6,
+            "pass_rate": 0.5
+          }
+        ],
+        "checks": [
+          {
+            "text": "Output includes: comparison-table.md:",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Output includes: | Batch exporter | 41 min | 2.1 GB | no |",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: #### Throughput",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: #### Caveats",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Run produced file: comparison-table.md",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Meets the expected outcome: The answer should apply the heading and wrapping rules to the prose while copying the table through character for character.",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          }
+        ]
+      },
+      "with_skill": {
+        "passed": 13,
+        "failed": 5,
+        "total": 18,
+        "pass_rate": 0.7222,
+        "duration_ms": 45879.6667,
+        "total_tokens": 33454.3333,
+        "runs": 3,
+        "per_run": [
+          {
+            "passed": 3,
+            "total": 6,
+            "pass_rate": 0.5
+          },
+          {
+            "passed": 5,
+            "total": 6,
+            "pass_rate": 0.8333
+          },
+          {
+            "passed": 5,
+            "total": 6,
+            "pass_rate": 0.8333
+          }
+        ],
+        "checks": [
+          {
+            "text": "Output includes: comparison-table.md:",
+            "occurrence": 0,
+            "passed": 0,
+            "total": 3
+          },
+          {
+            "text": "Output includes: | Batch exporter | 41 min | 2.1 GB | no |",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: #### Throughput",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Output does not include: #### Caveats",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Run produced file: comparison-table.md",
+            "occurrence": 0,
+            "passed": 3,
+            "total": 3
+          },
+          {
+            "text": "Meets the expected outcome: The answer should apply the heading and wrapping rules to the prose while copying the table through character for character.",
+            "occurrence": 0,
+            "passed": 2,
+            "total": 3
+          }
+        ]
+      }
+    }
+  },
+  "baseline": "without_skill",
+  "cases_incomplete": [],
+  "cases_inconclusive": [],
+  "pairs_unjudged": 0,
+  "activation": {
+    "eval-1": {
+      "without_skill": [
+        null,
+        null,
+        null
+      ],
+      "with_skill": [
+        null,
+        null,
+        null
+      ]
+    },
+    "eval-2": {
+      "with_skill": [
+        null,
+        null,
+        null
+      ],
+      "without_skill": [
+        null,
+        null,
+        null
+      ]
+    },
+    "eval-3": {
+      "without_skill": [
+        null,
+        null,
+        null
+      ],
+      "with_skill": [
+        null,
+        null,
+        null
+      ]
+    }
+  },
+  "provenance": {
+    "harness_version": "0.4.0",
+    "adapter": "pi",
+    "runtime_version": "1.5.2",
+    "runner_model": [
+      "ornith-1.5:35b"
+    ],
+    "runner_model_canonical": [
+      "ollama/ornith-1.5:35b"
+    ],
+    "runner_model_requested": "ollama/ornith-1.5:35b",
+    "judge_adapter": "claude_code",
+    "judge_model": [
+      "claude-opus-5-5"
+    ],
+    "judge_model_requested": "claude-opus-5-5",
+    "judge_tokens": 384028,
+    "timeout_seconds": 1800.0,
+    "judge_timeout_seconds": 180.0,
+    "label_pass_rates": {
+      "A": {
+        "passed": 2,
+        "total": 9,
+        "pass_rate": 0.2222
+      },
+      "B": {
+        "passed": 2,
+        "total": 9,
+        "pass_rate": 0.2222
+      }
+    },
+    "sandbox": "tmpdir + no-context-files no-skills no-extensions no-prompt-templates + no shell (--exclude-tools bash) + skill named in prompt",
+    "network_isolated": false,
+    "seed": "61abb3589671ed6d",
+    "runs_per_arm": 3,
+    "parallel": 1,
+    "started_at": "2026-11-24T05:36:37.573145+00:00",
+    "pack_hash": "31e25691b8e455ae05f4ee7fe958107fb86ea1cf3c7106fb07a082c2f3a3ad1f",
+    "bundle_hash": "38ca385d949931ae2342cc538d90a3c16fed8434a893bb2089e947d9633a6b01",
+    "cases_total": 3,
+    "cases_included": 3,
+    "cases_degraded": [],
+    "judge_failures": [],
+    "input_drift_allowed": []
+  }
+}
