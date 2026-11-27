@@ -44,7 +44,14 @@ stopped to ask for a listing. So every run also passes ``--tools +grep,+find,+ls
 which adds the three tools to pi's defaults without lifting the ``bash`` denial. They
 reach as far as ``read`` already did, but they let a run find a file rather than guess
 its path, so the earlier iterations' ``manifest.json`` is now discoverable as well as
-readable. A run that searched for it would show it in its transcript.
+readable.
+
+**What a run read is kept from its session, after the manifest.** Every run is pinned to
+a session ID, and pi saves the session under ``HOME``, where ``tool_calls`` reads the
+name, ``path``, ``pattern`` and ``glob`` of each tool call back once the case's manifest
+exists. That is the record that answers whether a run read outside its sandbox. It is
+read late because it differs by arm -- the treated arm reads the staged ``SKILL.md`` --
+and it stays out of the reply, so the judge never sees it.
 
 **The bundle is staged in the prompt, not through ``--skill``.** ``--skill`` was measured
 adding nothing: a bundle staged through it changed the prompt by zero tokens, and a path
@@ -76,6 +83,8 @@ import json
 import subprocess
 import tempfile
 import time
+import uuid
+from dataclasses import replace
 from pathlib import Path
 
 from . import AdapterError, Check, Health, RunResult, RunSpec, allowlisted_env, refuse_settings
@@ -86,6 +95,12 @@ from ._shared import capture as _shared_capture
 
 BINARY = "pi"
 OUTPUT_MODE = "json"
+SESSIONS = Path(".pi") / "agent" / "sessions"
+
+RECORDED_ARGUMENTS = ("path", "pattern", "glob")
+"""The arguments that say where a tool call looked. ``find`` takes a file pattern and
+``grep`` a content pattern and a glob, so a search for ``manifest.json`` shows in
+``pattern`` even when ``path`` is only ``.``."""
 
 INPUT_FIELDS = ("input", "cacheRead", "cacheWrite")
 """``input`` alone is the uncached remainder. A skill's whole cost is cached input --
@@ -206,7 +221,7 @@ class PiAdapter:
     def version(self) -> str | None:
         return read_version(self.binary, ENV_NAMES)
 
-    def argv(self, spec: RunSpec) -> list[str]:
+    def argv(self, spec: RunSpec, session_id: str) -> list[str]:
         """``-p`` with no argument reads the prompt from stdin (see ``run``).
 
         Passed as an argv token, a case prompt beginning with ``@`` or ``-`` would be
@@ -224,19 +239,21 @@ class PiAdapter:
             spec.model,
             "--mode",
             OUTPUT_MODE,
-            "--no-session",
             *ISOLATION,
             *DENY_SHELL,
             *LIST_TOOLS,
             *THINKING,
+            "--session-id",
+            session_id,
         ]
 
     def run(self, spec: RunSpec) -> RunResult:
         refuse_settings(self.name, spec)
+        session_id = str(uuid.uuid4())
         started = time.monotonic()
         try:
             completed = subprocess.run(
-                self.argv(spec),
+                self.argv(spec, session_id),
                 cwd=spec.cwd,
                 env=allowlisted_env(ENV_NAMES),
                 input=self.compose(spec),
@@ -251,14 +268,22 @@ class PiAdapter:
                 stderr=_text(expired.stderr),
                 duration_ms=int((time.monotonic() - started) * 1000),
                 failure=f"timed out after {spec.timeout_seconds:g}s",
+                session_id=session_id,
             )
         except FileNotFoundError as exc:
             raise AdapterError(f"{self.binary} is not on PATH; run skill-eval doctor") from exc
 
         elapsed = int((time.monotonic() - started) * 1000)
-        return self.parse(
+        result = self.parse(
             completed.stdout, completed.returncode, stderr=completed.stderr, duration_ms=elapsed
         )
+        return replace(result, session_id=session_id)
+
+    def tool_calls(self, session_id: str) -> list[dict] | None:
+        """Every tool call the run made, or None when its session is not on disk. pi
+        names a session file ``<timestamp>_<id>.jsonl`` under a directory per cwd."""
+        found = list((Path.home() / SESSIONS).glob(f"*/*_{session_id}.jsonl"))
+        return session_tool_calls(found[0]) if len(found) == 1 else None
 
     @classmethod
     def parse(
@@ -423,6 +448,24 @@ def _events(stdout: str) -> list[dict]:
         if isinstance(parsed, dict):
             events.append(parsed)
     return events
+
+
+def session_tool_calls(path: Path) -> list[dict]:
+    calls = []
+    for event in _events(path.read_text(encoding="utf-8")):
+        message = event.get("message")
+        if event.get("type") != "message" or not isinstance(message, dict):
+            continue
+        for item in message.get("content") or []:
+            if not isinstance(item, dict) or item.get("type") != "toolCall":
+                continue
+            arguments = item.get("arguments")
+            arguments = arguments if isinstance(arguments, dict) else {}
+            calls.append({
+                "tool": item.get("name"),
+                **{name: arguments[name] for name in RECORDED_ARGUMENTS if name in arguments},
+            })
+    return calls
 
 
 def _answer(message: dict) -> str:

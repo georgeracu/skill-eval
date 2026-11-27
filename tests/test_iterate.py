@@ -1034,6 +1034,21 @@ def test_every_run_records_whether_it_loaded_the_skill(tmp_path):
         assert isinstance(json.loads(timing.read_text())["skill_activated"], bool)
 
 
+def test_every_run_records_its_tool_calls_after_the_manifest(tmp_path):
+    """The blindness test proves the field is absent before the manifest; this proves it
+    arrives after, and that only a treated run read the staged SKILL.md (#69)."""
+    _, _, outcome = run(tmp_path)
+
+    for case_dir in workspace.case_dirs(outcome.iteration_dir):
+        arms = json.loads(workspace.manifest_path(case_dir).read_text())
+        for name, config in arms.items():
+            if not workspace.is_run_name(name):
+                continue
+            calls = json.loads((case_dir / name / workspace.TIMING).read_text())["tool_calls"]
+            read_skill = [call for call in calls if call["path"].endswith("SKILL.md")]
+            assert bool(read_skill) == (config == "with_skill")
+
+
 def test_cases_whose_skill_never_loaded_publish_no_delta(tmp_path):
     _, _, outcome = run(tmp_path, adapter=activating(False))
 

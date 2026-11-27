@@ -365,7 +365,7 @@ a fresh seed published one that reproduced none of the arms already on disk.
   "permission_denials": [], "stderr": "", "failure": null,
   "session_id": "0b6c4f1e-2a57-4d0e-9c1a-5f3e8d27b914",
   "outputs": "directory", "uncollected": [], "stray_files": [],
-  "skill_activated": true
+  "skill_activated": true, "tool_calls": null
 }
 ```
 
@@ -374,6 +374,9 @@ none. `skill_activated` is added after the case's manifest is written, because i
 arm: true when the session loaded the staged skill or read its `SKILL.md`, false when it did
 not, `null` when the session could not be read. A run with no staged skill is checked against
 the path the skill would have had, so it reads false by detection rather than by its arm.
+`tool_calls` is added at the same point for the same reason: for a pi run, one
+`{"tool", "path", "pattern", "glob"}` entry per tool call in its session, with only the
+arguments the call passed, and `null` when no session could be read or the adapter is not pi.
 
 `failure` is the field aggregation refuses to score past. A `null` there is a run that
 happened; anything else — `timed out after 900s`, `exit 1`, `stopped early: max_tokens`,

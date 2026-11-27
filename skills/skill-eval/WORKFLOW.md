@@ -199,14 +199,22 @@ late run does not re-pay the ones that finished.
 
 Every run records `skill_activated` in its `timing.json`. It is true when the run loaded the
 staged skill, through a skill call or a Read of its `SKILL.md`, and false when it did not.
-It is `null`, for unknown, when the runtime kept no session the adapter can read, which is
-every pi run. The value is written after the case's manifest, because it differs by arm. A
+It is `null`, for unknown, when the adapter cannot read the session, which is every pi run:
+the pi adapter keeps a session but has no activation detection. The value is written after
+the case's manifest, because it differs by arm. A
 case whose with-skill runs all read false is inconclusive: it measured the baseline against
 itself, so it goes to `cases_inconclusive` and `cases_incomplete`, out of `run_summary` and
 the delta. Unknown never excludes a case. The results file shows, per case, how many runs of
 each arm loaded the skill. When a case is inconclusive, read a with-skill session at
 `~/.claude/projects/*/<session_id>.jsonl` to see what stopped the skill loading, such as a
 user-level instruction that the run followed first (#44).
+
+A pi run also records `tool_calls` in its `timing.json`, after the manifest for the same
+reason: the tool name, and the `path`, `pattern` and `glob` arguments, of every tool call in
+its session. Read it to find out whether a run reached outside its sandbox, such as the
+staged skill of the other arm or an earlier iteration's `manifest.json`. Relative paths are
+relative to the run's working directory. The field is `null` for the Claude Code adapter
+and when the session could not be read (#69).
 
 The seed is minted once per iteration and recorded in `iteration.json` and in the provenance
 block, so the arm and label draws can be reproduced. Pass `--seed` only to reproduce a
