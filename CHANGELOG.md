@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A `pi` run records `tool_calls` in `timing.json`: the tool name and the `path`,
+  `pattern` and `glob` arguments of every tool call, read from the session pi saves under
+  `HOME`. Each run is now pinned with `--session-id` in place of `--no-session`. Like
+  `skill_activated`, the field is written after the case's manifest, and the judge input
+  does not change (#69).
+
 ### Changed
 
 - The calibration case `table-left-alone` names the stripped twin's workflow in its
@@ -13,6 +21,11 @@ All notable changes to this project are documented here. The format follows
   gets those steps, so the twin's body carries no instruction its baseline lacks. On pi
   1.5.2 with a local model the twin still cleared its ceiling in only one run of three;
   the findings note has the numbers (#68).
+
+- The `pi` adapter passes `--thinking minimal` on every run, so a run no longer inherits
+  the operator's `defaultThinkingLevel`, and the `sandbox` provenance string names the
+  level. On Ollama the level is on or off rather than graded, which the README and the
+  pi 1.5.2 findings note record; the earlier note that pi drops the level was wrong (#67).
 
 - The `pi` adapter passes `--tools +grep,+find,+ls`, so a run can list and search a
   directory while `bash` stays denied. On pi 1.5.2, a run without them could open a

@@ -1,15 +1,30 @@
 """The pi adapter, over recorded streams rather than a running model.
 
-The stream shapes here were captured from pi 0.84.1 against a local qwen3.6, then cut
-down to the events the adapter reads.
+The stream shapes built here were captured from pi 0.84.1 against a local qwen3.6, then
+cut down to the events the adapter reads. ``fixtures/pi/`` holds a whole stream and its
+saved session from pi 1.5.2 against ``ollama/ornith-1.5:35b``, with the working
+directory renamed.
 """
 
 import json
+import shutil
+from pathlib import Path
 
 import pytest
 
 from skill_eval.adapters import AdapterError, RunResult, RunSpec, get
-from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, LIST_TOOLS, PiAdapter
+from skill_eval.adapters.pi import (
+    DENY_SHELL,
+    ISOLATION,
+    LIST_TOOLS,
+    SESSIONS,
+    THINKING,
+    PiAdapter,
+    session_tool_calls,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "pi"
+SESSION_ID = "09a2f57b-a0e2-4696-a3f8-333577ceb276"
 
 STUB = """#!/bin/sh
 case "$1" in
@@ -177,11 +192,10 @@ def test_every_run_turns_off_everything_pi_would_otherwise_discover(tmp_path):
     """The measured leak: an un-isolated six-word probe drew 8,562 input tokens and the
     model reasoned about material no prompt had supplied. Ambient context reaches both
     arms, which survives a delta and ruins the reading of one."""
-    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"), SESSION_ID)
 
     for flag in ISOLATION:
         assert flag in argv
-    assert "--no-session" in argv
 
 
 def test_every_run_is_denied_the_shell(tmp_path):
@@ -190,7 +204,7 @@ def test_every_run_is_denied_the_shell(tmp_path):
     offers that denies a tool outright, so it stands in for the sandboxing pi does not
     have -- closing both a safety hole and a channel to the target skill's
     <skill>-workspace/ and the manifest.json that names which run holds which arm."""
-    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"), SESSION_ID)
 
     for token in DENY_SHELL:
         assert token in argv
@@ -201,12 +215,85 @@ def test_every_run_can_list_and_search_without_a_shell(tmp_path):
     that had to map an unseen codebase could open a file only at a path it guessed.
     The + form adds to the defaults, so read, edit and write stay and bash stays
     excluded."""
-    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"), SESSION_ID)
 
     tools = argv[argv.index(LIST_TOOLS[0]) + 1]
     assert set(tools.split(",")) == {"+grep", "+find", "+ls"}
     for token in DENY_SHELL:
         assert token in argv
+
+
+def test_every_run_is_pinned_to_the_session_its_result_names(tmp_path):
+    """The session is where the run's tool calls are read from after the manifest, so
+    the ID in the result has to be the one pi was given (#69)."""
+    adapter = stub_binary(tmp_path)
+
+    result = adapter.run(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+
+    argv = (tmp_path / "argv.txt").read_text().splitlines()
+    assert argv[argv.index("--session-id") + 1] == result.session_id
+    assert "--no-session" not in argv
+
+
+def test_tool_calls_stay_out_of_the_reply_the_judge_reads():
+    """Recorded on pi 1.5.2: the run listed two directories and read a file before it
+    answered. The reply is the answer alone, so the judge input does not change (#69)."""
+    result = PiAdapter.parse((FIXTURES / "tool_calls_stream.jsonl").read_text())
+
+    assert result.ok
+    assert result.text == "The word is **heron**."
+
+
+def test_the_session_names_every_path_the_run_listed_and_read():
+    calls = session_tool_calls(FIXTURES / "tool_calls_session.jsonl")
+
+    assert calls == [
+        {"tool": "ls", "path": "."},
+        {"tool": "ls", "path": "sub"},
+        {"tool": "read", "path": "sub/note.txt"},
+    ]
+
+
+def test_a_search_keeps_its_pattern_as_well_as_its_path(tmp_path):
+    """A run that searched for manifest.json from its cwd shows ``.`` as the path; the
+    pattern is what names the file it was looking for."""
+    session = tmp_path / "session.jsonl"
+    session.write_text(stream(
+        {"type": "session", "id": "s"},
+        {"type": "message", "message": {"role": "assistant", "content": [
+            {"type": "thinking", "thinking": "look for it"},
+            {"type": "toolCall", "id": "1", "name": "find",
+             "arguments": {"pattern": "**/manifest.json", "path": ".", "limit": 5}},
+            {"type": "toolCall", "id": "2", "name": "grep",
+             "arguments": {"pattern": "with_skill", "glob": "*.json"}},
+        ]}},
+    ))
+
+    assert session_tool_calls(session) == [
+        {"tool": "find", "path": ".", "pattern": "**/manifest.json"},
+        {"tool": "grep", "pattern": "with_skill", "glob": "*.json"},
+    ]
+
+
+def test_tool_calls_are_read_from_the_session_pi_saved_under_home(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    saved = tmp_path / SESSIONS / "--tmp-pi-probe--"
+    saved.mkdir(parents=True)
+    shutil.copy(
+        FIXTURES / "tool_calls_session.jsonl",
+        saved / f"2026-11-27T00-51-36-213Z_{SESSION_ID}.jsonl",
+    )
+
+    assert [call["tool"] for call in PiAdapter().tool_calls(SESSION_ID)] == ["ls", "ls", "read"]
+    assert PiAdapter().tool_calls("not-a-session") is None
+
+
+def test_every_run_names_its_thinking_level_rather_than_inheriting_one(tmp_path):
+    """Without the flag a run takes ``defaultThinkingLevel`` from the operator's pi
+    settings, and two results measured at different levels compare as equal (#67)."""
+    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"), SESSION_ID)
+
+    assert argv[argv.index("--thinking") + 1] == "minimal"
 
 
 def test_the_prompt_reaches_pi_through_stdin_not_argv(tmp_path):
@@ -248,7 +335,7 @@ def test_the_bundle_is_staged_in_the_prompt_because_the_flag_stages_nothing(tmp_
     assert treated.endswith("the case")
     assert baseline == "the case"
     assert "--skill" not in adapter.argv(
-        RunSpec(prompt="the case", cwd=tmp_path, model="ollama/x", skill_dir=bundle)
+        RunSpec(prompt="the case", cwd=tmp_path, model="ollama/x", skill_dir=bundle), SESSION_ID
     )
 
 
@@ -273,6 +360,7 @@ def test_the_sandbox_string_names_the_flags_it_claims():
 
     for flag in ISOLATION:
         assert flag.removeprefix("--") in sandbox
+    assert " ".join(THINKING) in sandbox
 
 
 def test_staging_check_flags_a_probe_run_that_never_came_back(monkeypatch):

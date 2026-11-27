@@ -44,6 +44,7 @@ class FakeAdapter:
         self.responses = dict(responses or {})
         self.calls: list[RunSpec] = []
         self.sessions: dict[str, bool | None] = {}
+        self.tools: dict[str, list[dict]] = {}
 
     def version(self) -> str:
         return "fake"
@@ -75,6 +76,9 @@ class FakeAdapter:
         self.sessions[session_id] = (
             None if canned.activates is None else canned.activates and spec.skill_dir is not None
         )
+        self.tools[session_id] = (
+            [{"tool": "read", "path": str(spec.skill_dir / "SKILL.md")}] if spec.skill_dir else []
+        )
         text = canned.text.replace(SKILL_PLACEHOLDER, _staged_skill(spec))
         for relative, content in canned.files.items():
             target = spec.cwd / "outputs" / relative
@@ -102,6 +106,9 @@ class FakeAdapter:
 
     def activated(self, session_id: str, skill_name: str) -> bool | None:
         return self.sessions.get(session_id)
+
+    def tool_calls(self, session_id: str) -> list[dict] | None:
+        return self.tools.get(session_id)
 
 
 def _staged_skill(spec: RunSpec) -> str:

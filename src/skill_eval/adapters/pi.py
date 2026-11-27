@@ -44,7 +44,14 @@ stopped to ask for a listing. So every run also passes ``--tools +grep,+find,+ls
 which adds the three tools to pi's defaults without lifting the ``bash`` denial. They
 reach as far as ``read`` already did, but they let a run find a file rather than guess
 its path, so the earlier iterations' ``manifest.json`` is now discoverable as well as
-readable. A run that searched for it would show it in its transcript.
+readable.
+
+**What a run read is kept from its session, after the manifest.** Every run is pinned to
+a session ID, and pi saves the session under ``HOME``, where ``tool_calls`` reads the
+name, ``path``, ``pattern`` and ``glob`` of each tool call back once the case's manifest
+exists. That is the record that answers whether a run read outside its sandbox. It is
+read late because it differs by arm -- the treated arm reads the staged ``SKILL.md`` --
+and it stays out of the reply, so the judge never sees it.
 
 **The bundle is staged in the prompt, not through ``--skill``.** ``--skill`` was measured
 adding nothing: a bundle staged through it changed the prompt by zero tokens, and a path
@@ -58,6 +65,15 @@ runtime loads the bundle itself, so the two are recorded differently in provenan
 their numbers are not interchangeable. What the prompt cannot establish is whether the
 model then read the file; ``fixtures/calibration/`` is what settles that.
 
+**The thinking level is pinned, and on an Ollama model it is a switch.** Every run passes
+``--thinking minimal``, so it no longer inherits ``defaultThinkingLevel`` from the
+operator's pi settings, and the sandbox string names the level. pi sends the level as
+``reasoning_effort``. Measured on pi 1.5.2 and Ollama 0.40.16 with ``ornith-1.5:35b``,
+Ollama treats that field as on or off: ``none`` stops the reasoning, and every other
+value, or none at all, reasons by the same amount. pi's ``off`` sends no field unless the
+model's entry in pi's ``models.json`` maps it, with ``"thinkingLevelMap": {"off": "none"}``,
+so on such a model every level reasons alike and only that operator-side map turns it off.
+
 ``--model`` is always passed and accepts ``provider/id``, so an ollama model is named
 ``ollama/qwen3.6:27b-mlx``. As with the other adapter, a run that inherits the ambient
 model makes the runner model an environment artefact.
@@ -67,6 +83,8 @@ import json
 import subprocess
 import tempfile
 import time
+import uuid
+from dataclasses import replace
 from pathlib import Path
 
 from . import AdapterError, Check, Health, RunResult, RunSpec, allowlisted_env, refuse_settings
@@ -77,6 +95,12 @@ from ._shared import capture as _shared_capture
 
 BINARY = "pi"
 OUTPUT_MODE = "json"
+SESSIONS = Path(".pi") / "agent" / "sessions"
+
+RECORDED_ARGUMENTS = ("path", "pattern", "glob")
+"""The arguments that say where a tool call looked. ``find`` takes a file pattern and
+``grep`` a content pattern and a glob, so a search for ``manifest.json`` shows in
+``pattern`` even when ``path`` is only ``.``."""
 
 INPUT_FIELDS = ("input", "cacheRead", "cacheWrite")
 """``input`` alone is the uncached remainder. A skill's whole cost is cached input --
@@ -141,6 +165,11 @@ LIST_TOOLS = ("--tools", "+grep,+find,+ls")
 1.5.2: a run given both flags called ``ls`` and listed ``ls, read, edit, write, grep,
 find`` as its tools."""
 
+THINKING = ("--thinking", "minimal")
+"""``minimal`` is what the four pi 1.5.2 calibrations inherited from the operator's
+settings, so runs after the pin compare with them. On an Ollama model the level is on or
+off rather than graded (see the module docstring), so a higher level buys nothing there."""
+
 ENV_NAMES = (
     "USER",
     "SHELL",
@@ -178,6 +207,7 @@ class PiAdapter:
             + " ".join(flag.removeprefix("--") for flag in ISOLATION)
             + " + no shell (--exclude-tools bash)"
             + " + list tools (--tools +grep,+find,+ls)"
+            + f" + thinking {THINKING[1]} ({' '.join(THINKING)})"
             + " + skill named in prompt"
         )
 
@@ -191,7 +221,7 @@ class PiAdapter:
     def version(self) -> str | None:
         return read_version(self.binary, ENV_NAMES)
 
-    def argv(self, spec: RunSpec) -> list[str]:
+    def argv(self, spec: RunSpec, session_id: str) -> list[str]:
         """``-p`` with no argument reads the prompt from stdin (see ``run``).
 
         Passed as an argv token, a case prompt beginning with ``@`` or ``-`` would be
@@ -209,18 +239,21 @@ class PiAdapter:
             spec.model,
             "--mode",
             OUTPUT_MODE,
-            "--no-session",
             *ISOLATION,
             *DENY_SHELL,
             *LIST_TOOLS,
+            *THINKING,
+            "--session-id",
+            session_id,
         ]
 
     def run(self, spec: RunSpec) -> RunResult:
         refuse_settings(self.name, spec)
+        session_id = str(uuid.uuid4())
         started = time.monotonic()
         try:
             completed = subprocess.run(
-                self.argv(spec),
+                self.argv(spec, session_id),
                 cwd=spec.cwd,
                 env=allowlisted_env(ENV_NAMES),
                 input=self.compose(spec),
@@ -235,14 +268,22 @@ class PiAdapter:
                 stderr=_text(expired.stderr),
                 duration_ms=int((time.monotonic() - started) * 1000),
                 failure=f"timed out after {spec.timeout_seconds:g}s",
+                session_id=session_id,
             )
         except FileNotFoundError as exc:
             raise AdapterError(f"{self.binary} is not on PATH; run skill-eval doctor") from exc
 
         elapsed = int((time.monotonic() - started) * 1000)
-        return self.parse(
+        result = self.parse(
             completed.stdout, completed.returncode, stderr=completed.stderr, duration_ms=elapsed
         )
+        return replace(result, session_id=session_id)
+
+    def tool_calls(self, session_id: str) -> list[dict] | None:
+        """Every tool call the run made, or None when its session is not on disk. pi
+        names a session file ``<timestamp>_<id>.jsonl`` under a directory per cwd."""
+        found = list((Path.home() / SESSIONS).glob(f"*/*_{session_id}.jsonl"))
+        return session_tool_calls(found[0]) if len(found) == 1 else None
 
     @classmethod
     def parse(
@@ -407,6 +448,24 @@ def _events(stdout: str) -> list[dict]:
         if isinstance(parsed, dict):
             events.append(parsed)
     return events
+
+
+def session_tool_calls(path: Path) -> list[dict]:
+    calls = []
+    for event in _events(path.read_text(encoding="utf-8")):
+        message = event.get("message")
+        if event.get("type") != "message" or not isinstance(message, dict):
+            continue
+        for item in message.get("content") or []:
+            if not isinstance(item, dict) or item.get("type") != "toolCall":
+                continue
+            arguments = item.get("arguments")
+            arguments = arguments if isinstance(arguments, dict) else {}
+            calls.append({
+                "tool": item.get("name"),
+                **{name: arguments[name] for name in RECORDED_ARGUMENTS if name in arguments},
+            })
+    return calls
 
 
 def _answer(message: dict) -> str:

@@ -244,6 +244,10 @@ it stages the skill by naming it in the treated arm's prompt, since pi's own `--
 flag was measured adding nothing, and it runs with pi's context files, extensions, prompt
 templates and skill discovery all switched off, plus `--exclude-tools bash` to deny the
 shell outright and `--tools +grep,+find,+ls` so a run can list and search a directory.
+Every run passes `--thinking minimal` rather than inheriting the operator's level. On an
+Ollama model the level is a switch rather than a scale: every level reasons alike, and
+`off` stops the reasoning only when the model's entry in pi's `models.json` has
+`"thinkingLevelMap": {"off": "none"}`.
 Its isolation of ambient context is stricter than `claude_code` manages
 without an API key, but that claim is narrower than it sounds: pi has no permission model
 at all, so unlike `claude_code`'s sandbox, nothing bounds what its `write` and `edit`

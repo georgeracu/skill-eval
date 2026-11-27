@@ -266,3 +266,4 @@ def test_no_run_directory_differs_by_arm_before_the_manifest(tmp_path, monkeypat
     assert set(by_arm) == {"with_skill", "without_skill"}
     assert by_arm["with_skill"] == by_arm["without_skill"]
     assert all("skill_activated" not in fields for *_, fields in seen)
+    assert all("tool_calls" not in fields for *_, fields in seen)
