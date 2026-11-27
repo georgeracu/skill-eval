@@ -641,13 +641,14 @@ def _run_case(
 
     workspace.write_manifest(case_dir, slug, arms)
     for run_dir in run_dirs.values():
-        _record_activation(adapter, run_dir, skill.name)
+        _record_from_session(adapter, run_dir, skill.name)
     return judge_failures
 
 
-def _record_activation(adapter: Adapter, run_dir: Path, skill_name: str) -> None:
-    """Write ``skill_activated`` into the run's timing record: True, False, or None
-    for unknown when the runtime keeps no session the adapter can read.
+def _record_from_session(adapter: Adapter, run_dir: Path, skill_name: str) -> None:
+    """Write what the run's session shows into its timing record: ``skill_activated``
+    (True, False, or None for unknown) and ``tool_calls`` (None for unknown). Both
+    differ by arm, which is why they wait for the manifest.
 
     Every run is checked against the same skill name, whichever arm it was, so a
     baseline run reads False by detection rather than by being told its arm.
@@ -657,6 +658,8 @@ def _record_activation(adapter: Adapter, run_dir: Path, skill_name: str) -> None
     if not isinstance(timing, dict):
         return
     detect = getattr(adapter, "activated", None)
+    read_tools = getattr(adapter, "tool_calls", None)
     session_id = timing.get("session_id")
     timing["skill_activated"] = detect(session_id, skill_name) if detect and session_id else None
+    timing["tool_calls"] = read_tools(session_id) if read_tools and session_id else None
     timing_path.write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")

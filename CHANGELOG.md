@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A `pi` run records `tool_calls` in `timing.json`: the tool name and the `path`,
+  `pattern` and `glob` arguments of every tool call, read from the session pi saves under
+  `HOME`. Each run is now pinned with `--session-id` in place of `--no-session`. Like
+  `skill_activated`, the field is written after the case's manifest, and the judge input
+  does not change (#69).
+
 ### Changed
 
 - The `pi` adapter passes `--tools +grep,+find,+ls`, so a run can list and search a
