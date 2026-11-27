@@ -1,0 +1,184 @@
+{
+  "with-conventions": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "n": 2
+      },
+      "time_seconds": {
+        "mean": 21.2022,
+        "stddev": 0.4438,
+        "n": 2
+      },
+      "tokens": {
+        "mean": 190508.1666,
+        "stddev": 11847.1666,
+        "n": 2
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.6072,
+        "stddev": 0.1072,
+        "n": 2
+      },
+      "time_seconds": {
+        "mean": 12.1128,
+        "stddev": 1.3395,
+        "n": 2
+      },
+      "tokens": {
+        "mean": 147927.8334,
+        "stddev": 11495.1666,
+        "n": 2
+      }
+    },
+    "delta": {
+      "pass_rate": 0.3928,
+      "time_seconds": 9.0894,
+      "tokens": 42580.3332
+    },
+    "degraded": [],
+    "judge_failures": [],
+    "cases_incomplete": [
+      "eval-2"
+    ],
+    "provenance": {
+      "harness_version": "0.4.0",
+      "adapter": "claude_code",
+      "runtime_version": "2.1.332 (Claude Code)",
+      "runner_model": [
+        "claude-sonnet-5-5"
+      ],
+      "runner_model_canonical": [
+        "claude-sonnet-5-5"
+      ],
+      "runner_model_requested": "claude-sonnet-5-5",
+      "judge_adapter": "claude_code",
+      "judge_model": [
+        "claude-opus-5-5"
+      ],
+      "judge_model_requested": "claude-opus-5-5",
+      "judge_tokens": 345169,
+      "timeout_seconds": 900.0,
+      "judge_timeout_seconds": 180.0,
+      "label_pass_rates": {
+        "A": {
+          "passed": 5,
+          "total": 9,
+          "pass_rate": 0.5556
+        },
+        "B": {
+          "passed": 7,
+          "total": 9,
+          "pass_rate": 0.7778
+        }
+      },
+      "sandbox": "tmpdir + acceptEdits",
+      "network_isolated": false,
+      "seed": "36b139bbf6ce9b0a",
+      "runs_per_arm": 3,
+      "parallel": 1,
+      "started_at": "2026-11-27T01:40:40.783063+00:00",
+      "pack_hash": "31e25691b8e455ae05f4ee7fe958107fb86ea1cf3c7106fb07a082c2f3a3ad1f",
+      "bundle_hash": "0c37b56ebeccefa294ce612db081e277734860494862c0104cf360bdcd1b8e60",
+      "cases_total": 3,
+      "cases_included": 2,
+      "cases_degraded": [],
+      "judge_failures": [],
+      "input_drift_allowed": []
+    }
+  },
+  "without-conventions": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.6072,
+        "stddev": 0.1072,
+        "n": 2
+      },
+      "time_seconds": {
+        "mean": 10.5683,
+        "stddev": 0.102,
+        "n": 2
+      },
+      "tokens": {
+        "mean": 144045.8334,
+        "stddev": 5813.1666,
+        "n": 2
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.6072,
+        "stddev": 0.1072,
+        "n": 2
+      },
+      "time_seconds": {
+        "mean": 12.598,
+        "stddev": 1.7383,
+        "n": 2
+      },
+      "tokens": {
+        "mean": 141933.8334,
+        "stddev": 5871.8334,
+        "n": 2
+      }
+    },
+    "delta": {
+      "pass_rate": 0.0,
+      "time_seconds": -2.0297,
+      "tokens": 2112.0
+    },
+    "degraded": [],
+    "judge_failures": [],
+    "cases_incomplete": [
+      "eval-2"
+    ],
+    "provenance": {
+      "harness_version": "0.4.0",
+      "adapter": "claude_code",
+      "runtime_version": "2.1.332 (Claude Code)",
+      "runner_model": [
+        "claude-sonnet-5-5"
+      ],
+      "runner_model_canonical": [
+        "claude-sonnet-5-5"
+      ],
+      "runner_model_requested": "claude-sonnet-5-5",
+      "judge_adapter": "claude_code",
+      "judge_model": [
+        "claude-opus-5-5"
+      ],
+      "judge_model_requested": "claude-opus-5-5",
+      "judge_tokens": 419448,
+      "timeout_seconds": 900.0,
+      "judge_timeout_seconds": 180.0,
+      "label_pass_rates": {
+        "A": {
+          "passed": 3,
+          "total": 9,
+          "pass_rate": 0.3333
+        },
+        "B": {
+          "passed": 3,
+          "total": 9,
+          "pass_rate": 0.3333
+        }
+      },
+      "sandbox": "tmpdir + acceptEdits",
+      "network_isolated": false,
+      "seed": "58944002d52576c5",
+      "runs_per_arm": 3,
+      "parallel": 1,
+      "started_at": "2026-11-27T01:47:39.083702+00:00",
+      "pack_hash": "31e25691b8e455ae05f4ee7fe958107fb86ea1cf3c7106fb07a082c2f3a3ad1f",
+      "bundle_hash": "38ca385d949931ae2342cc538d90a3c16fed8434a893bb2089e947d9633a6b01",
+      "cases_total": 3,
+      "cases_included": 2,
+      "cases_degraded": [],
+      "judge_failures": [],
+      "input_drift_allowed": []
+    }
+  }
+}

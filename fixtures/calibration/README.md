@@ -40,6 +40,15 @@ to do with the harness. Wrapping is the one convention no assertion covers, sinc
 grader matches text within a line and cannot measure the length of one; it reaches
 the numbers through the judge.
 
+The `table-left-alone` prompt also names the twin's workflow: read the file, save it
+under the same name and say what changed. Those steps are not conventions, but on a
+weak model they are worth something on their own. On pi 1.5.2 with `ornith-1.5:35b`,
+baselines given only "Format comparison-table.md." invented a different table without
+reading the file, or saved nothing, while the twin's runs read the file and kept its
+name, and the twin cleared its ceiling in one run of four (#68). Naming the steps in
+the prompt gives them to every arm, so the twin's body carries no instruction its
+baseline lacks.
+
 The run costs real model calls, so it is a command run deliberately rather than part
 of the suite:
 

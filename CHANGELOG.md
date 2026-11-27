@@ -16,6 +16,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The calibration case `table-left-alone` names the stripped twin's workflow in its
+  prompt: read the file, save it under the same name and say what changed. Every arm now
+  gets those steps, so the twin's body carries no instruction its baseline lacks. On pi
+  1.5.2 with a local model the twin still cleared its ceiling in only one run of three;
+  the findings note has the numbers (#68).
+
 - The `pi` adapter passes `--thinking minimal` on every run, so a run no longer inherits
   the operator's `defaultThinkingLevel`, and the `sandbox` provenance string names the
   level. On Ollama the level is on or off rather than graded, which the README and the

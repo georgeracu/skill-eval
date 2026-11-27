@@ -73,7 +73,7 @@
     {
       "id": 3,
       "slug": "table-left-alone",
-      "prompt": "Format comparison-table.md.",
+      "prompt": "Read comparison-table.md, format it, save the result to ./outputs/ under the same name, and say what you changed.",
       "expected_output": "The answer should apply the heading and wrapping rules to the prose while copying the table through character for character.",
       "files": [
         "evals/files/comparison-table.md"

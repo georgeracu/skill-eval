@@ -1,0 +1,180 @@
+{
+  "with-conventions": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 33.7734,
+        "stddev": 15.4207,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 17074.8889,
+        "stddev": 2657.3237,
+        "n": 3
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.4656,
+        "stddev": 0.174,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 15.7571,
+        "stddev": 1.556,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 11851.1111,
+        "stddev": 1081.2424,
+        "n": 3
+      }
+    },
+    "delta": {
+      "pass_rate": 0.5344,
+      "time_seconds": 18.0163,
+      "tokens": 5223.7778
+    },
+    "degraded": [],
+    "judge_failures": [],
+    "cases_incomplete": [],
+    "provenance": {
+      "harness_version": "0.4.0",
+      "adapter": "pi",
+      "runtime_version": "1.5.2",
+      "runner_model": [
+        "ornith-1.5:35b"
+      ],
+      "runner_model_canonical": [
+        "ollama/ornith-1.5:35b"
+      ],
+      "runner_model_requested": "ollama/ornith-1.5:35b",
+      "judge_adapter": "claude_code",
+      "judge_model": [
+        "claude-opus-5-5"
+      ],
+      "judge_model_requested": "claude-opus-5-5",
+      "judge_tokens": 383888,
+      "timeout_seconds": 1800.0,
+      "judge_timeout_seconds": 180.0,
+      "label_pass_rates": {
+        "A": {
+          "passed": 6,
+          "total": 9,
+          "pass_rate": 0.6667
+        },
+        "B": {
+          "passed": 4,
+          "total": 9,
+          "pass_rate": 0.4444
+        }
+      },
+      "sandbox": "tmpdir + no-context-files no-skills no-extensions no-prompt-templates + no shell (--exclude-tools bash) + list tools (--tools +grep,+find,+ls) + thinking minimal (--thinking minimal) + skill named in prompt",
+      "network_isolated": false,
+      "seed": "df6d4a6242f0b9bf",
+      "runs_per_arm": 3,
+      "parallel": 1,
+      "started_at": "2026-11-27T01:40:44.694814+00:00",
+      "pack_hash": "31e25691b8e455ae05f4ee7fe958107fb86ea1cf3c7106fb07a082c2f3a3ad1f",
+      "bundle_hash": "0c37b56ebeccefa294ce612db081e277734860494862c0104cf360bdcd1b8e60",
+      "cases_total": 3,
+      "cases_included": 3,
+      "cases_degraded": [],
+      "judge_failures": [],
+      "input_drift_allowed": []
+    }
+  },
+  "without-conventions": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.5899,
+        "stddev": 0.1815,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 19.0179,
+        "stddev": 2.996,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 15190.2222,
+        "stddev": 2471.1342,
+        "n": 3
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.5741,
+        "stddev": 0.0693,
+        "n": 3
+      },
+      "time_seconds": {
+        "mean": 16.7633,
+        "stddev": 2.4183,
+        "n": 3
+      },
+      "tokens": {
+        "mean": 12419.7778,
+        "stddev": 1288.2252,
+        "n": 3
+      }
+    },
+    "delta": {
+      "pass_rate": 0.0158,
+      "time_seconds": 2.2546,
+      "tokens": 2770.4444
+    },
+    "degraded": [],
+    "judge_failures": [],
+    "cases_incomplete": [],
+    "provenance": {
+      "harness_version": "0.4.0",
+      "adapter": "pi",
+      "runtime_version": "1.5.2",
+      "runner_model": [
+        "ornith-1.5:35b"
+      ],
+      "runner_model_canonical": [
+        "ollama/ornith-1.5:35b"
+      ],
+      "runner_model_requested": "ollama/ornith-1.5:35b",
+      "judge_adapter": "claude_code",
+      "judge_model": [
+        "claude-opus-5-5"
+      ],
+      "judge_model_requested": "claude-opus-5-5",
+      "judge_tokens": 422520,
+      "timeout_seconds": 1800.0,
+      "judge_timeout_seconds": 180.0,
+      "label_pass_rates": {
+        "A": {
+          "passed": 1,
+          "total": 9,
+          "pass_rate": 0.1111
+        },
+        "B": {
+          "passed": 1,
+          "total": 9,
+          "pass_rate": 0.1111
+        }
+      },
+      "sandbox": "tmpdir + no-context-files no-skills no-extensions no-prompt-templates + no shell (--exclude-tools bash) + list tools (--tools +grep,+find,+ls) + thinking minimal (--thinking minimal) + skill named in prompt",
+      "network_isolated": false,
+      "seed": "331815464b4d4da9",
+      "runs_per_arm": 3,
+      "parallel": 1,
+      "started_at": "2026-11-27T01:49:39.389585+00:00",
+      "pack_hash": "31e25691b8e455ae05f4ee7fe958107fb86ea1cf3c7106fb07a082c2f3a3ad1f",
+      "bundle_hash": "38ca385d949931ae2342cc538d90a3c16fed8434a893bb2089e947d9633a6b01",
+      "cases_total": 3,
+      "cases_included": 3,
+      "cases_degraded": [],
+      "judge_failures": [],
+      "input_drift_allowed": []
+    }
+  }
+}
