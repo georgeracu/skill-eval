@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The `pi` adapter passes `--thinking minimal` on every run, so a run no longer inherits
+  the operator's `defaultThinkingLevel`, and the `sandbox` provenance string names the
+  level. On Ollama the level is on or off rather than graded, which the README and the
+  pi 1.5.2 findings note record; the earlier note that pi drops the level was wrong (#67).
+
 - The `pi` adapter passes `--tools +grep,+find,+ls`, so a run can list and search a
   directory while `bash` stays denied. On pi 1.5.2, a run without them could open a
   file only at a path it already knew. The `sandbox` provenance string names the flag,

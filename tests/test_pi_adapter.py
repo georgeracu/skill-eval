@@ -9,7 +9,7 @@ import json
 import pytest
 
 from skill_eval.adapters import AdapterError, RunResult, RunSpec, get
-from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, LIST_TOOLS, PiAdapter
+from skill_eval.adapters.pi import DENY_SHELL, ISOLATION, LIST_TOOLS, THINKING, PiAdapter
 
 STUB = """#!/bin/sh
 case "$1" in
@@ -209,6 +209,14 @@ def test_every_run_can_list_and_search_without_a_shell(tmp_path):
         assert token in argv
 
 
+def test_every_run_names_its_thinking_level_rather_than_inheriting_one(tmp_path):
+    """Without the flag a run takes ``defaultThinkingLevel`` from the operator's pi
+    settings, and two results measured at different levels compare as equal (#67)."""
+    argv = PiAdapter().argv(RunSpec(prompt="p", cwd=tmp_path, model="ollama/x"))
+
+    assert argv[argv.index("--thinking") + 1] == "minimal"
+
+
 def test_the_prompt_reaches_pi_through_stdin_not_argv(tmp_path):
     """Probed against the real binary: `pi -p "@/missing.md say hi" --mode json` exits
     1 trying to expand a file that is not there, and `pi -p "--not-a-flag hello"` exits
@@ -273,6 +281,7 @@ def test_the_sandbox_string_names_the_flags_it_claims():
 
     for flag in ISOLATION:
         assert flag.removeprefix("--") in sandbox
+    assert " ".join(THINKING) in sandbox
 
 
 def test_staging_check_flags_a_probe_run_that_never_came_back(monkeypatch):

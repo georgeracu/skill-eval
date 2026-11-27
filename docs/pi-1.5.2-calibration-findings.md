@@ -53,15 +53,26 @@ The calibration test added in #65 hides a random word at a random path. It passe
 with `--tools +grep,+find,+ls` and failed in 147 s without it. The failing run replied that
 its tools "do not let me list a directory's contents".
 
-## 4. The thinking level does not reach the model
+## 4. The thinking level reaches the model, which treats it as a switch
 
-The adapter passes no `--thinking`, so a run inherits `defaultThinkingLevel` from the
-operator's pi settings, and provenance does not record it. On a one-line arithmetic
-prompt, pi with `--thinking off`, `minimal` and `high` gave the same result: no
-reasoning, and 12 to 17 output tokens. Ollama's OpenAI-compatible endpoint, which pi
-uses, reasoned when called directly with `reasoning_effort: high` (408 characters, 262
-output tokens). So all four runs above measured ornith without thinking. Why pi drops the
-level is not investigated here.
+The adapter passed no `--thinking`, so a run inherited `defaultThinkingLevel` from the
+operator's pi settings, `minimal` here, and provenance did not record it. A first probe
+read this as pi dropping the level: on a one-line arithmetic prompt, `--thinking off`,
+`minimal` and `high` gave the same result. That prompt needed almost no reasoning, and
+the reading was wrong (#67).
+
+A logging proxy between pi and Ollama 0.40.16 shows that pi sends the level as
+`reasoning_effort` (`minimal`, `high`) and sends no field for `off`. Called directly with
+a multi-step arithmetic prompt, three samples a condition, ornith reasoned with no field
+(1,262 to 3,397 characters), with `minimal`, `low` and `high` (1,722 to 5,543), and not
+at all with `none` (0, 0, 0). Through pi, `off` and `high` both reasoned (302 to 682
+characters). So Ollama treats the field as on or off, an absent field is on, and every
+run above measured ornith with thinking on. A model entry in pi's `models.json` with
+`"thinkingLevelMap": {"off": "none"}` makes pi send `none` for `off`, and ornith then did
+not reason.
+
+Since #67 the adapter passes `--thinking minimal` on every run and the sandbox string
+names it, so later runs compare with the four above.
 
 ## 5. What a local run is for
 
