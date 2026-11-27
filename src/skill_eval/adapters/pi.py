@@ -65,6 +65,15 @@ runtime loads the bundle itself, so the two are recorded differently in provenan
 their numbers are not interchangeable. What the prompt cannot establish is whether the
 model then read the file; ``fixtures/calibration/`` is what settles that.
 
+**The thinking level is pinned, and on an Ollama model it is a switch.** Every run passes
+``--thinking minimal``, so it no longer inherits ``defaultThinkingLevel`` from the
+operator's pi settings, and the sandbox string names the level. pi sends the level as
+``reasoning_effort``. Measured on pi 1.5.2 and Ollama 0.40.16 with ``ornith-1.5:35b``,
+Ollama treats that field as on or off: ``none`` stops the reasoning, and every other
+value, or none at all, reasons by the same amount. pi's ``off`` sends no field unless the
+model's entry in pi's ``models.json`` maps it, with ``"thinkingLevelMap": {"off": "none"}``,
+so on such a model every level reasons alike and only that operator-side map turns it off.
+
 ``--model`` is always passed and accepts ``provider/id``, so an ollama model is named
 ``ollama/qwen3.6:27b-mlx``. As with the other adapter, a run that inherits the ambient
 model makes the runner model an environment artefact.
@@ -156,6 +165,11 @@ LIST_TOOLS = ("--tools", "+grep,+find,+ls")
 1.5.2: a run given both flags called ``ls`` and listed ``ls, read, edit, write, grep,
 find`` as its tools."""
 
+THINKING = ("--thinking", "minimal")
+"""``minimal`` is what the four pi 1.5.2 calibrations inherited from the operator's
+settings, so runs after the pin compare with them. On an Ollama model the level is on or
+off rather than graded (see the module docstring), so a higher level buys nothing there."""
+
 ENV_NAMES = (
     "USER",
     "SHELL",
@@ -193,6 +207,7 @@ class PiAdapter:
             + " ".join(flag.removeprefix("--") for flag in ISOLATION)
             + " + no shell (--exclude-tools bash)"
             + " + list tools (--tools +grep,+find,+ls)"
+            + f" + thinking {THINKING[1]} ({' '.join(THINKING)})"
             + " + skill named in prompt"
         )
 
@@ -227,6 +242,7 @@ class PiAdapter:
             *ISOLATION,
             *DENY_SHELL,
             *LIST_TOOLS,
+            *THINKING,
             "--session-id",
             session_id,
         ]
