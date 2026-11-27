@@ -436,7 +436,7 @@ def test_a_run_that_never_answers_still_names_its_session(tmp_path):
     ("loaded_namespaced.jsonl", "spec-generator", False),
     ("calibration_names_the_skill.jsonl", "spec-discovery", False),
     ("calibration_names_the_skill_second.jsonl", "spec-discovery", False),
-    ("calibration_names_the_bet.jsonl", "spec-discovery", True),
+    ("calibration_names_the_skill_and_the_task.jsonl", "spec-discovery", True),
     ("calibration_unrelated.jsonl", "spec-discovery", False),
 ])
 def test_activation_is_read_from_a_captured_session(fixture, skill, expected):
