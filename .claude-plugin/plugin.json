@@ -2,9 +2,9 @@
   "name": "skill-eval",
   "description": "Eval-driven improvement loop for agent skills, with a with-skill/without-skill baseline, a blind judge, and two human gates.",
   "version": "0.4.0",
-  "author": { "name": "bareword" },
-  "homepage": "https://github.com/bareword/skill-eval",
-  "repository": "https://github.com/bareword/skill-eval",
+  "author": { "name": "George Racu" },
+  "homepage": "https://github.com/georgeracu/skill-eval",
+  "repository": "https://github.com/georgeracu/skill-eval",
   "license": "MIT",
   "keywords": ["agent-skills", "evals", "benchmark", "claude-code"]
 }

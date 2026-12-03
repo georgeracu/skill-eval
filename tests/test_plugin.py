@@ -1,4 +1,4 @@
-"""The plugin manifests and the operator prose.
+"""The plugin manifest and the operator prose.
 
 The prose is the half of this tool a model reads at runtime, so a command or a flag
 it names wrongly is a defect rather than a typo. The checks here are the ones a
@@ -21,7 +21,6 @@ from skill_eval.cli import build_parser
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / ".claude-plugin" / "plugin.json"
-MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 SKILL_DIR = ROOT / "skills" / "skill-eval"
 ENTRY_POINT = ROOT / "bin" / "skill-eval"
 COMPANIONS = ("SKILL.md", "WORKFLOW.md", "REFERENCE.md", "BEST_PRACTICES.md")
@@ -29,7 +28,6 @@ COMPANIONS = ("SKILL.md", "WORKFLOW.md", "REFERENCE.md", "BEST_PRACTICES.md")
 PUBLISHED = [
     *SKILL_DIR.glob("*.md"),
     PLUGIN,
-    MARKETPLACE,
     ROOT / "README.md",
     ROOT / "CHANGELOG.md",
     ROOT / "pyproject.toml",
@@ -121,13 +119,15 @@ def test_a_release_version_is_the_newest_release_in_the_changelog():
         assert __version__ == released[0]
 
 
-def test_the_marketplace_offers_this_repository_as_its_one_plugin():
-    market = manifest(MARKETPLACE)
-    assert market["name"] and market["owner"]["name"]
-    entries = market["plugins"]
-    assert len(entries) == 1
-    assert entries[0]["name"] == manifest(PLUGIN)["name"]
-    assert entries[0]["source"] == "."
+def test_the_manifest_names_the_repository_the_marketplace_entry_points_to():
+    """The georgeracu marketplace lists this plugin with a GitHub source, so the manifest
+    must name that repository. A second marketplace file here would offer the same plugin
+    under a second name."""
+    plugin = manifest(PLUGIN)
+    assert plugin["author"]["name"] == "George Racu"
+    assert plugin["homepage"] == "https://github.com/georgeracu/skill-eval"
+    assert plugin["repository"] == "https://github.com/georgeracu/skill-eval"
+    assert not (ROOT / ".claude-plugin" / "marketplace.json").exists()
 
 
 def test_the_entry_point_is_runnable_as_a_bare_command():

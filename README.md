@@ -1,6 +1,6 @@
 # skill-eval
 
-[![checks](https://github.com/bareword/skill-eval/actions/workflows/checks.yml/badge.svg)](https://github.com/bareword/skill-eval/actions/workflows/checks.yml)
+[![checks](https://github.com/georgeracu/skill-eval/actions/workflows/checks.yml/badge.svg)](https://github.com/georgeracu/skill-eval/actions/workflows/checks.yml)
 
 An eval-driven improvement loop for agent skills. For each case in a skill's eval
 pack it spawns the same task twice in isolated sandboxes — once with the skill
@@ -9,12 +9,19 @@ script cannot, and reports the difference.
 
 ## Install
 
-As a Claude Code plugin, where the repository is its own marketplace:
+As a Claude Code plugin, from the `georgeracu` marketplace that
+[sdd-skills](https://github.com/georgeracu/sdd-skills) hosts:
 
 ```
-git clone https://github.com/bareword/skill-eval
-/plugin marketplace add ./skill-eval
-/plugin install skill-eval@bareword
+claude plugin marketplace add georgeracu/sdd-skills
+claude plugin install skill-eval@georgeracu
+```
+
+A checkout loads the same plugin for one session with no marketplace:
+
+```
+git clone https://github.com/georgeracu/skill-eval
+claude --plugin-dir ./skill-eval
 ```
 
 Python 3.10+ and the `claude` CLI are the only requirements; the harness is
@@ -300,6 +307,11 @@ to load a skill produces a flat benchmark that looks exactly like a worthless sk
 `--runs N` runs each arm N times per case, which is what separates a real effect from one
 flaky run, at N times the tokens. The calibration needs it: a single case whose baseline
 scored 3/6, 3/6 and 1/6 on identical input moved a three-case mean by a sixth on its own.
+
+## Maintainer
+
+[George Racu](https://github.com/georgeracu) maintains skill-eval. `CONTRIBUTING.md` says
+what a pull request needs, and `CODE_OF_CONDUCT.md` says how to behave here.
 
 ## Licence
 
