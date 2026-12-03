@@ -41,6 +41,12 @@ All notable changes to this project are documented here. The format follows
   file only at a path it already knew. The `sandbox` provenance string names the flag,
   so numbers measured before and after the change do not compare.
 
+### Fixed
+
+- The README's first-iteration section names `evals/results/` inside the skill as the
+  place of `iteration-N.md`, and says that a single run can leave a case inconclusive
+  (#76).
+
 ## [0.4.0] - 2026-11-16
 
 ### Added
