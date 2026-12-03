@@ -1,0 +1,28 @@
+---
+title: Measure what an agent skill changes
+description: Eval-driven improvement loop for agent skills, with a with-skill/without-skill baseline, a blind judge, and two human gates.
+template: splash
+hero:
+  title: skill-eval
+  tagline: Eval-driven improvement loop for agent skills, with a with-skill/without-skill baseline, a blind judge, and two human gates.
+  actions:
+    - text: Get started
+      link: /skill-eval/getting-started/
+      icon: right-arrow
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { ContainerSection } from 'lucode-starlight/components';
+
+<ContainerSection>
+
+skill-eval measures what an agent skill changes. It runs each case in the skill's eval pack twice, in isolated sandboxes, once with the skill and once without it. A script grades what it can, a blind judge grades the rest, and the report gives the difference between the two runs.
+
+<CardGrid>
+  <LinkCard title="Getting started" description="Install the plugin and run a first iteration." href="/skill-eval/getting-started/" />
+  <LinkCard title="The eval pack" description="The cases, the files and the settings that one skill is measured with." href="/skill-eval/eval-pack/" />
+  <LinkCard title="Reading the numbers" description="What an iteration costs, what its numbers mean and how the instrument is checked." href="/skill-eval/reading-the-numbers/" />
+  <LinkCard title="Operator guide" description="The loop, its human gates and the files the harness writes." href="/skill-eval/the-loop/" />
+</CardGrid>
+
+</ContainerSection>

@@ -7,6 +7,8 @@ pack it spawns the same task twice in isolated sandboxes — once with the skill
 staged in, once without — grades both mechanically, has a blind judge grade what a
 script cannot, and reports the difference.
 
+**Documentation:** https://georgeracu.com/skill-eval/
+
 ## Install
 
 As a Claude Code plugin, from the `georgeracu` marketplace that

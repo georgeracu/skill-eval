@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A documentation site at https://georgeracu.com/skill-eval/. It is generated from the
+  README, the CHANGELOG and the operator files in `skills/skill-eval/`, so the pages
+  change only when their sources do (#78).
+
 - A `pi` run records `tool_calls` in `timing.json`: the tool name and the `path`,
   `pattern` and `glob` arguments of every tool call, read from the session pi saves under
   `HOME`. Each run is now pinned with `--session-id` in place of `--no-session`. Like

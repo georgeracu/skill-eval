@@ -13,6 +13,13 @@ python -m venv .venv
 
 `ruff format` is not used here; only `ruff check` runs, in CI and locally.
 
+## The documentation site
+
+`site/` builds the site with Astro Starlight. Run `npm ci` and then `npm run dev` in
+`site/` to preview it. The pages other than the home page and the 404 page are
+generated from the README, the CHANGELOG and `skills/skill-eval/*.md`, so edit those
+files and not the generated pages.
+
 ## The calibration suite is the bar
 
 `fixtures/calibration/` holds a skill and its stripped twin, and pointed at the first
