@@ -17,8 +17,8 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/bareword/skill-eval"
-Source = "https://github.com/bareword/skill-eval"
+Homepage = "https://github.com/georgeracu/skill-eval"
+Source = "https://github.com/georgeracu/skill-eval"
 
 [project.scripts]
 skill-eval = "skill_eval.cli:main"

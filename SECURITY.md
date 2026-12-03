@@ -35,6 +35,6 @@ not a property the sandbox gives you for free.
 
 ## Reporting a vulnerability
 
-Use GitHub security advisories on `bareword/skill-eval` for private disclosure. This
+Use GitHub security advisories on `georgeracu/skill-eval` for private disclosure. This
 is a personal open-source project with no SLA — it will be looked at, but not on a
 promised timeline.

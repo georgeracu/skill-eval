@@ -16,6 +16,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The repository moved from the `bareword` organisation to `georgeracu/skill-eval`. The
+  plugin manifest, the package URLs, the README and `SECURITY.md` name the new owner, and
+  `LICENSE` names George Racu as the copyright holder. GitHub redirects the old address.
+
+- The plugin installs from the `georgeracu` marketplace that `georgeracu/sdd-skills`
+  hosts: `claude plugin marketplace add georgeracu/sdd-skills`, then
+  `claude plugin install skill-eval@georgeracu`. A checkout loads it with
+  `claude --plugin-dir`.
+
 - The calibration case `table-left-alone` names the stripped twin's workflow in its
   prompt: read the file, save it under the same name and say what changed. Every arm now
   gets those steps, so the twin's body carries no instruction its baseline lacks. On pi
