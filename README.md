@@ -51,14 +51,18 @@ skill-eval iterate --skill fixtures/calibration/with-conventions/example-formatt
   --model claude-sonnet-5 --runs 3
 ```
 
-`doctor` checks the runtime before anything is spent. The iteration runs each case
-three times an arm (`--runs 1` is the cheap taste, though one flaky attempt moves a
-single-run mean on its own), and everything lands in a workspace beside the skill:
-`example-formatter-workspace/iteration-1/` holds `benchmark.json`, the committed
-record, and `iteration-1.md`, the human-readable rendering of it. Expect a clearly
-positive pass-rate delta. Pointed at `without-conventions/example-formatter`, the
-same skill stripped of its conventions, the same command should report roughly
-nothing — that pairing is the calibration described further down.
+`doctor` checks the runtime before anything is spent. The iteration runs each case three
+times an arm (`--runs 1` is the cheap taste, though one flaky attempt moves a single-run
+mean on its own). The working files land in a workspace beside the skill:
+`example-formatter-workspace/iteration-1/` holds `benchmark.json` and one folder per
+case. The results land inside the skill, in `example-formatter/evals/results/`:
+`iteration-1.md` is the human-readable rendering, and `iteration-1.json` holds the
+numbers beside it. Expect a clearly positive pass-rate delta. A case whose with-skill
+runs never loaded the skill is inconclusive and stays out of the delta, which a single
+run makes more likely; the "Skill activation" table in `iteration-1.md` names such
+cases. Pointed at `without-conventions/example-formatter`, the same skill stripped of
+its conventions, the same command should report roughly nothing — that pairing is the
+calibration described further down.
 
 ## What an iteration costs
 
