@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.astro/
+src/content/docs/getting-started.md
+src/content/docs/eval-pack.md
+src/content/docs/reading-the-numbers.md
+src/content/docs/the-loop.md
+src/content/docs/workflow.md
+src/content/docs/reference.md
+src/content/docs/best-practices.md
+src/content/docs/changelog.md
