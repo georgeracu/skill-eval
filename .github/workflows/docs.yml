@@ -5,14 +5,14 @@ on:
     branches: [main]
     paths:
       - site/**
-      - README.md
+      - GUIDE.md
       - CHANGELOG.md
       - skills/skill-eval/*.md
       - .github/workflows/docs.yml
   pull_request:
     paths:
       - site/**
-      - README.md
+      - GUIDE.md
       - CHANGELOG.md
       - skills/skill-eval/*.md
       - .github/workflows/docs.yml

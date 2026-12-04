@@ -5,9 +5,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const base = '/skill-eval';
 const github = 'https://github.com/georgeracu/skill-eval';
 const operator = 'skills/skill-eval';
+const guide = 'GUIDE.md';
 
-// A page made of one README section takes that section's heading as its title.
-const readmePages = [
+// A page made of one guide section takes that section's heading as its title.
+const guidePages = [
   { slug: 'getting-started', title: 'Getting started', sections: ['Install', 'A first iteration'] },
   { slug: 'eval-pack', sections: ['The eval pack'] },
   {
@@ -75,12 +76,12 @@ function page(title, source, body) {
 
 export function buildPages(repo) {
   const pages = {};
-  const readme = splitSections(readFileSync(join(repo, 'README.md'), 'utf8'));
-  for (const { slug, title, sections } of readmePages) {
-    const missing = sections.find((name) => !readme[name]);
-    if (missing) throw new Error(`README.md has no "## ${missing}" section`);
-    const body = sections.map((name) => readme[name]).join('\n');
-    pages[slug] = page(title ?? sections[0], 'README.md', rewrite(repo, 'README.md', title ? body : body.replace(/^## .*\n/, '')));
+  const parts = splitSections(readFileSync(join(repo, guide), 'utf8'));
+  for (const { slug, title, sections } of guidePages) {
+    const missing = sections.find((name) => !parts[name]);
+    if (missing) throw new Error(`${guide} has no "## ${missing}" section`);
+    const body = sections.map((name) => parts[name]).join('\n');
+    pages[slug] = page(title ?? sections[0], guide, rewrite(repo, guide, title ? body : body.replace(/^## .*\n/, '')));
   }
   for (const { slug, source, title } of filePages) {
     const text = readFileSync(join(repo, source), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '');

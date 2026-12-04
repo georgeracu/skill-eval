@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - A documentation site at https://georgeracu.com/skill-eval/. It is generated from the
-  README, the CHANGELOG and the operator files in `skills/skill-eval/`, so the pages
+  guide, the CHANGELOG and the operator files in `skills/skill-eval/`, so the pages
   change only when their sources do (#78).
 
 - A `pi` run records `tool_calls` in `timing.json`: the tool name and the `path`,
@@ -19,6 +19,13 @@ All notable changes to this project are documented here. The format follows
   does not change (#69).
 
 ### Changed
+
+- The README is a short landing page: what skill-eval measures, a result, how to try
+  it, how it compares with `claude plugin eval`, and its current limits. The long
+  sections it held (install, a first iteration, cost, the eval pack, the tool on
+  itself, the limits and the calibration) moved unchanged to `GUIDE.md`, which the
+  documentation site now reads in place of the README. The generated pages are the
+  same apart from their edit links.
 
 - The repository moved from the `bareword` organisation to `georgeracu/skill-eval`. The
   plugin manifest, the package URLs, the README and `SECURITY.md` name the new owner, and

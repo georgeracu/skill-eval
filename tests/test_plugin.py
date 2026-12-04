@@ -29,6 +29,7 @@ PUBLISHED = [
     *SKILL_DIR.glob("*.md"),
     PLUGIN,
     ROOT / "README.md",
+    ROOT / "GUIDE.md",
     ROOT / "CHANGELOG.md",
     ROOT / "pyproject.toml",
     ENTRY_POINT,
