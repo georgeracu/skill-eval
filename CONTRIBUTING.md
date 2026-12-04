@@ -17,8 +17,9 @@ python -m venv .venv
 
 `site/` builds the site with Astro Starlight. Run `npm ci` and then `npm run dev` in
 `site/` to preview it. The pages other than the home page and the 404 page are
-generated from the README, the CHANGELOG and `skills/skill-eval/*.md`, so edit those
-files and not the generated pages.
+generated from `GUIDE.md`, the CHANGELOG and `skills/skill-eval/*.md`, so edit those
+files and not the generated pages. The README is the landing page and feeds no page;
+keep it short and put anything longer in `GUIDE.md`.
 
 ## The calibration suite is the bar
 

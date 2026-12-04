@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { buildPages, resolveLink, splitSections } from './sync-docs.mjs';
 
-const readme = (extra = '') => `# skill-eval
+const guide = (extra = '') => `# skill-eval guide
 
 Opening paragraph.
 
@@ -51,7 +51,7 @@ function repoWith(files = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'sync-docs-'));
   roots.push(repo);
   const all = {
-    'README.md': readme(),
+    'GUIDE.md': guide(),
     'CHANGELOG.md': '# Changelog\n\nEntries.\n',
     'skills/skill-eval/SKILL.md': '---\nname: skill-eval\n---\n\n# skill-eval\n\n## The loop\n\nSee [step 3](WORKFLOW.md#step-3).\n',
     'skills/skill-eval/WORKFLOW.md': '# skill-eval workflow\n\nBack to [the loop](SKILL.md#the-loop).\n',
@@ -70,8 +70,8 @@ function repoWith(files = {}) {
 
 after(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true })));
 
-test('the README splits at level-two headings outside code, and a subsection stays in its section', () => {
-  const sections = splitSections(readme());
+test('the guide splits at level-two headings outside code, and a subsection stays in its section', () => {
+  const sections = splitSections(guide());
   assert.deepEqual(Object.keys(sections), [
     'Install',
     'A first iteration',
@@ -86,13 +86,13 @@ test('the README splits at level-two headings outside code, and a subsection sta
 
 test('a page of several sections keeps their headings under the given title', () => {
   const page = buildPages(repoWith())['getting-started'];
-  assert.match(page, /^---\ntitle: "Getting started"\neditUrl: "https:\/\/github.com\/georgeracu\/skill-eval\/edit\/main\/README.md"\n---\n\n## Install\n/);
+  assert.match(page, /^---\ntitle: "Getting started"\neditUrl: "https:\/\/github.com\/georgeracu\/skill-eval\/edit\/main\/GUIDE.md"\n---\n\n## Install\n/);
   assert.match(page, /\n## A first iteration\n\nRun it.\n$/);
 });
 
 test('a page of one section takes its heading as the title, and the heading leaves the body', () => {
   const page = buildPages(repoWith())['eval-pack'];
-  assert.equal(page.split('---\n')[1], 'title: "The eval pack"\neditUrl: "https://github.com/georgeracu/skill-eval/edit/main/README.md"\n');
+  assert.equal(page.split('---\n')[1], 'title: "The eval pack"\neditUrl: "https://github.com/georgeracu/skill-eval/edit/main/GUIDE.md"\n');
   assert.doesNotMatch(page, /## The eval pack/);
 });
 
@@ -109,7 +109,7 @@ test("a file's top heading becomes the title and leaves the body, and its front 
 
 test('a link between two sources becomes a site link', () => {
   const repo = repoWith();
-  assert.equal(resolveLink(repo, 'README.md', 'skills/skill-eval/REFERENCE.md#a-pack-outside-the-skill'), '/skill-eval/reference/#a-pack-outside-the-skill');
+  assert.equal(resolveLink(repo, 'GUIDE.md', 'skills/skill-eval/REFERENCE.md#a-pack-outside-the-skill'), '/skill-eval/reference/#a-pack-outside-the-skill');
   assert.equal(resolveLink(repo, 'skills/skill-eval/SKILL.md', 'WORKFLOW.md#step-3'), '/skill-eval/workflow/#step-3');
   assert.equal(resolveLink(repo, 'skills/skill-eval/WORKFLOW.md', 'BEST_PRACTICES.md'), '/skill-eval/best-practices/');
 });
@@ -126,12 +126,12 @@ test('an absolute link and a link within the page stay as they are, and code is 
   assert.match(pages['getting-started'], /## not a heading \[code\]\(skills\/missing.md\)/);
 });
 
-test('a missing README section fails with its name', () => {
-  const repo = repoWith({ 'README.md': readme().replace('## The tool on itself', '## Dogfooding') });
-  assert.throws(() => buildPages(repo), { message: 'README.md has no "## The tool on itself" section' });
+test('a missing guide section fails with its name', () => {
+  const repo = repoWith({ 'GUIDE.md': guide().replace('## The tool on itself', '## Dogfooding') });
+  assert.throws(() => buildPages(repo), { message: 'GUIDE.md has no "## The tool on itself" section' });
 });
 
 test('a relative link that matches no page and no file fails with the link', () => {
-  const repo = repoWith({ 'README.md': readme('\n\nSee [gone](docs/gone.md).') });
-  assert.throws(() => buildPages(repo), { message: 'README.md: the link docs/gone.md matches no page and no file' });
+  const repo = repoWith({ 'GUIDE.md': guide('\n\nSee [gone](docs/gone.md).') });
+  assert.throws(() => buildPages(repo), { message: 'GUIDE.md: the link docs/gone.md matches no page and no file' });
 });
